@@ -42,6 +42,7 @@ include = [
     "/LICENSE",
     "/NOTICE",
     "/README.md",
+    "/README.en.md",
     "/README.SpecAgent.md",
     "/pyproject.toml",
     "/uv.lock",

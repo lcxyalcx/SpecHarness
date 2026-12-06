@@ -1,12 +1,14 @@
 # SpecHarness
 
+**简体中文** · [English](README.en.md)
+
 SpecHarness 是一个在本机运行的对话与编码工作台。接上你常用的大小模型，就能在浏览器里提问、查项目、改代码。工作台按步骤选模型，运行记录会告诉你每一步用了哪个模型、为什么升级，以及估算费用。
 
 [🪟 下载 Windows x64][windows] · [🐍 下载 Python wheel][wheel] · [📦 全部发行文件][release]
 
 ![SpecHarness 调度总览，展示小模型直出、大模型审核和大模型接手三条路线](assets/specharness-routing.png)
 
-*调度总览 · 离线演示*
+*调度总览 · 四周模拟使用记录，热力图显示最近七天。*
 
 ## 🚀 开始使用
 
