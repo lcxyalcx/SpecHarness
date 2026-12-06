@@ -1,0 +1,572 @@
+(() => {
+  "use strict";
+  const glyphs = {
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    grid:'<rect x="3" y="3" width="7" height="7" rx="1.3"/><rect x="14" y="3" width="7" height="7" rx="1.3"/><rect x="3" y="14" width="7" height="7" rx="1.3"/><rect x="14" y="14" width="7" height="7" rx="1.3"/>',
+    list:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h2m3 0h5M7 12h2m3 0h5M7 16h2m3 0h5"/>',
+    route:'<circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 12h2c4 0 3-7 7-7h1M9 12c4 0 3 7 7 7h1"/>',
+    chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/><rect x="10" y="10" width="4" height="4" rx=".6"/>',
+    box:'<path d="m12 3 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v8M7 5.8l10 5.4"/>',
+    menu:'<path d="M3 6h18M3 12h18M3 18h18"/>', sidebar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .4c0 2-2.5 2.4-2.5 4M12 16.5v.1"/>',
+    search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+    down:'<path d="m6 9 6 6 6-6"/>',right:'<path d="m9 6 6 6-6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',
+    play:'<path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none"/>',pause:'<path d="M8 5v14m8-14v14" stroke-width="3"/>',
+    shield:'<path d="m12 3 8 3v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m8.5 11.5 2.3 2.3 4.7-4.8"/>',
+    coin:'<ellipse cx="12" cy="7" rx="8" ry="3.5"/><path d="M4 7v5c0 4.6 16 4.6 16 0V7M4 12v5c0 4.6 16 4.6 16 0v-5"/>',
+    checkCircle:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',check:'<path d="m5 12 4 4L19 6"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',
+    bolt:'<path d="m14 2-10 12h7l-1 8 10-13h-7z"/>',layers:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+    code:'<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',terminal:'<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 8 4 4-4 4m7-1h4"/>',
+    refresh:'<path d="M4 11a8 8 0 0 1 13-6l3 3m0-5v5h-5M20 13a8 8 0 0 1-13 6l-3-3m0 5v-5h5"/>',
+    git:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 8v8m0-1c0-5 12-2 12-6"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',activity:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',
+    slides:'<path d="M4 7h16M4 12h16M4 17h16"/><path d="M8 5v4m8 1v4m-5 1v4" stroke-width="3"/>'
+  };
+  const icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${glyphs[name] || glyphs.activity}</svg>`;
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
+
+  const main = document.getElementById("main");
+  const guide = document.getElementById("guide");
+  const routeInfo = {
+    weak: {title:"小模型直出", css:"direct", icon:"bolt"},
+    review: {title:"大模型审核", css:"review", icon:"layers"},
+    strong: {title:"大模型接手", css:"strong", icon:"chip"}
+  };
+  const scopeNames = {live:"实际任务", demo:"离线演示"};
+  const statusNames = {open:"未结项", success:"成功", failed:"失败", completed:"已完成", ok:"完成", invalid:"裁决无效", error:"调用失败", accepted:"原样接受", repaired:"已修复", unchecked:"未送审", strong:"大模型执行"};
+  const phases = {draft:"草稿生成", review:"草稿强审", direct:"直接执行", fallback:"大模型接手", postcheck_repair:"验证后局修"};
+  const reasons = {
+    "explicit strong route":"指定大模型执行", "explicit weak route":"指定小模型执行", "explicit review route":"指定审核",
+    "no review signal":"未命中审核条件", "review boundary":"命中审核边界", "deterministic sample":"命中抽查",
+    "review rejected; strong fallback":"审核无法交付，大模型接手", "invalid draft; strong fallback":"草稿无法交付，大模型接手",
+    "verifier requested strong takeover":"审核建议大模型接手", "delegation required":"需由大模型规划委派",
+    "delegation plan needs verification":"复核子 Agent 的目标与验收条件", "delegated result needs verification":"复核子 Agent 的结果与证据",
+    "delegated task needs recovery":"子任务缺少可用证据，大模型接手", "host requested deliverable verification":"客户端要求审核本步交付",
+    "read-only step":"只读步骤", "host marked step high risk":"客户端标记为高风险", "high-risk tool required":"要求使用高风险工具",
+    "consecutive tool failures":"工具连续失败", "consecutive empty searches":"连续搜索无结果", "contract violation":"输出格式不符合约定",
+    "first edit targets a forwarding method":"首个编辑指向转发方法，大模型重新定位",
+    "preserve recursive serializer formatting":"保留序列化格式，仅传递递归参数",
+    "operation needs review":"操作需要审核", "patch change":"补丁变更", "unsupported test claim":"测试结论缺少执行记录",
+    "completion without successful action":"结束前没有成功的操作", "long final answer":"较长的最终回复",
+    "write after tool failure":"工具失败后写入", "edit target not read":"编辑前未读取目标", "ambiguous edit":"编辑位置不明确",
+    "edit anchor not unique in observed text":"编辑锚点不唯一", "large edit":"大范围编辑", "placeholder implementation":"可能含有占位实现", "control flow changed":"控制流变更"
+  };
+  const fmt = new Intl.NumberFormat("zh-CN");
+  const fmtDate = new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const count = n => Number.isFinite(n) ? fmt.format(n) : "—";
+  const pct = n => Number.isFinite(n) ? (100*n).toFixed(1) : "—";
+  const usd = n => !Number.isFinite(n) ? "—" : "$" + n.toFixed(n > 0 && n < .001 ? 6 : 4);
+  const when = time => time && Number.isFinite(Date.parse(time)) ? fmtDate.format(new Date(time)) : "—";
+  const ms = n => !Number.isFinite(n) ? "—" : n < 1000 ? Math.round(n) + " ms" : (n/1000).toFixed(1) + " s";
+  const config = {models:null};
+  const view = {scope:"live",page:"overview",id:"",overview:null,detail:null,route:"all",query:"",status:"all",listPage:1};
+  let pending = 0, signature = "", demoPending = false, focusSearch = false, toastTimer;
+  function info(text) {
+    const el = document.getElementById("notice");
+    el.textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.textContent = ""; }, 5500);
+  }
+  async function api(path, options) {
+    const response = await fetch(path, {cache:"no-store", ...options});
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.error?.message || "请求失败（HTTP " + response.status + "）");
+    return payload;
+  }
+  function url(page = view.page, id = view.id, scope = view.scope) {
+    if (page === "chat") return "#chat";
+    const path = page === "detail" ? "sessions/" + encodeURIComponent(id) : page;
+    return "#" + path + (scope === "demo" ? "?scope=demo" : "");
+  }
+  function readLocation() {
+    const [path, query] = location.hash.slice(1).split("?");
+    let id = "";
+    const parts = (path || "").split("/");
+    if (!path || parts[0] === "chat") {
+      try { id = decodeURIComponent(parts.slice(1).join("/")); } catch {}
+      return {page:"chat", id, scope:"live"};
+    }
+    if (["session","sessions","runs"].includes(parts[0]) && parts[1]) {
+      try { id = decodeURIComponent(parts.slice(1).join("/")); } catch {}
+    }
+    return {
+      page: id ? "detail" : ["sessions","runs"].includes(path) ? "sessions" : "overview",
+      id,
+      scope: new URLSearchParams(query).get("scope") === "demo" ? "demo" : "live"
+    };
+  }
+  function navigate(page, id = "", scope = view.scope) {
+    const dest = url(page,id,scope);
+    if (location.hash === dest) return load();
+    location.hash = dest;
+  }
+  function openSession(id, scope = "live") { if (id) navigate("detail",id,scope === "demo" ? "demo" : "live"); }
+  function btn(text, action, glyph, primary = false) {
+    return `<button type="button" class="btn ${primary ? "primary" : ""}" data-action="${action}">${glyph ? icon(glyph) : ""}${text}</button>`;
+  }
+  function status(code) {
+    const cls = ["success","ok","completed","accepted"].includes(code) ? "" : ["failed","invalid","error"].includes(code) ? "bad" : "neutral";
+    return `<span class="status ${cls}">${icon(cls === "bad" ? "x" : cls === "" ? "check" : "clock")}${esc(statusNames[code] || code || "未记录")}</span>`;
+  }
+  function routeTag(key) {
+    const item = routeInfo[key];
+    return item ? `<span class="route-badge ${item.css}">${icon(item.icon)}${item.title}</span>` : '<span class="tiny">路由未记录</span>';
+  }
+  function costHtml(obj) {
+    if (Number.isFinite(obj.cost_usd)) return esc(usd(obj.cost_usd));
+    if (obj.known_cost_usd > 0) return `<span title="部分调用缺少价格或用量">≥ ${usd(obj.known_cost_usd)}</span>`;
+    return '<span title="缺少价格或用量">—</span>';
+  }
+  function navbar() {
+    const chat = view.page === "chat";
+    document.querySelector(".search-shortcut").setAttribute("aria-label",chat ? "搜索会话" : "搜索运行");
+    document.querySelector(".search-shortcut span").textContent = chat ? "搜索会话" : "搜索运行";
+    document.querySelectorAll("[data-nav]").forEach(el => {
+      el.href = url(el.dataset.nav);
+      if (el.classList.contains("nav-item")) {
+        const active = el.dataset.nav === (view.page === "detail" ? "sessions" : view.page);
+        el.classList.toggle("active", active);
+        if (active) el.setAttribute("aria-current","page"); else el.removeAttribute("aria-current");
+      }
+    });
+  }
+  function head(title, sub, actions, detail = false) {
+    const scope = view.scope;
+    return `<div class="page-head"><div class="page-intro"><div class="project-context"><span class="project-name">${icon("git")}本地工作区</span><span class="context-slash" aria-hidden="true">/</span>${detail ? `<a href="${url("sessions")}">${scopeNames[scope]} · 运行记录</a>` : `<span class="${scope === "demo" ? "demo-label" : ""}">${scopeNames[scope]}</span>`}</div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</div><div class="page-actions">${actions}</div></div>`;
+  }
+  function scopeControl() {
+    return `<label class="select-wrap with-icon">${icon("box")}<select data-control="scope" aria-label="数据来源"><option value="live" ${view.scope === "live" ? "selected" : ""}>实际任务</option><option value="demo" ${view.scope === "demo" ? "selected" : ""}>离线演示</option></select>${icon("down")}</label>`;
+  }
+  function overviewInstrument() {
+    return `<section class="overview-instrument" aria-labelledby="fabric-title">
+      <div class="overview-instrument-copy"><h2 id="fabric-title">步骤路由图</h2>
+        <div id="fabric-count" class="overview-tally" aria-live="polite" aria-atomic="true"><span class="tally-label"></span><div><b></b><span>步</span></div></div>
+        <p id="overview-route-description"></p></div>
+      <div class="overview-instrument-stage"><chat-route-instrument overview></chat-route-instrument></div>
+      </section>`;
+  }
+  function showRoute() {
+    const diagram = main.querySelector("chat-route-instrument[overview]");
+    const data = view.overview;
+    const item = routeInfo[view.route];
+    const total = data.metrics.steps;
+    const description = diagram.choose(view.route,false);
+    main.querySelector("#fabric-count .tally-label").textContent = item?.title || "全部路径";
+    main.querySelector("#fabric-count b").textContent = count(item ? data.routes[view.route] : total);
+    main.querySelector("#overview-route-description").textContent = description ||
+      (total ? "选择路径可筛选步数和热力图，再选一次可查看全部。" : "运行任务后，这里会显示三条路径各自的步骤占比。");
+    window.SpecActivity.mount(main.querySelector("#step-activity"),data.activity,view.route,item?.title || "");
+  }
+  function metric(title, glyph, value, unit, note) {
+    return `<article class="metric"><h2 class="metric-heading">${icon(glyph)}${title}</h2><div class="metric-value">${value}<span class="unit">${unit}</span></div><p class="metric-note">${note}</p></article>`;
+  }
+  function overview(data) {
+    const m = data.metrics;
+    const priced = m.steps - m.unpriced_steps;
+    const success = data.sessions.filter(s => s.status === "success").length;
+    const unit = n => Number.isFinite(n) ? "%" : "";
+    return head("调度总览",view.scope === "demo" ? "本地模拟任务的路由与验收记录，费用使用演示单价。" : "查看每一步的模型选择、验收结果与费用。", scopeControl() + (view.scope === "demo" ? btn("运行离线演示","demo","play",true) : btn("开始对话","launch","plus",true))) +
+      overviewInstrument() + `<section class="overview-data" aria-label="累计运行数据"><div class="metrics">
+        ${metric("草稿接受率","shield",pct(m.acceptance_rate),unit(m.acceptance_rate),count(m.accepted_segments)+" / "+count(m.reviewed_segments)+" 个送审片段")}
+        ${metric("步均成本","coin",usd(m.avg_step_cost_usd),"",m.unpriced_steps ? count(priced)+" 个已计价步骤 · "+count(m.unpriced_steps)+" 步缺价" : count(priced)+" 个已计价步骤 · USD")}
+        ${metric("任务成功率","checkCircle",pct(m.task_success_rate),unit(m.task_success_rate),count(success)+" / "+count(m.completed_tasks)+" 个已结项任务")}
+        </div><div class="overview-records"><section class="activity-card" id="step-activity" aria-label="调度热力图"></section>
+        <section class="recent"><div class="section-head"><h2>最近运行</h2><a class="panel-link" href="${url("sessions")}">查看全部运行</a></div>${runTable(data.sessions.slice(0,5))}</section></div></section>
+        ${footer()}`;
+  }
+  function emptyRuns() {
+    if (view.scope === "demo") return `<div class="empty state-empty">${icon("list")}<strong>暂无演示记录</strong><p>运行一次离线演示，查看每步调度和审核结果。</p>${btn("运行离线演示","demo","play")}</div>`;
+    return `<div class="empty state-empty">${icon("list")}<strong>暂无实际运行</strong><p>在对话中发送消息后，可以在这里查看运行轨迹。</p><button class="panel-link" data-action="demo">先运行离线演示</button></div>`;
+  }
+  function runTable(rows) {
+    if (!rows.length) return view.overview?.sessions.length ? '<div class="empty">没有匹配的运行记录</div>' : emptyRuns();
+    return `<div class="table-scroll"><table class="run-table"><thead><tr><th scope="col">任务编号</th><th scope="col">最近更新</th><th scope="col">步骤</th><th scope="col">费用</th><th scope="col">状态</th><th scope="col"><span class="sr-only">详情</span></th></tr></thead><tbody>${rows.map(s => `<tr data-run="${esc(s.id)}"><td><a class="task-title" href="${url("detail",s.id)}" title="${esc(s.id)}">${esc(s.id)}</a></td><td class="run-id"><time datetime="${esc(s.updated_at)}">${when(s.updated_at)}</time></td><td class="tiny">${count(s.steps)} 步</td><td class="run-id">${costHtml(s)}</td><td>${status(s.status)}</td><td><a class="row-open" href="${url("detail",s.id)}" aria-label="查看 ${esc(s.id)}">${icon("right")}</a></td></tr>`).join("")}</tbody></table></div>`;
+  }
+  function footer() {
+    const modelNames = config.models ? [config.models.weak?.model,config.models.strong?.model].filter(Boolean).map(esc).join(" / ") : "";
+    return `<footer class="dashboard-foot"><span class="foot-config">${icon("chip")}${view.scope === "demo" ? "离线演示模型" : modelNames || "本地模型网关"}</span><button class="panel-link" data-action="refresh">${icon("refresh")} 刷新数据</button></footer>`;
+  }
+  function sessions() {
+    return head("运行记录","按任务编号查找运行，查看路由决定、模型调用与验收结果。",scopeControl()+btn("刷新","refresh","refresh")) +
+      `<div class="filter-bar"><label class="field">${icon("search")}<input type="search" id="session-search" placeholder="搜索任务编号" aria-label="搜索任务编号" value="${esc(view.query)}"></label><label class="select-wrap"><select data-control="status" aria-label="任务状态">${[["all","全部状态"],["open","未结项"],["success","成功"],["failed","失败"]].map(([k,v]) => `<option value="${k}" ${view.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>${icon("down")}</label></div><section id="run-list" aria-label="任务列表"></section>${footer()}`;
+  }
+  function list() {
+    const el = main.querySelector("#run-list");
+    if (!el) return;
+    const rows = view.overview.sessions.filter(s => (view.status === "all" || s.status === view.status) && s.id.toLowerCase().includes(view.query.trim().toLowerCase()));
+    const max = Math.max(1,Math.ceil(rows.length/12));
+    view.listPage = Math.min(max, Math.max(1,view.listPage));
+    el.innerHTML = runTable(rows.slice((view.listPage-1)*12,view.listPage*12)) +
+      (rows.length ? `<div class="page-controls"><span class="tiny">共 ${count(rows.length)} 个运行</span><div class="card-actions"><button class="btn" data-page="-1" aria-label="上一页" ${view.listPage===1 ? "disabled" : ""}>${icon("left")}</button><span class="run-id">${view.listPage} / ${max}</span><button class="btn" data-page="1" aria-label="下一页" ${view.listPage===max ? "disabled" : ""}>${icon("right")}</button></div></div>` : "");
+  }
+
+  const reasonText = reason => reasons[reason] || reason || "未记录";
+  function callsTable(calls) {
+    if (!calls.length) return '<p class="tiny">此步骤没有模型调用记录。</p>';
+    return `<div class="table-scroll"><table class="call-table"><thead><tr><th scope="col">阶段 / 模型</th><th scope="col">输入 token</th><th scope="col">输出 token</th><th scope="col">费用</th><th scope="col">状态</th></tr></thead><tbody>${calls.map(c => {
+      const role = c.role === "weak" ? "小模型" : c.role === "strong" ? "大模型" : "模型";
+      return `<tr><td><strong>${esc(phases[c.phase] || c.phase || "未记录")}</strong> <span class="tiny">${role}${c.attempt > 1 ? " · 第 "+count(c.attempt)+" 次" : ""}</span>${c.model ? '<small class="call-model">'+esc(c.model)+'</small>' : ""}${c.invalid_reason ? '<small class="call-error">'+esc(c.invalid_reason)+'</small>' : ""}${c.handoff_reason ? '<small class="call-model">接手理由 · '+esc(c.handoff_reason)+'</small>' : ""}</td><td class="mono">${count(c.input_tokens)}</td><td class="mono">${count(c.output_tokens)}</td><td class="mono">${usd(c.cost_usd)}</td><td>${status(c.status)}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  }
+  function segmentsView(step) {
+    const parts = step.segments || [];
+    if (!parts.length) return '<p class="tiny">此步骤没有已记录的片段裁决。</p>';
+    return `<ul class="segment-list">${parts.map(p => `<li><div><code>${esc(p.id || "—")}</code> ${esc(p.label || p.kind || "")}</div><span class="seg-state seg-${["repaired","accepted"].includes(p.status) ? p.status : "other"}">${esc(statusNames[p.status] || p.status || "未记录")}</span>${p.reason ? '<p>'+esc(p.reason)+'</p>' : ""}</li>`).join("")}</ul>`;
+  }
+  function tracePlot(steps, saved) {
+    if (!steps.length) return "";
+    const routes = [
+      {key:"weak", ...routeInfo.weak}, {key:"review", ...routeInfo.review},
+      {key:"strong", ...routeInfo.strong}
+    ];
+    const keys = steps.map(step => Object.hasOwn(routeInfo,step.route) ? step.route : "unknown");
+    if (keys.includes("unknown")) routes.push({key:"unknown",title:"路由未记录",css:"unknown"});
+    const laneFor = key => routes.findIndex(lane => lane.key === key);
+    const width = steps.length * 60, height = routes.length * 38;
+    const x = i => 60*i + 30, y = i => 38*laneFor(keys[i]) + 19;
+    const ids = steps.map(step => String(step.index));
+    const selected = saved && ids.includes(saved.selected) ? saved.selected : ids[0];
+    const cursor = saved && ids.includes(saved.cursor) ? saved.cursor : selected;
+    let switches = 0;
+    let connections = "";
+    for (let i = 1; i < steps.length; i++) {
+      if (keys[i-1] === "unknown" || keys[i] === "unknown") continue;
+      const from = x(i-1), to = x(i), middle = (from+to)/2;
+      const same = keys[i] === keys[i-1];
+      if (!same) switches++;
+      const line = same ? `M${from} ${y(i)} H${to}` :
+        `M${from} ${y(i-1)} C${middle} ${y(i-1)},${middle} ${y(i)},${to} ${y(i)}`;
+      connections += `<path data-trace-edge="${esc(ids[i])}" class="${same ? routes[laneFor(keys[i])].css : "handoff"}" d="${line}"/>`;
+    }
+    const controls = steps.length > 10 ? `<label class="trace-picker">定位步骤 <select data-trace-picker>${steps.map((s,i) =>
+      `<option value="${esc(ids[i])}" ${ids[i] === selected ? "selected" : ""}>第 ${esc(ids[i])} 步 · ${routes[laneFor(keys[i])].title}</option>`).join("")}</select></label>` : "";
+    const nodes = steps.map((s,i) => {
+      const lane = routes[laneFor(keys[i])], id = esc(ids[i]);
+      const label = `第 ${id} 步，${lane.title}`;
+      return `<button type="button" class="trace-node ${lane.css}" data-trace-node="${id}" style="left:${(i+.5)/steps.length*100}%;top:${y(i)}px" aria-label="${label}，打开详情" title="${label}" aria-controls="trace-step-${id}" ${ids[i] === selected ? 'aria-current="step"' : ""} tabindex="${ids[i] === cursor ? 0 : -1}"><i aria-hidden="true"></i></button>`;
+    }).join("");
+    const guides = routes.map((r,i) =>
+      `<line x1="0" y1="${38*i+19}" x2="${width}" y2="${38*i+19}"/>`).join("");
+    return `<section class="route-timeline" aria-labelledby="timeline-title">
+      <header class="timeline-head"><div><h2 id="timeline-title">路由时序</h2><p>选择节点，查看这一步的调用和审核结果。</p></div>
+      <div class="timeline-tools">${controls}<span class="timeline-total">${icon("route")}<strong>${count(switches)}</strong> ${routes.length > 3 ? "次已知路由切换" : "次路由切换"}</span></div></header>
+      <div class="timeline-frame"><div class="timeline-rail" aria-hidden="true">${routes.map(r =>
+        `<div class="${r.css}"><i></i>${r.title}</div>`).join("")}<span>步骤</span></div>
+      <div class="timeline-scroll"><div class="timeline-canvas" style="--columns:${steps.length};--plot-height:${height}px;min-width:${steps.length*46}px">
+        <div class="timeline-graph" role="group" aria-label="各步骤的模型路由，可用左右方向键选择并按回车展开">
+          <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g class="timeline-guides">${guides}</g><g class="timeline-lines">${connections}</g><path class="timeline-marker" pathLength="1"/></svg>${nodes}
+        </div><div class="timeline-indices" aria-hidden="true">${ids.map(id => `<span>${esc(id)}</span>`).join("")}</div>
+      </div></div></div></section>`;
+  }
+
+  function highlightTraceEdge(node) {
+    if (!node || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const graph = node.parentElement;
+    const marker = graph.querySelector(".timeline-marker");
+    for (const animation of marker.getAnimations()) animation.cancel();
+    const edge = graph.querySelector('[data-trace-edge="'+CSS.escape(node.dataset.traceNode)+'"]');
+    if (!edge) return;
+    marker.setAttribute("d",edge.getAttribute("d"));
+    marker.style.stroke = getComputedStyle(node).color;
+    marker.animate([
+      {strokeDashoffset:"1",opacity:.85},
+      {strokeDashoffset:"0",opacity:.85,offset:.65},
+      {strokeDashoffset:"0",opacity:0}
+    ],{duration:380,easing:"ease-out"});
+  }
+
+  function selectTraceNode(id, moveCursor = true) {
+    const plot = main.querySelector(".route-timeline");
+    if (!plot) return null;
+    const node = plot.querySelector('[data-trace-node="'+CSS.escape(String(id))+'"]');
+    if (!node) return null;
+    plot.querySelector('[aria-current="step"]')?.removeAttribute("aria-current");
+    node.setAttribute("aria-current","step");
+    if (moveCursor) {
+      const prior = plot.querySelector('.trace-node[tabindex="0"]');
+      if (prior) prior.tabIndex = -1;
+      node.tabIndex = 0;
+    }
+    const picker = plot.querySelector("[data-trace-picker]");
+    if (picker) picker.value = String(id);
+    return node;
+  }
+
+  function showTraceStep(id) {
+    if (!selectTraceNode(id)) return;
+    const detail = document.getElementById("trace-step-"+id);
+    if (!detail) return;
+    detail.open = true;
+    const summary = detail.querySelector("summary");
+    summary.focus({preventScroll:true});
+    if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      detail.animate([{boxShadow:"0 0 0 2px #bd775d80"},{boxShadow:"0 0 0 0 transparent"}],
+        {duration:380,easing:"ease-out"});
+    }
+    summary.scrollIntoView({block:"start",behavior:"instant"});
+  }
+
+  function stepView(step, open) {
+    const calls = step.calls || [];
+    const repairs = calls.filter(c => c.phase === "postcheck_repair").length;
+    const invalid = calls.filter(c => c.phase === "review" && c.status === "invalid").length;
+    const summary = [step.reviewed_segments > 0 ? "审核 "+count(step.reviewed_segments)+" 段" : "", step.repaired_segments > 0 ? "审中修复 "+count(step.repaired_segments)+" 段" : "", repairs ? "验证后局修 "+count(repairs)+" 次" : "", invalid ? "无效裁决 "+count(invalid)+" 次" : ""].filter(Boolean).join(" · ");
+    return `<details class="trace-step" id="trace-step-${esc(step.index)}" data-step="${esc(step.index)}" ${open ? "open" : ""}><summary>
+      <span class="step-index">${String(step.index).padStart(2,"0")}</span><span class="step-name">${routeTag(step.route)}<span class="step-reason">${esc(reasonText(step.reason))}</span></span>
+      <span class="step-meta">${step.status === "failed" ? status("failed") : ""} <span class="mono">${ms(step.duration_ms)}</span><span class="mono">${costHtml(step)}</span></span>${icon("down")}</summary>
+      <div class="step-body"><div class="step-context"><time datetime="${esc(step.created_at)}">${when(step.created_at)}</time>${step.worker === "delegate" ? '<span>子 Agent</span>' : ""}<span>${count(calls.length)} 次模型调用</span>${summary ? '<span>'+summary+'</span>' : ""}<button type="button" class="trace-return" data-trace-return="${esc(step.index)}">返回图中此步</button></div>
+      <h3>模型调用</h3>${callsTable(calls)}<h3>片段与审核结果</h3>${segmentsView(step)}</div></details>`;
+  }
+  function detail(data, opened, plotState) {
+    const steps = data.steps;
+    const calls = steps.flatMap(s => s.calls || []);
+    const reviews = calls.filter(c => c.phase === "review").length;
+    const repairs = calls.filter(c => c.phase === "postcheck_repair").length;
+    const partial = data.unpriced_steps ? count(data.unpriced_steps)+" 步未完整计价" : "按已记录用量估算 · USD";
+    return head("运行详情",esc(data.id),btn("刷新","refresh","refresh"),true) +
+      `<div class="trace-info"><div>${status(data.status)}<span>创建于 <time>${when(data.created_at)}</time></span><span>更新于 <time>${when(data.updated_at)}</time></span>${data.elapsed_ms == null ? "" : "<span>端到端 " + ms(data.elapsed_ms) + "</span>"}</div>
+        <label class="select-wrap"><select data-control="outcome" aria-label="标记任务结果">${[["open","标记为未结项"],["success","标记为成功"],["failed","标记为失败"]].map(([k,v]) => `<option value="${k}" ${k === data.status ? "selected" : ""}>${v}</option>`).join("")}</select>${icon("down")}</label></div>
+      <section class="metrics detail-metrics" aria-label="运行统计">${metric("调度步骤","route",count(steps.length),"步",count(calls.length)+" 次模型调用")}
+      ${metric("审核与局修","layers",count(reviews),"次强审",count(repairs)+" 次验证后局修调用")}
+      ${metric("任务费用","coin",costHtml(data),"",partial)}</section>
+      ${tracePlot(steps,plotState)}
+      <section class="trace-panel"><div class="section-head"><h2>步骤轨迹</h2><span class="tiny">按执行顺序</span></div>
+        ${steps.length ? steps.map((s,i) => stepView(s,opened ? opened.has(String(s.index)) : i === 0)).join("") :
+        '<div class="state-empty empty">'+icon("clock")+'<strong>等待首个调度步骤</strong><p>收到客户端请求后会自动更新。</p></div>'}</section>
+      <footer class="dashboard-foot"><a class="panel-link" href="${url("sessions")}">返回运行记录</a><span>${scopeNames[view.scope]}</span></footer>`;
+  }
+  function paint(restore = false) {
+    const opened = restore && view.page === "detail" ? new Set([...main.querySelectorAll("details[open]")].map(d => d.dataset.step)) : null;
+    const active = document.activeElement;
+    const activeStep = active?.closest("summary")?.parentElement.dataset.step;
+    const search = active?.id === "session-search";
+    const selection = search ? active.selectionStart : 0;
+    const focusedLane = active?.closest("chat-route-instrument[overview]") && active.dataset.lane;
+    const oldPlot = restore && view.page === "detail" ? main.querySelector(".route-timeline") : null;
+    const plotState = oldPlot ? {
+      selected: oldPlot.querySelector('[aria-current="step"]')?.dataset.traceNode,
+      cursor: oldPlot.querySelector('.trace-node[tabindex="0"]')?.dataset.traceNode,
+      left: oldPlot.querySelector(".timeline-scroll").scrollLeft,
+      last: oldPlot.querySelector(".trace-node:last-child")?.dataset.traceNode
+    } : null;
+    if (view.page === "detail") {
+      main.innerHTML = detail(view.detail,opened,plotState);
+      if (plotState) {
+        const scroll = main.querySelector(".timeline-scroll");
+        if (scroll) scroll.scrollLeft = plotState.left;
+        const last = main.querySelector(".trace-node:last-child");
+        if (last && last.dataset.traceNode !== plotState.last && !document.hidden &&
+            !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const box = last.getBoundingClientRect(), clip = scroll.getBoundingClientRect();
+          if (box.left >= clip.left && box.right <= clip.right && box.bottom >= 0 && box.top < innerHeight) {
+            last.querySelector("i").animate([{opacity:.35},{opacity:1}],{duration:320,easing:"ease-out"});
+          }
+        }
+      }
+    }
+    else if (view.page === "sessions") { main.innerHTML = sessions(); list(); }
+    else {
+      const data = view.overview;
+      main.innerHTML = overview(data);
+      const shares = {};
+      for (const key of Object.keys(routeInfo)) {
+        shares[key] = data.metrics.steps > 0 && Number.isFinite(data.routes[key])
+          ? pct(data.routes[key]/data.metrics.steps)+"%" : "—";
+      }
+      main.querySelector("chat-route-instrument[overview]").setDistribution(shares);
+      showRoute();
+    }
+    document.title = ({overview:"调度总览",sessions:"运行记录",detail:"运行详情"})[view.page] + " · SpecHarness";
+    navbar();
+    document.querySelectorAll('[data-action="demo"]').forEach(b => b.disabled = demoPending);
+    if (focusSearch || search) {
+      const field = document.getElementById("session-search");
+      if (field) {
+        field.focus({preventScroll:!focusSearch});
+        if (search) field.setSelectionRange(selection,selection);
+        focusSearch = false;
+      }
+    } else if (restore && view.page === "detail" && active?.matches("[data-trace-node],[data-trace-return],[data-trace-picker],[data-control=outcome],[data-action=refresh]")) {
+      const attr = ["data-trace-node","data-trace-return","data-trace-picker","data-control","data-action"].find(k => active.hasAttribute(k));
+      main.querySelector("["+attr+'="'+CSS.escape(active.getAttribute(attr))+'"]')?.focus({preventScroll:true});
+    } else if (activeStep && restore) main.querySelector('[data-step="'+CSS.escape(activeStep)+'"] summary')?.focus({preventScroll:true});
+    else if (focusedLane && restore) main.querySelector('[overview] [data-lane="'+CSS.escape(focusedLane)+'"]')?.focus({preventScroll:true});
+  }
+  async function load(quiet = false) {
+    const target = readLocation();
+    const changed = view.scope !== target.scope || view.page !== target.page || view.id !== target.id;
+    if (target.page !== "chat") window.SpecHarnessChat?.unmount();
+    document.body.classList.toggle("chat-mode",target.page === "chat");
+    document.body.classList.toggle("overview-mode",target.page === "overview");
+    if (changed) {
+      Object.assign(view,target,{route:"all",overview:null,detail:null,query:"",status:"all",listPage:1});
+      signature = "";
+      document.body.classList.remove("nav-open");
+      document.querySelector(".mobile-menu").setAttribute("aria-expanded","false");
+      navbar();
+    }
+    if (target.page === "chat") {
+      ++pending;
+      navbar();
+      document.title = "对话 · SpecHarness";
+      await window.SpecHarnessChat.mount(main,target.id);
+      return;
+    }
+    if (changed || !signature) main.setAttribute("aria-busy","true");
+    if (changed) main.innerHTML = '<div class="initial-loading" role="status">正在读取运行数据…</div>';
+    const rev = ++pending;
+    try {
+      const suffix = "?scope="+view.scope;
+      const [data, settings] = await Promise.all([
+        api(view.page === "detail" ? "/api/sessions/"+encodeURIComponent(view.id)+suffix : "/api/overview"+suffix),
+        view.scope === "live" && view.page === "overview" ? api("/api/config").catch(() => null) : null
+      ]);
+      if (rev !== pending) return;
+      if (view.page === "detail") view.detail = data; else view.overview = data;
+      if (settings) config.models = {weak:{model:settings.weak?.model},strong:{model:settings.strong?.model}};
+      const next = JSON.stringify([target,data,config.models]);
+      if (signature !== next || !quiet || focusSearch) paint(Boolean(signature));
+      signature = next;
+      main.setAttribute("aria-busy","false");
+    } catch(error) {
+      if (rev !== pending) return;
+      main.setAttribute("aria-busy","false");
+      if (quiet && signature) { info("自动刷新未完成 · "+error.message); return; }
+      signature = "";
+      main.innerHTML = head("无法读取运行数据",esc(error.message),btn("重试","refresh","refresh")) + '<a class="panel-link" href="'+url("overview")+'">返回调度总览</a>';
+    }
+  }
+  async function runDemo() {
+    if (demoPending) return;
+    guide.close();
+    demoPending = true;
+    document.querySelectorAll('[data-action="demo"]').forEach(b => b.disabled = true);
+    info("正在本地执行离线演示…");
+    try {
+      const result = await api("/api/demo",{method:"POST"});
+      if (!result.session_id) throw new Error("服务未返回演示任务编号。");
+      openSession(result.session_id,"demo");
+      info("离线演示已完成");
+    } catch(e) { info("演示未完成 · "+e.message); }
+    finally {
+      demoPending = false;
+      document.querySelectorAll('[data-action="demo"]').forEach(b => b.disabled = false);
+    }
+  }
+  function searchRuns() {
+    if (view.page === "chat") { window.SpecHarnessChat.search(); return; }
+    focusSearch = true;
+    if (view.page === "sessions") { main.querySelector("#session-search")?.focus(); focusSearch = false; }
+    else navigate("sessions");
+  }
+  function setup(target) {
+    if (guide.open) guide.close();
+    closeMenu();
+    if (typeof window.SpecHarnessSetup?.open === "function") window.SpecHarnessSetup.open(target);
+    else info("配置面板暂时无法载入，请刷新页面。");
+  }
+  function closeMenu() {
+    document.body.classList.remove("nav-open");
+    document.querySelector(".mobile-menu").setAttribute("aria-expanded","false");
+  }
+  document.addEventListener("click",event => {
+    const summary = event.target.closest(".trace-step > summary");
+    if (summary) selectTraceNode(summary.parentElement.dataset.step);
+    const el = event.target.closest("button,a,tr[data-run]");
+    if (!el) return;
+    if (el.hasAttribute("data-trace-node")) { showTraceStep(el.dataset.traceNode); return; }
+    if (el.hasAttribute("data-trace-return")) {
+      const node = selectTraceNode(el.dataset.traceReturn);
+      node?.focus({preventScroll:true});
+      node?.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+      highlightTraceEdge(node);
+      return;
+    }
+    if (el.matches("a[href='#main']")) {event.preventDefault(); main.focus(); return;}
+    if (el.dataset.setup) {setup(el.dataset.setup); return;}
+    if (el.dataset.nav) {closeMenu(); return;}
+    if (el.dataset.page) {view.listPage += Number(el.dataset.page); list(); return;}
+    if (el.dataset.run && !event.ctrlKey && !event.metaKey) {openSession(el.dataset.run,view.scope); return;}
+    switch (el.dataset.action) {
+      case "demo": runDemo(); break;
+      case "launch":
+      case "open-chat":
+        if (guide.open) guide.close();
+        navigate("chat");
+        break;
+      case "refresh": load(); break;
+      case "search": searchRuns(); break;
+      case "help": closeMenu(); guide.showModal(); break;
+      case "close-help": guide.close(); break;
+      case "menu": {
+        const open = document.body.classList.toggle("nav-open");
+        document.querySelector(".mobile-menu").setAttribute("aria-expanded",String(open));
+        break;
+      }
+    }
+  });
+  main.addEventListener("overview-route-change", e => {
+    if (view.page !== "overview" || view.route === e.detail) return;
+    if (e.detail !== "all" && !Object.hasOwn(routeInfo,e.detail)) return;
+    view.route = e.detail;
+    showRoute();
+  });
+  document.addEventListener("input", e => { if (e.target.id === "session-search") {view.query=e.target.value; view.listPage=1; list();} });
+  document.addEventListener("change", async e => {
+    const el = e.target;
+    if (el.hasAttribute("data-trace-picker")) { showTraceStep(el.value); return; }
+    if (el.dataset.control === "scope") {navigate(view.page === "detail" ? "overview" : view.page,"",el.value); return;}
+    if (el.dataset.control === "status") {view.status=el.value; view.listPage=1; list(); return;}
+    if (el.dataset.control === "outcome" && !el.disabled) {
+      const id = view.id, scope = view.scope;
+      el.disabled = true;
+      try {
+        await api("/api/sessions/"+encodeURIComponent(id)+"/outcome?scope="+scope,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:el.value})});
+        info("任务结果已更新");
+      } catch(error) {info(error.message);}
+      finally {if (view.id === id && view.scope === scope) await load();}
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target.matches(".trace-node") && ["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) {
+      const buttons = e.target.parentElement.querySelectorAll(".trace-node");
+      let next;
+      if (e.key === "Home") next = buttons[0];
+      else if (e.key === "End") next = buttons[buttons.length-1];
+      else next = e.key === "ArrowRight" ? e.target.nextElementSibling : e.target.previousElementSibling;
+      e.preventDefault();
+      if (!next?.matches(".trace-node")) return;
+      e.target.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus({preventScroll:true});
+      next.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+      highlightTraceEdge(next);
+      return;
+    }
+    if (e.key === "Escape") closeMenu();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {e.preventDefault(); searchRuns();}
+  });
+  function stopTraceAnimations() {
+    for (const animation of document.getAnimations()) {
+      if (animation.effect?.target?.matches(".trace-step,.trace-node i,.timeline-marker")) animation.cancel();
+    }
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopTraceAnimations(); });
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", e => { if (e.matches) stopTraceAnimations(); });
+  guide.addEventListener("click", e => {if (e.target === guide && !e.target.closest(".guide-head,.guide-steps")) {
+    const r=guide.getBoundingClientRect();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) guide.close();
+  }});
+  function locationChanged() {
+    load();
+    if (location.hash.split("?")[0] === "#settings") setup("models");
+  }
+  window.SpecHarnessDashboard = Object.freeze({refresh:() => load(),openSession});
+  window.addEventListener("specharness:config-changed", () => load());
+  window.addEventListener("hashchange", locationChanged);
+  document.querySelectorAll("[data-glyph]").forEach(el => el.outerHTML = icon(el.dataset.glyph));
+  locationChanged();
+  setInterval(() => {if (view.page !== "chat" && !document.hidden && !document.querySelector("dialog[open]") && (view.page !== "detail" || view.detail?.status === "open" || !view.detail)) load(true);},7000);
+})();
+

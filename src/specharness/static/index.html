@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f6">
+  <title>对话 · SpecHarness</title>
+  <link rel="icon" type="image/svg+xml" href="/static/mark.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/chat.css">
+  <link rel="stylesheet" href="/static/chat-router.css">
+  <link rel="stylesheet" href="/static/setup.css">
+  <link rel="stylesheet" href="/static/motion.css">
+  <script src="/static/activity.js" defer></script>
+  <script src="/static/setup.js" defer></script>
+  <script src="/static/chat-router.js" defer></script>
+  <script src="/static/chat.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至主要内容</a>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="#chat" data-nav="chat" aria-label="SpecHarness 对话首页">
+        <img src="/static/mark.svg" width="33" height="33" alt=""><span lang="en">SpecHarness</span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="主导航">
+        <a class="nav-item" href="#chat" data-nav="chat">对话</a>
+        <a class="nav-item" href="#overview" data-nav="overview">调度总览</a>
+        <a class="nav-item" href="#sessions" data-nav="sessions">运行记录</a>
+        <button type="button" class="nav-item" data-setup="models">模型配置</button>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="search-shortcut" data-action="search" aria-label="搜索运行">
+          <i data-glyph="search"></i><span>搜索运行</span><kbd>Ctrl K</kbd>
+        </button>
+        <button type="button" class="help-button" data-action="help" aria-label="使用说明" title="使用说明"><i data-glyph="help"></i></button>
+        <button type="button" class="mobile-menu" data-action="menu" aria-controls="site-nav" aria-expanded="false" aria-label="切换导航"><i data-glyph="menu"></i></button>
+      </div>
+    </div>
+  </header>
+  <button type="button" class="mobile-shade" data-action="menu" aria-label="关闭导航"></button>
+  <main id="main" tabindex="-1" aria-busy="true"><div class="initial-loading" role="status">正在打开工作区…</div></main>
+  <dialog class="guide-dialog" id="guide" aria-labelledby="guide-heading">
+    <div class="guide-head"><h2 id="guide-heading">使用 SpecHarness</h2><button class="icon-btn" data-action="close-help" aria-label="关闭使用说明"><i data-glyph="x"></i></button></div>
+    <ol class="guide-steps">
+      <li><strong>配置模型</strong><p>在模型配置中填写大小模型的服务地址和模型 ID。填写单价后，控制台会按调用用量估算费用。</p><button class="panel-link" data-setup="models">打开模型配置</button></li>
+      <li><strong>开始对话或编码</strong><p>直接输入问题即可对话。需要处理文件时，先绑定本机项目的绝对路径。待确认的工具操作会出现在对话中。</p><a class="panel-link" data-action="open-chat" href="#chat">打开对话</a></li>
+      <li><strong>查看运行轨迹</strong><p>点开运行记录可查看每步的执行模型、送审片段、局部修复和费用。离线演示单独保存在演示视图。</p><button class="panel-link" data-action="demo">运行离线演示</button></li>
+    </ol>
+  </dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <noscript><p>请启用 JavaScript 以使用 SpecHarness 控制台。</p></noscript>
+</body>
+</html>

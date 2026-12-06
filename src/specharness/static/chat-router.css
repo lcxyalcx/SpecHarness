@@ -1,0 +1,157 @@
+chat-route-instrument {
+  --ri-pointer: -151deg;
+  display: block;
+  width: min(100%, 684px);
+  margin: 0 auto 7px;
+  color: #4e4b40;
+  container-type: inline-size;
+  isolation: isolate;
+}
+chat-route-instrument .ri-frame {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+chat-route-instrument .ri-scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 650/211;
+  overflow: visible;
+}
+chat-route-instrument .ri-choices { display: contents; }
+chat-route-instrument[hidden] { display: none !important; }
+chat-route-instrument .ri-choice {
+  --ri-line: #a75839;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 2px;
+  position: absolute;
+  z-index: 1;
+  min-height: 40px;
+  min-width: 92px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transform: translateX(-50%);
+  touch-action: manipulation;
+  color: #49483f;
+  font: 550 12px/1.2 var(--sans,system-ui,sans-serif);
+  letter-spacing: .015em;
+}
+chat-route-instrument .ri-weak { left: 17.23%; top: 59.4%; }
+chat-route-instrument .ri-review { left: 82.31%; top: 34.6%; }
+chat-route-instrument .ri-strong { left: 83.08%; top: 86.7%; }
+chat-route-instrument .ri-route-label { display: inline-flex; gap: 6px; align-items: center; }
+chat-route-instrument .ri-status-mark { width: 5px; height: 5px; transform: rotate(45deg); background: var(--ri-line); }
+chat-route-instrument .ri-eng {
+  color: var(--ri-line);
+  font: 600 9px/1.1 var(--mono,monospace);
+  letter-spacing: .12em;
+}
+chat-route-instrument .ri-choice:is(:hover,[aria-pressed=true]) {
+  color: var(--ri-line);
+  background: color-mix(in srgb,var(--ri-line) 6%,#fffefa);
+  border-color: color-mix(in srgb,var(--ri-line) 22%,transparent);
+}
+chat-route-instrument .ri-choice:focus-visible {
+  outline: 2px solid var(--ri-line);
+  outline-offset: 2px;
+}
+chat-route-instrument .ri-wire,
+chat-route-instrument .ri-port { transition: opacity .2s ease; }
+chat-route-instrument .ri-port { cursor: pointer; }
+chat-route-instrument .ri-selector {
+  transform: rotate(var(--ri-pointer));
+  transform-origin: 0 0;
+  transition: transform .32s ease;
+}
+chat-route-instrument .ri-selector path { fill: var(--ri-active-color,#946146); }
+chat-route-instrument .ri-port-halo { opacity: .32; }
+chat-route-instrument .ri-port:hover .ri-port-halo { opacity: 1; stroke-width: 1.3; }
+chat-route-instrument .ri-pulse {
+  stroke-dasharray: 5 100;
+  stroke-dashoffset: -33;
+  opacity: .9;
+  animation: ri-travel 4.8s linear infinite;
+  animation-play-state: paused;
+}
+chat-route-instrument .ri-pulse-lit { stroke-dasharray: 2.5 102.5; }
+chat-route-instrument [data-line=review] .ri-pulse { animation-duration: 5.1s; animation-delay: -2.4s; }
+chat-route-instrument [data-line=strong] .ri-pulse { animation-duration: 5.5s; animation-delay: -3.6s; }
+chat-route-instrument[data-moving] .ri-pulse { animation-play-state: running; }
+@keyframes ri-travel { from { stroke-dashoffset: 7; } to { stroke-dashoffset: -98; } }
+chat-route-instrument .ri-scan {
+  transform-origin: 0 0;
+  animation: ri-scan 12s linear infinite;
+  animation-play-state: paused;
+}
+chat-route-instrument[data-moving] .ri-scan { animation-play-state: running; }
+@keyframes ri-scan { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+chat-route-instrument[data-selected=weak] :is([data-line],[data-inspect]):not([data-line=weak],[data-inspect=weak]),
+chat-route-instrument[data-selected=review] :is([data-line],[data-inspect]):not([data-line=review],[data-inspect=review]),
+chat-route-instrument[data-selected=strong] :is([data-line],[data-inspect]):not([data-line=strong],[data-inspect=strong]) { opacity: .46; }
+chat-route-instrument[data-selected=weak] [data-inspect=weak] .ri-port-halo,
+chat-route-instrument[data-selected=review] [data-inspect=review] .ri-port-halo,
+chat-route-instrument[data-selected=strong] [data-inspect=strong] .ri-port-halo { opacity: 1; stroke-width: 1.4; }
+chat-route-instrument .ri-readout {
+  width: fit-content;
+  max-width: min(100%,510px);
+  margin: 11px auto 5px;
+  padding: 3px 10px;
+  border-left: 2px solid var(--ri-active-color,#a75839);
+  background: color-mix(in srgb,var(--ri-active-color,#a75839) 4%,transparent);
+  text-align: left;
+  color: #646157;
+  font: 12px/1.6 var(--sans,system-ui,sans-serif);
+}
+chat-route-instrument .ri-readout:empty { display: none; }
+@container (max-width: 465px) {
+  chat-route-instrument .ri-choices {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px;
+    margin-top: -3px;
+  }
+  chat-route-instrument .ri-choice {
+    position: relative; inset: auto; transform: none; min-width: 0; min-height: 42px; padding: 4px 3px;
+    font-size: 12px;
+  }
+  chat-route-instrument .ri-eng { font-size: 8px; }
+  chat-route-instrument .ri-readout { margin-top: 4px; }
+}
+@media (max-height: 650px) and (min-width: 761px) {
+  chat-route-instrument { max-width: 550px; }
+  chat-route-instrument .ri-choice { font-size: 11px; }
+}
+@media (max-height: 480px) {
+  chat-route-instrument { max-width: 445px; margin-bottom: 4px; }
+  chat-route-instrument .ri-scene { max-height: 83px; }
+  chat-route-instrument .ri-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  chat-route-instrument .ri-choice { position: static; transform: none; min-height: 38px; min-width: 0; }
+  chat-route-instrument .ri-readout { margin-top: 2px; }
+}
+@media (max-height: 480px) and (min-width: 545px) {
+  .chat-scroll.is-empty .chat-thread:has(chat-route-instrument) { padding-block: 4px; }
+  .chat-welcome:has(chat-route-instrument) {
+    display: grid;
+    grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
+    grid-template-rows: auto auto;
+    column-gap: 18px;
+    align-items: center;
+    text-align: left;
+  }
+  .chat-welcome > chat-route-instrument { grid-column: 1; grid-row: 1 / 3; margin: 0; }
+  .chat-welcome:has(chat-route-instrument) > h1 { grid-column: 2; align-self: end; }
+  .chat-welcome:has(chat-route-instrument) > p { grid-column: 2; align-self: start; max-width: 100%; }
+  chat-route-instrument .ri-scene { max-height: 63px; }
+  chat-route-instrument .ri-readout { margin-block: 1px; padding: 2px 5px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  chat-route-instrument *, chat-route-instrument *::before { transition: none !important; }
+  chat-route-instrument :is(.ri-pulse,.ri-scan) { animation: none !important; }
+}
+@media (forced-colors: active) {
+  chat-route-instrument .ri-choice[aria-pressed=true] { border: 2px solid Highlight; color: Highlight; }
+}
+
