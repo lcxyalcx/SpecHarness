@@ -129,6 +129,7 @@ raise SystemExit(0 if ok else 1)
 
 
 def _populate(project, case):
+    project = project.resolve()
     checkout = case.get("checkout")
     if checkout is not None:
         source = Path(checkout).resolve(strict=True)

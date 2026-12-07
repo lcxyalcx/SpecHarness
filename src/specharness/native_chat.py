@@ -431,7 +431,11 @@ def delegate_readonly(app, sid, root, args, stopped):
 
 
 def run_turn(app, chat, emit, ask, stopped):
-    root = Path(chat["project"]) if chat["project"] else None
+    try:
+        # Temporary directories and project paths may themselves be filesystem aliases.
+        root = Path(chat["project"]).resolve(strict=True) if chat["project"] else None
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("无法读取项目目录，请检查路径和访问权限。") from exc
     context = (
         "已绑定本机项目；可读取文件、提出精确修改并运行 Python 测试。"
         "独立的只读调查可委派子 Agent。请在依赖调查结果的操作前核对返回的证据和验收条件。"

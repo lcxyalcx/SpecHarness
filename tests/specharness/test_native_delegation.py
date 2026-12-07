@@ -34,6 +34,7 @@ def test_parent_receives_evidence_and_child_calls_share_trace(
 ):
     project = tmp_path / "project"
     project.mkdir()
+    (project / "nested").mkdir()
     (project / "answer.txt").write_text("value=42", encoding="utf-8")
     app = Application(tmp_path / "data")
     child_roles = []
@@ -73,7 +74,7 @@ def test_parent_receives_evidence_and_child_calls_share_trace(
         run_turn(
             app,
             {
-                "project": str(project),
+                "project": str(project / "nested" / ".."),
                 "id": "native-delegation",
                 "events": [{"kind": "user", "text": "Investigate the project value."}],
             },
