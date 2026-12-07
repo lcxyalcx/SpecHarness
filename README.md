@@ -4,7 +4,7 @@
 
 SpecHarness 是一个在本机运行的对话与编码工作台。接上你常用的大小模型，就能在浏览器里提问、查项目、改代码。工作台按步骤选模型，运行记录会告诉你每一步用了哪个模型、为什么升级，以及估算费用。
 
-[🪟 下载 Windows x64][windows] · [🐍 下载 Python wheel][wheel] · [📦 全部发行文件][release]
+[📦 下载 v0.3.1][release] · [🐍 Python wheel][wheel] · [📖 使用指南](docs/specharness.md)
 
 ![SpecHarness 调度总览，展示小模型直出、大模型审核和大模型接手三条路线](assets/specharness-routing.png)
 
@@ -12,12 +12,20 @@ SpecHarness 是一个在本机运行的对话与编码工作台。接上你常�
 
 ## 🚀 开始使用
 
-**Windows x64**　下载 [Windows ZIP][windows]，解压后双击 `SpecHarness.exe`。工作台会在浏览器打开，默认地址是 [127.0.0.1:18765](http://127.0.0.1:18765/)。
+| 系统 | 下载 | 启动 |
+| --- | --- | --- |
+| Windows x64 | [Windows ZIP][windows] | 完整解压，双击 `SpecHarness.exe`。 |
+| macOS | [Apple 芯片（arm64）][mac-arm64] · [Intel（x64）][mac-x64] | 解压后在终端进入该目录，运行 `./SpecHarness`。 |
+| Linux | [x64][linux-x64] · [ARM64][linux-arm64] | 解压后在终端进入该目录，运行 `./SpecHarness`。 |
 
-**Python 3.10+**　下载 [wheel][wheel]，在虚拟环境中切换到下载目录，然后运行下面两条命令。
+工作台默认在浏览器打开 [127.0.0.1:18765](http://127.0.0.1:18765/)。也可以手动访问该地址。从终端启动时按 `Ctrl+C` 停止。
+
+Linux 便携包在 Ubuntu 22.04 上构建。其他发行版也可以使用下面的 Python 安装方式。
+
+**Python 3.10+**　三个系统也可以用 [wheel][wheel] 安装。在虚拟环境中切换到下载目录，再运行以下命令。
 
 ```console
-python -m pip install ./specharness-0.3.0-py3-none-any.whl
+python -m pip install ./specharness-0.3.1-py3-none-any.whl
 specharness
 ```
 
@@ -69,19 +77,31 @@ uv run --locked specharness
 uv run --locked pytest -q tests/specharness
 ```
 
-在 Windows x64 上，下面的命令会构建发行文件和 SHA-256 清单。产物在 `outputs/product/`，可用 `-OutputRoot` 指定目录。
+在 Windows x64 上构建发行包。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
 ```
 
+在 macOS 或 Linux 上为当前系统和 CPU 架构构建便携包。
+
+```bash
+bash packaging/unix/build.sh
+```
+
+默认产物目录为 `outputs/product/`。
+
 ## 来源与许可
 
 SpecHarness 基于 SpecAgent 的模型协同研究与开源实现。 [原项目、论文与基准](README.SpecAgent.md) · [MIT 许可证](LICENSE) · [第三方声明](NOTICE)
 
-[release]: https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.0
-[windows]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.0/SpecHarness-Windows-x64.zip
-[wheel]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.0/specharness-0.3.0-py3-none-any.whl
-[sdist]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.0/specharness-0.3.0.tar.gz
-[source]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.0/SpecHarness-0.3.0-GitHub-source.zip
-[checksums]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.0/SHA256SUMS.txt
+[release]: https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.1
+[windows]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Windows-x64.zip
+[mac-arm64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-macOS-arm64.tar.gz
+[mac-x64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-macOS-x64.tar.gz
+[linux-x64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Linux-x64.tar.gz
+[linux-arm64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Linux-arm64.tar.gz
+[wheel]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/specharness-0.3.1-py3-none-any.whl
+[sdist]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/specharness-0.3.1.tar.gz
+[source]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-0.3.1-GitHub-source.zip
+[checksums]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SHA256SUMS.txt

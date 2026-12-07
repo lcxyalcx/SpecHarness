@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import launch  # noqa: E402
 
 
@@ -67,7 +67,7 @@ def test_no_arg_launch_keeps_existing_process(state, expected, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["SpecHarness.exe"])
     monkeypatch.setattr(launch, "existing_console", lambda port: state)
     monkeypatch.setattr(launch, "occupied_notice", lambda: events.append("notice"))
-    monkeypatch.setattr(launch.webbrowser, "open", lambda _: events.append("browser"))
+    monkeypatch.setattr(launch, "open_browser", lambda _: events.append("browser"))
     monkeypatch.setattr(launch, "main", lambda _: events.append("serve") or 0)
     assert launch.launch() == (1 if state == "occupied" else 0)
     assert events == expected

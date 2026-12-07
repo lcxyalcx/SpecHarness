@@ -1,4 +1,4 @@
-"""Windows executable entry point. The wheel installs the equivalent specharness CLI."""
+"""Entry point shared by the frozen desktop and terminal executables."""
 
 import http.client
 import json
@@ -7,10 +7,10 @@ import re
 import socket
 import sys
 import unittest
-import webbrowser
 
 from specharness import __version__
 from specharness.cli import main
+from specharness.processes import open_browser
 
 
 def existing_console(port):
@@ -61,6 +61,14 @@ def existing_console(port):
 
 
 def occupied_notice():
+    if os.name != "nt":
+        print(
+            "本机 18765 端口已被占用。可关闭占用它的服务，或另选端口和数据目录。\n"
+            "./SpecHarness --port 18766 --data-dir ~/.specharness-preview --open-browser",
+            file=sys.stderr,
+            flush=True,
+        )
+        return
     message = (
         "本机 18765 端口已由旧版 SpecHarness 或其他服务使用。\n\n"
         "如要沿用原来的配置和运行记录，请关闭占用该端口的服务，再双击 SpecHarness.exe。\n\n"
@@ -68,10 +76,9 @@ def occupied_notice():
         "SpecHarness.exe --port 18766 --data-dir .\\specharness-preview --open-browser"
     )
     print(message, file=sys.stderr, flush=True)
-    if os.name == "nt":
-        import ctypes
+    import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, message, "SpecHarness · 端口正在使用", 0x30)
+    ctypes.windll.user32.MessageBoxW(None, message, "SpecHarness · 端口正在使用", 0x30)
 
 
 def launch():
@@ -82,7 +89,7 @@ def launch():
     if not args:
         state = existing_console(18765)
         if state == "current":
-            webbrowser.open("http://127.0.0.1:18765/")
+            open_browser("http://127.0.0.1:18765/")
             return 0
         if state == "occupied":
             occupied_notice()

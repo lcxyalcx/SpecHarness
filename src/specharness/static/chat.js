@@ -63,7 +63,7 @@
       </section>
       <dialog class="chat-project-dialog" aria-labelledby="bind-title"><form class="chat-bind-form">
         <div class="chat-dialog-head"><h2 id="bind-title">绑定本机项目</h2><button type="button" class="chat-quiet" data-chat-action="close-project" aria-label="关闭">${icon("close")}</button></div>
-        <label for="chat-project-path">项目文件夹的绝对路径</label><input id="chat-project-path" autocomplete="off" spellcheck="false" placeholder="例如 C:\\Projects\\my-app 或 /home/me/my-app">
+        <label for="chat-project-path">项目文件夹路径</label><input id="chat-project-path" autocomplete="off" spellcheck="false" placeholder="例如 C:\\Projects\\my-app 或 ~/Projects/my-app">
         <button class="chat-browse-toggle" type="button" data-chat-action="browse" aria-expanded="false" aria-controls="chat-folder-browser">${icon("folder")} 浏览本机文件夹 ${icon("down")}</button><div id="chat-folder-browser" hidden></div>
         <p>绑定后可以在会话中读取和修改项目文件。需要授权的操作会在对话中向你确认。</p><div class="chat-path-error" role="status"></div>
         <div class="chat-bind-actions"><button type="button" class="btn" data-chat-action="clear-project">使用普通对话</button><button type="submit" class="btn primary">绑定项目</button></div>
@@ -455,8 +455,8 @@
     if(e.target.matches(".chat-bind-form")){
       e.preventDefault();
       const path=find("#chat-project-path").value.trim();
-      if(!/^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]|\/)/i.test(path)){
-        find(".chat-path-error").textContent="请填写本机项目文件夹的绝对路径。";
+      if(!/^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]|\/|~(?:[\\/]|$))/i.test(path)){
+        find(".chat-path-error").textContent="请填写本机项目的绝对路径，或以 ~/ 开头的主目录路径。";
         find("#chat-project-path").focus();return;
       }
       setProject(path);

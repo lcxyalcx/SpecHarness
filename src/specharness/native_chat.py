@@ -6,6 +6,7 @@ import json
 import os
 import queue
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -14,6 +15,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+from .processes import external_environment
 
 
 def tool(name, description, **params):
@@ -137,7 +140,10 @@ def _test_receipt(runner, code, output):
 def within(root, relative):
     if not relative or Path(relative).is_absolute():
         raise ValueError("请使用项目相对路径。")
-    path = (root / relative).resolve()
+    try:
+        path = (root / relative).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("无法解析项目路径，请检查符号链接和访问权限。") from exc
     if path == root or not path.is_relative_to(root):
         raise ValueError("路径超出项目范围。")
     return path
@@ -216,9 +222,10 @@ def run_tests(root, runner, ask, stopped, config):
     if not python:
         raise ValueError("在项目中创建含有测试依赖的 .venv 后可运行 Python 测试。")
     cmd = [str(python), "-m", runner, "-q" if runner == "pytest" else "discover"]
-    if not ask(f"在 {root} 执行项目测试\n{subprocess.list2cmdline(cmd)}") or stopped.is_set():
+    command = subprocess.list2cmdline(cmd) if os.name == "nt" else shlex.join(cmd)
+    if not ask(f"在 {root} 执行项目测试\n{command}") or stopped.is_set():
         return {"declined": True, "output": "用户拒绝了此次测试，未执行。"}
-    env = os.environ.copy()
+    env = external_environment()
     env["PYTHONUNBUFFERED"] = "1"
     for role in ("weak", "strong"):
         env.pop(config[role]["key_env"], None)

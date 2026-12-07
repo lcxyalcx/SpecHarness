@@ -58,10 +58,10 @@ try {
         '--collect-data', 'specagent', '--collect-data', 'jsonschema',
         '--collect-data', 'jsonschema_specifications', '--hidden-import', 'specharness.compare',
         '--hidden-import', 'specharness.lab', '--hidden-import', 'specharness.lab_live',
-        (Join-Path $PSScriptRoot 'launch.py')
+        (Join-Path $repo 'packaging/launch.py')
     )
     Copy-Item -LiteralPath (Join-Path $repo 'docs/specharness.md'), (Join-Path $repo 'LICENSE'), (Join-Path $repo 'NOTICE') -Destination $product -Force
-    Invoke-Checked $python @((Join-Path $PSScriptRoot 'bundle.py'), $product, $version)
+    Invoke-Checked $python @((Join-Path $repo 'packaging/bundle.py'), $product, $version)
     [IO.Directory]::Move($product, $published)
     Get-ChildItem -LiteralPath $published -File | Where-Object { $_.Extension -in '.exe', '.whl', '.zip' -or (-not $SkipSdist -and $_.Name.EndsWith('.tar.gz')) } |
         ForEach-Object { [PSCustomObject]@{

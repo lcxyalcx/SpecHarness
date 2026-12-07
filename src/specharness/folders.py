@@ -7,7 +7,10 @@ from pathlib import Path
 
 def browse(raw):
     home = Path.home()
-    path = Path(raw).expanduser() if raw else home
+    try:
+        path = Path(raw).expanduser() if raw else home
+    except RuntimeError as exc:
+        raise ValueError("无法找到该用户的主目录。") from exc
     if not path.is_absolute():
         raise ValueError("请输入目录的绝对路径。")
     roots = [{"name": "用户目录", "path": str(home)}]
@@ -29,7 +32,7 @@ def browse(raw):
                 (e.name for e in entries if not e.name.startswith(".") and e.is_dir()),
                 key=str.casefold,
             )
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise ValueError("无法读取该目录，请检查路径和访问权限。") from exc
     return {
         "path": str(path),

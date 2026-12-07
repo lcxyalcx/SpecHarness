@@ -45,7 +45,7 @@ def server(status, events):
 
 def test_run_opens_native_chat_with_message(monkeypatch, capsys):
     opened = []
-    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
+    monkeypatch.setattr(cli, "open_browser", opened.append)
     with server("idle", []) as (port, requests):
         assert cli.main(["run", "--port", port, "Hello!"]) == 0
     assert opened == [f"http://127.0.0.1:{port}/#chat/demo-123"]

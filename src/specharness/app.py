@@ -11,7 +11,6 @@ import re
 import sys
 import threading
 import time
-import webbrowser
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -25,6 +24,7 @@ from . import __version__, selective
 from .chats import Chats
 from .config import Settings
 from .engine import StepError, run_step
+from .processes import open_browser
 from .segments import InvalidStep, Segment, json_object
 from .store import Store
 
@@ -623,9 +623,12 @@ def main(argv=None):
 
             session, hook = load_workspace_checks(args.workspace_checks)
             server.app.workspaces[session] = hook
-        print(f"SpecHarness http://127.0.0.1:{server.server_port}/", flush=True)
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"SpecHarness {url}", flush=True)
         if args.open_browser:
-            webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
+            threading.Thread(
+                target=open_browser, args=(url,), name="specharness-browser", daemon=True
+            ).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

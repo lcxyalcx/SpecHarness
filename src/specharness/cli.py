@@ -5,12 +5,12 @@ import http.client
 import json
 import sys
 import time
-import webbrowser
 from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
 
 from . import __version__
+from .processes import open_browser
 
 
 def _local(port, path, body=None):
@@ -44,7 +44,10 @@ def _run_chat(argv):
         parser.error("请输入 1 至 12000 字符的消息。")
     payload = {}
     if args.project is not None:
-        project = args.project.expanduser().resolve()
+        try:
+            project = args.project.expanduser().resolve(strict=True)
+        except (OSError, RuntimeError):
+            parser.error("无法读取项目目录，请检查路径和访问权限。")
         if not project.is_dir():
             parser.error("项目目录不存在。")
         payload["project"] = str(project)
@@ -57,7 +60,7 @@ def _run_chat(argv):
         _local(args.port, path + "/messages", {"text": args.prompt, "request_id": str(uuid4())})
         if not args.headless:
             print(url, flush=True)
-            webbrowser.open(url)
+            open_browser(url)
             return 0
         while True:
             chat = _local(args.port, path)

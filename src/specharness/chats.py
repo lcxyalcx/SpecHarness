@@ -71,10 +71,15 @@ class Chats:
             raise ChatError(400, "项目路径应为文本。")
         project = project.strip()
         if project:
-            folder = Path(project).expanduser()
+            try:
+                folder = Path(project).expanduser()
+                if folder.is_absolute():
+                    folder = folder.resolve(strict=True)
+            except (OSError, RuntimeError) as exc:
+                raise ChatError(400, "无法读取项目目录，请检查路径和访问权限。") from exc
             if not folder.is_absolute() or not folder.is_dir():
                 raise ChatError(400, "请输入本机上已存在的项目绝对路径。")
-            project = str(folder.resolve())
+            project = str(folder)
         sid = "sh_" + uuid4().hex
         runtime = "agent" if project and executable() else "builtin"
         with self.db() as db:

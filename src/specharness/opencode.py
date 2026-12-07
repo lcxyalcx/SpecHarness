@@ -11,15 +11,15 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
+from .processes import external_environment
+
 
 def executable():
+    directories = [Path(entry) for entry in os.get_exec_path() if Path(entry).is_absolute()]
     if os.name != "nt":
-        return shutil.which("opencode")
+        return shutil.which("opencode", path=os.pathsep.join(map(str, directories)))
     # npm's cmd shim reparses arbitrary prompts in a shell. Start its native binary directly.
-    for entry in os.get_exec_path():
-        directory = Path(entry)
-        if not directory.is_absolute():
-            continue
+    for directory in directories:
         for name in ("opencode.exe", "node_modules/@opencode/cli/bin/opencode.exe"):
             native = directory / name
             if native.is_file():
@@ -50,7 +50,7 @@ def launch_spec(project, prompt, port, config, *, headless=False):
         "settings": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "local"},
         "models": {"agent": {"modelID": "specharness"}},
     }
-    env = os.environ.copy()
+    env = external_environment()
     for role in ("weak", "strong"):
         # Only the gateway needs upstream credentials.
         env.pop(config[role]["key_env"], None)
