@@ -94,7 +94,9 @@ class Chats:
             return [
                 dict(row)
                 for row in db.execute(
-                    "SELECT id,title,project,status,updated_at FROM chats "
+                    "SELECT id,title,project,status,updated_at, "
+                    "(SELECT kind FROM events WHERE chat=chats.id "
+                    "ORDER BY id DESC LIMIT 1) AS last_kind FROM chats "
                     "ORDER BY updated_at DESC,id"
                 )
             ]
@@ -261,7 +263,9 @@ class Chats:
                         db.execute("UPDATE chats SET runtime='builtin' WHERE id=?", (sid,))
             from .native_chat import run_turn as native_turn
 
-            native_turn(self.app, self.detail(sid), emit, ask, turn.stopped)
+            native_turn(
+                self.app, self.detail(sid), emit, ask, turn.stopped, incomplete_kind="error"
+            )
         except Exception as exc:
             # Provider errors entering through the gateway have already been sanitized.
             message = (

@@ -465,11 +465,17 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
 
     try:
         upstream = req
-        if direct_reason == selective.RELOCATE_REASON:
+        recovering = direct_reason in (selective.RELOCATE_REASON, "consecutive tool failures")
+        if recovering:
+            prompt = (
+                selective.RELOCATE_PROMPT
+                if direct_reason == selective.RELOCATE_REASON
+                else selective.RECOVERY_PROMPT
+            )
             upstream = {
                 **req,
                 "messages": [
-                    {"role": "system", "content": selective.RELOCATE_PROMPT},
+                    {"role": "system", "content": prompt},
                     *req["messages"],
                 ],
             }
@@ -490,6 +496,8 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
                 ],
             }
         response, message, parts = generate(role, phase, upstream, direct_reason)
+        if recovering and history.repeats_stalled_call(message):
+            raise InvalidStep("recovery repeated the same unsuccessful tool call")
         if role == "weak" and location is not None and location.wrong_layer(parts):
             calls[-1].update(status="invalid", invalid_reason=_FORWARDING_EDIT)
             direct_reason = _FORWARDING_EDIT
@@ -510,8 +518,20 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
             return response, _audit("weak", "explicit weak route", parts, set(), {}, calls)
         required = {s.id for s in parts if s.must_repair}
         if use_selective_review:
+            readonly_worker = (
+                metadata.get("worker") == "delegate"
+                and any(text.strip() for text in history.reads.values())
+                and all(tool["function"]["name"] in readonly for tool in tools)
+            )
             signals = selective.select(
-                parts, message, req, history, readonly, failed, location=location
+                parts,
+                message,
+                req,
+                history,
+                readonly,
+                failed,
+                location=location,
+                readonly_worker=readonly_worker,
             )
             targets = {s.id for s in parts} if hint == "review" else set(signals)
             reason = next(iter(signals.values()), "no review signal")
