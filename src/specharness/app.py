@@ -40,6 +40,7 @@ for asset, mime in {
     "activity.js": "text/javascript",
     "evaluation.js": "text/javascript",
     "evaluation.css": "text/css",
+    "delegated-study.json": "application/json",
     "trace-filter.js": "text/javascript",
     "workbench.css": "text/css",
     "outputs.js": "text/javascript",
