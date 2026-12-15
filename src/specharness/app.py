@@ -41,6 +41,8 @@ for asset, mime in {
     "trace-filter.js": "text/javascript",
     "workbench.css": "text/css",
     "outputs.js": "text/javascript",
+    "templates.js": "text/javascript",
+    "templates.css": "text/css",
     "topology.js": "text/javascript",
     "setup.js": "text/javascript",
     "setup.css": "text/css",

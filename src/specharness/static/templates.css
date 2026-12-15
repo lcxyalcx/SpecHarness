@@ -1,0 +1,119 @@
+.chat-templates-trigger {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  min-height: 34px;
+  margin-inline-end: auto;
+  padding: 4px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #faf9f5;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.chat-templates-trigger:hover { border-color: var(--rule); color: var(--accent); background: var(--paper); }
+.chat-templates-trigger .chat-icon { width: 15px; height: 15px; }
+
+.chat-template-dialog {
+  width: min(690px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 21px;
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 20px 65px #30291d30;
+}
+.chat-template-dialog::backdrop { background: #30261d55; backdrop-filter: blur(4px); }
+.chat-template-dialog [hidden] { display: none; }
+.chat-template-head, .chat-template-toolbar, .chat-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chat-template-head { justify-content: space-between; margin-bottom: 13px; }
+.chat-template-toolbar { margin-bottom: 14px; }
+.chat-template-toolbar .chat-icon { width: 15px; height: 15px; }
+.chat-template-grid { display: grid; grid-template-columns: 185px minmax(0, 1fr); gap: 18px; }
+.chat-template-list {
+  min-width: 0;
+  max-height: 46dvh;
+  overflow: auto;
+  padding: 7px 11px 8px 4px;
+  border-inline-end: 1px solid var(--edge);
+  scrollbar-gutter: stable;
+}
+.chat-template-list > h3 { margin: 3px 4px 5px; color: var(--muted); font: 600 12px/1.5 var(--sans); }
+.chat-template-list > h3:not(:first-child) { margin-top: 14px; }
+.chat-template-list p { padding: 4px; color: var(--muted); font-size: 13px; }
+.chat-template-list button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  text-align: start;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.chat-template-list button:hover { background: var(--paper); }
+.chat-template-list button[aria-pressed=true] { background: #f3e8e0; color: #783b2b; font-weight: 600; }
+.chat-template-preview, .chat-template-editor { min-width: 0; }
+.chat-template-preview h3, .chat-template-editor h3 { font-size: 17px; overflow-wrap: anywhere; }
+.chat-template-preview pre {
+  min-height: 114px;
+  max-height: 32dvh;
+  overflow: auto;
+  padding: 12px;
+  margin: 10px 0 13px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: #faf9f5;
+  font: 14px/1.55 var(--sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-template-preview pre:focus-visible, .chat-template-editor textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chat-template-delete { color: var(--red); }
+.chat-template-editor { display: grid; gap: 8px; }
+.chat-template-editor label { margin-top: 3px; font-weight: 500; font-size: 14px; }
+.chat-template-editor :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #faf9f5;
+  color: var(--text);
+  font: 16px/1.45 var(--sans);
+}
+.chat-template-editor textarea { min-height: 76px; max-height: 48dvh; resize: vertical; }
+.chat-template-status { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.chat-template-status:not(:empty) { margin-top: 10px; }
+
+@media (max-width: 580px) {
+  .chat-template-dialog { padding: 14px; }
+  .chat-template-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .chat-template-list {
+    max-height: 29dvh;
+    padding: 5px 4px 8px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .chat-template-list :is([data-template-list="built-in"], [data-template-list="local"]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .chat-template-list p { grid-column: 1 / -1; }
+  .chat-template-preview pre { min-height: 75px; max-height: 25dvh; }
+  .chat-template-dialog .btn { min-height: 39px; padding-inline: 10px; }
+  .chat-compose-bar:has(.chat-templates-trigger) .chat-bind { min-width: 0; }
+  .chat-compose-bar:has(.chat-templates-trigger) .chat-bind span { overflow: hidden; text-overflow: ellipsis; }
+}
