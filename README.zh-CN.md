@@ -29,6 +29,10 @@ uv run --locked specharness
 
 ## 🗂️ 处理自己的项目
 
+新工作台默认由 `gpt-5.4-mini` 起草，`gpt-5.4` 审核或接手。两者默认使用 `reasoning_effort=none`，符合 [Chat Completions 工具调用要求](https://developers.openai.com/api/docs/guides/migrate-to-responses)。已保存的模型配置会继续生效。
+
+**想用 GPT-6？** 如果你的网关能将 Chat Completions 的工具调用转换为 [Responses API](https://developers.openai.com/api/docs/guides/deployment-checklist) 请求，可以用 `gpt-6.1-terra` 起草、`gpt-6.3-astra` 审核。服务地址和模型 ID 以网关提供的为准。
+
 1. **连接两个模型。** 打开 **模型配置**，分别为小模型和大模型填写兼容 Chat Completions 的服务地址、模型 ID 和所需凭据。点击 **保存配置**，再到两个模型的设置页分别点击 **测试连接**。填好 token 单价后即可查看预估费用。
 2. **交代任务。** 在 **新对话** 中点击 **绑定项目**，选择可信的文件夹。发送第一条消息前，选择 **均衡**、**质量优先** 或 **成本优先**。可以打开 **任务模板** 插入草稿，也可以直接输入需求。
 3. **核对改动。** 在会话列表中选择 **待确认**，打开对话查看文件差异或测试命令，逐项选择 **允许此操作** 或 **拒绝**。在 **产出** 中对照变更请求、写入记录和测试结果。测试通过后如果又改了文件，需要重新测试。

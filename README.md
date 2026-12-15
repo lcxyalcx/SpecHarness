@@ -29,6 +29,10 @@ Open [the workspace](http://127.0.0.1:18765/) and choose **Chat → Offline demo
 
 ## 🗂️ Work on your own project
 
+New workspaces start with `gpt-5.4-mini` for drafts and `gpt-5.4` for review and takeover. Both default to `reasoning_effort=none`, as [Chat Completions tool calls require](https://developers.openai.com/api/docs/guides/migrate-to-responses). Saved settings take precedence.
+
+**Using GPT-6?** If your gateway translates Chat Completions tool calls to the [Responses API](https://developers.openai.com/api/docs/guides/deployment-checklist), try `gpt-6.1-terra` for drafts and `gpt-6.3-astra` for review. Use the gateway’s base URL and model IDs.
+
 1. **Connect two models.** In **Model settings**, enter the base URL and model ID for each Chat Completions endpoint. Set credentials as needed, then choose **Save settings** and **Test connection**. Enter token prices to see cost estimates.
 2. **Give the agent a task.** In **New chat**, choose **Attach project** and select a trusted folder. Pick **Balanced**, **Quality** or **Economy** before sending the first message. You can start from **Templates** or write your own request.
 3. **Check the change.** Open **Pending** to inspect a proposed diff or test command. Allow or deny each action. In **Outputs**, compare the proposed changes with the actual writes and test results. If the agent edits a file after a passing test, it needs to run the tests again.
