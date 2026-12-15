@@ -4,11 +4,13 @@
 
 **SpecHarness 是一款在本机运行的编程智能体工作台。** 绑定项目后，你可以让智能体修复问题，并在它写入文件前核对改动。SpecHarness 每一步都会重新选择模型。回放任务时，你可以看到切换模型的原因、工具返回的结果和每次调用的预估费用。
 
-[快速开始](#快速开始) · [使用指南](docs/specharness.md) · [实测结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [下载](#下载)
+[🚀 快速开始](#快速开始) · [📖 使用指南](docs/specharness.md) · [📊 实测结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [📦 下载](#下载)
 
 ![新对话中可以绑定项目、插入任务模板和选择路由偏好](assets/zh-CN/specharness-workbench.png)
 
-## 快速开始
+<a name="快速开始"></a>
+
+## 🚀 快速开始
 
 用 [uv](https://docs.astral.sh/uv/) 从源码启动当前版本。v0.3.1 发行包仍使用旧界面。
 
@@ -21,11 +23,11 @@ uv run --locked specharness
 
 打开[工作台](http://127.0.0.1:18765/)。界面默认使用英文，点击导航栏的 **中文** 即可切换。选择 **对话 → 离线演示**，即可逐步回放一项七步编码任务。演示使用临时项目、预设回复和模拟单价，无需 API 密钥。
 
-**在第 2 步暂停。** 小模型起草了两个函数，都把输入乘以 2。大模型审核时保留了 `double(n)`，只把 `triple(n)` 的返回值改为 `n * 3`。这就是 Draft-Verifier 在写入文件前局部修正草稿的过程。
+🎬 **在第 2 步暂停。** 小模型起草了两个函数，都把输入乘以 2。大模型审核时保留了 `double(n)`，只把 `triple(n)` 的返回值改为 `n * 3`。这就是 Draft-Verifier 在写入文件前局部修正草稿的过程。
 
 ![第 2 步回放显示大模型只修正了草稿中的一处错误](assets/zh-CN/specharness-replay.png)
 
-## 处理自己的项目
+## 🗂️ 处理自己的项目
 
 1. **连接两个模型。** 打开 **模型配置**，分别为小模型和大模型填写兼容 Chat Completions 的服务地址、模型 ID 和所需凭据。点击 **保存配置**，再到两个模型的设置页分别点击 **测试连接**。填好 token 单价后即可查看预估费用。
 2. **交代任务。** 在 **新对话** 中点击 **绑定项目**，选择可信的文件夹。发送第一条消息前，选择 **均衡**、**质量优先** 或 **成本优先**。可以打开 **任务模板** 插入草稿，也可以直接输入需求。
@@ -38,7 +40,7 @@ uv run --locked specharness
 
 工作台在本机运行。调用模型时，服务商可能收到提示词、文件内容和工具结果。测试连接和实际对话都可能产生费用。批准运行测试后，工作台会在本机执行项目代码。[配置模型与授权](docs/specharness.md#开始对话)
 
-## 每一步如何选择模型
+## 🧭 每一步如何选择模型
 
 读取文件和修改文件需要的审核程度可能不同。SpecHarness 每一步都会应用路由规则，子 Agent 执行委派任务时也一样。
 
@@ -50,7 +52,7 @@ uv run --locked specharness
 
 **均衡** 沿用已保存的调度策略。**质量优先** 会把草稿中的全部片段送审。**成本优先** 会省去部分可选审核。三种偏好对操作授权的要求相同。[调度总览截图](assets/zh-CN/specharness-routing.png) · [路由偏好详解](docs/chat-policy.md)
 
-## 什么时候切换模型有帮助？
+## 📊 什么时候切换模型有帮助？
 
 打开 **调度总览 → 配对评测 → 查看实测结果**。页面默认展示 **六步版**，选择 **允许收尾** 即可查看下表对应的结果。两个版本的记录都随工作台提供，查看时不会调用模型或产生费用。
 
@@ -77,7 +79,7 @@ uv run --locked specharness
 
 [研究设计与结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [逐题变化](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [分题型编码结果](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [未通过的检查](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
 
-## 终端与 API
+## 💻 终端与 API
 
 要用[三种策略跑五道脚本题](assets/zh-CN/specharness-evaluation.png)，在 **配对评测** 中点击 **运行离线评测**，或执行下面的命令。离线评测用模拟用量检查调度行为，耗时取决于本机运行情况。
 
@@ -99,7 +101,9 @@ uv run --locked specharness run --headless --project . "Find the CLI entry point
 
 本机网关接受 `POST /v1/chat/completions` 请求，模型名填 `specharness`。客户端负责维护对话历史、检查权限和执行获准的工具操作。[接入客户端](docs/specharness.md#已有客户端接入网关) · [运行真实模型对照](docs/delegation-study.md#运行付费对照)
 
-## 下载
+<a name="下载"></a>
+
+## 📦 下载
 
 [v0.3.1 发行包][release] 支持以下平台。要使用最新工作台，请按[快速开始](#快速开始)从源码启动。
 
@@ -111,7 +115,7 @@ uv run --locked specharness run --headless --project . "Find the CLI entry point
 
 [Python 3.10+ wheel][wheel] · [Python 源码包][sdist] · [源码 ZIP][source] · [SHA-256 校验清单][checksums]
 
-## 开发
+## 🛠️ 开发
 
 安装依赖后，运行 `uv run --offline --locked pytest -q`。可选集成需要单独安装相应依赖。构建便携包时，Windows 用户在 PowerShell 中运行 `.\packaging\windows\build.ps1`，macOS 或 Linux 用户运行 `bash packaging/unix/build.sh`。默认输出目录为 `outputs/product/`。
 
