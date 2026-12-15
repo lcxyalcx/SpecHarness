@@ -50,11 +50,22 @@ const errors = [];
     assert.equal(await page.evaluate(() => navigator.language), "zh-CN");
     await checkLanguage(true);
     await byName("heading","Run history").waitFor();
-    const fonts = await page.evaluate(async () => {
-      await document.fonts.ready;
-      return [...document.fonts].map(font => [font.family, font.status]);
-    });
-    assert.ok(fonts.some(([family, status]) => family === "Source Serif 4" && status === "loaded"));
+    // A successful font request alone cannot tell us which face drew the heading.
+    const session = await page.context().newCDPSession(page);
+    await session.send("DOM.enable");
+    await session.send("CSS.enable");
+    const checkHeadingFont = async en => {
+      await page.evaluate(() => document.fonts.ready);
+      const {root} = await session.send("DOM.getDocument");
+      const {nodeId} = await session.send("DOM.querySelector", {
+        nodeId:root.nodeId, selector:"main h1"
+      });
+      const {fonts} = await session.send("CSS.getPlatformFontsForNode", {nodeId});
+      const expected = en ? "Literata" : "Noto Serif SC";
+      assert.ok(fonts.some(font => font.isCustomFont && font.glyphCount > 0 &&
+        font.familyName.startsWith(expected)), JSON.stringify(fonts));
+    };
+    await checkHeadingFont(true);
     await byName("searchbox","Search by run ID").waitFor();
     await byName("button","Run offline demo").click();
     await byName("heading","Run details").waitFor();
@@ -64,6 +75,7 @@ const errors = [];
     const checkDemo = async en => {
       await checkLanguage(en);
       await byName("heading", en ? "Run details" : "运行详情").waitFor();
+      await checkHeadingFont(en);
       assert.equal(new URL(page.url()).hash, hash);
       assert.equal(await page.title(), (en ? "Run details" : "运行详情") + " · SpecHarness");
       await byName("region", en ? "Run metrics" : "运行统计").waitFor();

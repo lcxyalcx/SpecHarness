@@ -1,144 +1,123 @@
 # SpecHarness
 
-**简体中文** · [English](README.md)
+[English](README.md) · **简体中文**
 
-SpecHarness 是一个在本机运行的对话与编码工作台。接上你常用的大小模型，就能在浏览器里提问、查项目、改代码。工作台按步骤选模型，运行记录会告诉你每一步用了哪个模型、为什么升级，以及估算费用。
+**SpecHarness 是一款在本机运行的编程智能体工作台。** 绑定项目后，你可以让智能体修复问题，并在它写入文件前核对改动。SpecHarness 每一步都会重新选择模型。回放任务时，你可以看到切换模型的原因、工具返回的结果和每次调用的预估费用。
 
-[📦 下载 v0.3.1][release] · [🐍 Python wheel][wheel] · [📖 使用指南](docs/specharness.md)
+[快速开始](#快速开始) · [使用指南](docs/specharness.md) · [实测结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [下载](#下载)
 
-**版本选择**　下载链接指向已发布的 v0.3.1。要体验首页逐步回放、会话产出、任务模板和浏览器配对评测，请[从当前源码启动](#从源码启动)。本次源码更新还调整了工具失败后的路由和项目测试复检。
+![新对话中可以绑定项目、插入任务模板和选择路由偏好](assets/zh-CN/specharness-workbench.png)
 
-![SpecHarness 对话首页的逐步回放，当前步骤为大模型审核](assets/specharness-replay.png)
+## 快速开始
 
-*离线演示第 2 步，共 7 步。大模型审核并修复了一个代码片段。* [查看调度总览截图](assets/specharness-routing.png)
+用 [uv](https://docs.astral.sh/uv/) 从源码启动当前版本。v0.3.1 发行包仍使用旧界面。
 
-当前源码默认使用英文。点击导航栏中的 **中文** 可切换界面语言。
-
-## 🚀 开始使用
-
-| 系统 | 下载 | 启动 |
-| --- | --- | --- |
-| Windows x64 | [Windows ZIP][windows] | 完整解压，双击 `SpecHarness.exe`。 |
-| macOS | [Apple 芯片（arm64）][mac-arm64] · [Intel（x64）][mac-x64] | 解压后在终端进入该目录，运行 `./SpecHarness`。 |
-| Linux | [x64][linux-x64] · [ARM64][linux-arm64] | 解压后在终端进入该目录，运行 `./SpecHarness`。 |
-
-工作台默认在浏览器打开 [127.0.0.1:18765](http://127.0.0.1:18765/)。也可以手动访问该地址。从终端启动时按 `Ctrl+C` 停止。
-
-Linux 便携包在 Ubuntu 22.04 上构建。其他发行版也可以使用下面的 Python 安装方式。
-
-**Python 3.10+**　三个系统也可以用 [wheel][wheel] 安装。在虚拟环境中切换到下载目录，再运行以下命令。
-
-```console
-python -m pip install ./specharness-0.3.1-py3-none-any.whl
-specharness
-```
-
-[Python 源码包][sdist] · [源码 ZIP][source] · [SHA-256 清单][checksums]
-
-### 第一次打开
-
-1. 在 **模型配置** 里填好两套兼容 Chat Completions 的端点地址、模型 ID 和所需密钥。保存后可以用 **测试连接** 检查连接。
-2. 到 **对话** 里发一条消息。想让助手看代码，先点 **绑定项目**，再在对话里确认文件修改或测试请求。
-3. 到 **运行记录** 看每一步的模型、审核结果、token 用量和估算费用。
-
-想先看看怎么调度？打开 **调度总览**，切到 **离线演示**，点 **运行离线演示**。
-
-![SpecHarness 对话首页，可绑定项目、选择模板和调度偏好](assets/specharness-workbench.png)
-
-已有客户端也可以把请求发到本机 `POST /v1/chat/completions`，模型名填 `specharness`。 [使用与接入指南](docs/specharness.md)
-
-## 当前源码中的工作流程
-
-1. 在新对话点 **离线演示**，暂停或逐步查看三条调度路径。已有对话点 **运行轨迹 → 查看完整记录 → 回放步骤**，只回看记录，不会重跑工具。[回放与筛选](docs/specharness.md#查看调度总览)
-2. 在输入框下方点 **任务模板**，或单独输入 `/templates` 后按 Enter。选择「审查变更」等模板，插入草稿，补充文件位置和验收条件再发送。个人模板保存在当前浏览器站点。[管理与导出模板](docs/templates.md)
-3. 多个会话可以同时运行。按 **待确认** 找到需要授权的操作，核对差异后允许或拒绝。点 **产出** 可按轮次查看代码、工具结果和写入摘要。授权和实际写入分别记录。[跟进会话与回看产出](docs/workbench.md)
-4. 内置测试失败、零用例或全部跳过时，工作台会要求复检。逐一核对各运行器的结果，后续写入会使之前的复检结果失效。复检未完成时，终端 `--headless` 返回 1。[按步路由与恢复](docs/routing.md)
-5. 新建对话时，在输入框下方选择 **质量优先**、**均衡** 或 **成本优先**。首次发送后，会话保留所选偏好。打开 **产出** 可查看允许、拒绝和停止的次数及确认等待时长。[会话路由偏好与人工介入](docs/chat-policy.md)
-6. 对话结束后，打开 **产出 → 评价与导出**，记录已解决、部分解决或未解决，按需选一个主要原因。可在本机下载会话摘要（JSON），查看评价、路由偏好、介入统计、步数和估算费用。[会话评价](docs/chat-policy.md#评价与导出)
-
-## 🧭 模型怎么配合
-
-- **小模型直出**　读文件、有明确位置的小改动、有证据支持的简短回答，通常由小模型完成。网关会校验工具参数和输出格式。
-- **大模型审核**　小模型先起草，大模型检查有疑点的部分，可以接受、局部修复，也可以接手整步。这是 Draft-Verifier 的工作方式。
-- **大模型接手**　关键步骤、连续工具失败，或子任务缺少可用证据时，直接请大模型处理。下一步根据新的结果重新选模型。
-
-独立的只读调查可以交给子 Agent。它会把实际读取的证据和结论一起带回来，供父 Agent 核对。关键子任务从大模型开始，后续仍按步调度。默认的选择性审核使用严格 JSON Schema，配置页可以测试大模型端点是否支持。 [调度规则与回执格式](docs/specharness.md#路由与局部修复)
-
-## 🧪 跑一轮评测
-
-用脚本化模型跑一轮，看看直出、审核、修复、接手和失败恢复各怎么走。
-
-```console
-specharness lab --json
-```
-
-当前源码支持把上面的命令输出保存为 JSON 报告。在 **调度总览 → 配对评测** 点 **导入 JSON**，或直接点 **运行离线评测**。五道脚本题各跑三种策略，费用来自模拟用量。切换自适应和仅小模型两组，分别与仅大模型比较，查看逐题结果、有效配对数和去掉最慢一对后的变化。[浏览器评测](docs/evaluation.md)
-
-[查看离线配对评测截图](assets/specharness-evaluation.png)。图中使用脚本数据，本机耗时不能用于判断真实模型的速度。
-
-已有同题运行记录时，保持工作台运行，按[配对清单格式](docs/paired-evaluation.md)填写每题的会话 ID。以下命令从工作台读取已有结果，生成可导入的报告。
-
-```console
-specharness compare manifest.json --json > report.json
-```
-
-想用自己的模型跑同题对照，先保存模型端点和 token 单价。实测会发出 API 请求并计费，鉴权端点使用环境变量提供密钥。
-
-```console
-specharness lab --live --rounds 1 --json
-```
-
-Lab 的目标是任务成功率达到 **86%**，平均端到端耗时降低 **27%**，每成功任务 API 费用降低 **75.1%**。两项降幅都与同题仅大模型组比较，费用包含失败试次的调用。实测命令加上 `--require-lab-targets` 即可按完整的配对数据核对这些目标。 [评测口径与历史结果](docs/specharness.md#specagent-lab)
-
-**历史结果的适用范围**　冻结的五道编码题各跑三轮，协同组成功 7/15，仅大模型组成功 8/15。平均耗时降幅约 36.8%，去掉最慢的一对后仅约 1.6%。每成功任务 API 费用降幅按一位小数显示为 75.1%。这组数据受单个慢样本影响较大，无法说明当前源码在其他任务上能达到上述目标。[历史评测方法](benchmarks/specharness_live/README.md)
-
-### 四组只读委派研究
-
-在 **调度总览 → 配对评测 → 查看实测结果** 打开历史记录，无需配置 API。2026 年 12 月 15 日的六步版实测覆盖 12 道合成任务、2 轮、4 组。子 Agent 固定选模通过 22/24，按步路由通过 20/24。点击 **同题胜负** 即可检查差异题。[实测结果与复测设计](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [如何复盘](docs/evaluation.md#复盘一组模型实测)
-
-独立研究在同一批合成只读任务上比较 **子 Agent 固定选模**、**自适应**、**仅大模型** 和 **仅小模型**。固定组在每次委派内使用同一个模型，主 Agent 仍逐步调度。真实运行会调用 OpenAI 并产生 API 费用，需要显式指定预算。[题库、验收和运行命令](docs/delegation-study.md)
-
-用保存的试次记录在本机生成报告，到 **调度总览 → 配对评测 → 导入 JSON** 打开。报告在浏览器本地解析，可查看每项指标的配对覆盖、任务类型和路由分布，并按逐题诊断筛选。[生成与阅读四组报告](docs/study-report.md)
-
-切换到 **允许收尾**，查看相同调用上限下的第二批记录。四组汇总通过数从 79/96 变为 90/96，按步路由仍比固定选模少通过 1 次。两批使用相同题库，模型回复可能变化，结果只用于定位问题。[逐题变化](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [工作台实测截图](assets/specharness-measured.png)
-
-### 八类编码任务
-
-使用 OpenCode 和真实模型处理 40 道合成 Python 题，每题分别由仅小模型、按步路由和仅大模型处理。五类任务三组均通过全部隐藏测试，跨模块对齐任务则分别通过 3/5、4/5 和 4/5。三组在同一道题上都漏过了空值处理要求。[查看 120 次编码实测](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [失败检查与分析](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [复跑说明](docs/coding-study.md)
-
-## 从源码启动
-
-使用当前仓库的代码。在 `pyproject.toml` 所在目录执行以下命令。下载区的源码 ZIP 固定在 v0.3.1。
-
-```console
-uv sync --locked --python 3.11.16
+```sh
+git clone https://github.com/lcxyalcx/SpecHarness.git
+cd SpecHarness
+uv sync --locked --python 3.11
 uv run --locked specharness
 ```
 
-在另一个终端验证锁定依赖下的测试和离线 Lab。需要可选依赖的测试可能跳过。未激活虚拟环境时，其他 `specharness` 命令也可以加上 `uv run --locked` 前缀。
+打开[工作台](http://127.0.0.1:18765/)。界面默认使用英文，点击导航栏的 **中文** 即可切换。选择 **对话 → 离线演示**，即可逐步回放一项七步编码任务。演示使用临时项目、预设回复和模拟单价，无需 API 密钥。
 
-```console
-uv run --offline --locked pytest -q
-uv run --offline --locked specharness lab --json
+**在第 2 步暂停。** 小模型起草了两个函数，都把输入乘以 2。大模型审核时保留了 `double(n)`，只把 `triple(n)` 的返回值改为 `n * 3`。这就是 Draft-Verifier 在写入文件前局部修正草稿的过程。
+
+![第 2 步回放显示大模型只修正了草稿中的一处错误](assets/zh-CN/specharness-replay.png)
+
+## 处理自己的项目
+
+1. **连接两个模型。** 打开 **模型配置**，分别为小模型和大模型填写兼容 Chat Completions 的服务地址、模型 ID 和所需凭据。点击 **保存配置**，再到两个模型的设置页分别点击 **测试连接**。填好 token 单价后即可查看预估费用。
+2. **交代任务。** 在 **新对话** 中点击 **绑定项目**，选择可信的文件夹。发送第一条消息前，选择 **均衡**、**质量优先** 或 **成本优先**。可以打开 **任务模板** 插入草稿，也可以直接输入需求。
+3. **核对改动。** 在会话列表中选择 **待确认**，打开对话查看文件差异或测试命令，逐项选择 **允许此操作** 或 **拒绝**。在 **产出** 中对照变更请求、写入记录和测试结果。测试通过后如果又改了文件，需要重新测试。
+4. **回看结果。** 打开 **运行轨迹 → 查看完整记录 → 回放步骤**，查看各步的模型调用。回放不会重复执行操作。在 **产出 → 评价与导出** 中可以评价结果或下载会话摘要。
+
+可以先提出一个能用测试验证的请求。
+
+> 找出 CSV 解析器丢失空字段的原因。先为 `a,,c` 写一个测试，确认它能复现问题，再用最小改动修复并重跑测试。
+
+工作台在本机运行。调用模型时，服务商可能收到提示词、文件内容和工具结果。测试连接和实际对话都可能产生费用。批准运行测试后，工作台会在本机执行项目代码。[配置模型与授权](docs/specharness.md#开始对话)
+
+## 每一步如何选择模型
+
+读取文件和修改文件需要的审核程度可能不同。SpecHarness 每一步都会应用路由规则，子 Agent 执行委派任务时也一样。
+
+| 路径 | 处理方式 |
+| --- | --- |
+| **小模型直出** | 小模型处理查找文件等常规步骤，网关校验工具参数。 |
+| **大模型审核** | 小模型先起草。大模型检查选中的片段，可以原样通过、局部修正或接手整步。 |
+| **大模型接手** | 遇到高风险操作、工具连续失败或证据不足时，大模型直接处理这一步。 |
+
+**均衡** 沿用已保存的调度策略。**质量优先** 会把草稿中的全部片段送审。**成本优先** 会省去部分可选审核。三种偏好对操作授权的要求相同。[调度总览截图](assets/zh-CN/specharness-routing.png) · [路由偏好详解](docs/chat-policy.md)
+
+## 什么时候切换模型有帮助？
+
+打开 **调度总览 → 配对评测 → 查看实测结果**。页面默认展示 **六步版**，选择 **允许收尾** 即可查看下表对应的结果。两个版本的记录都随工作台提供，查看时不会调用模型或产生费用。
+
+### 子 Agent 能把找到的证据交回来吗？
+
+我们用 GPT-4.1 mini 和 GPT-4.1 测试了四种策略，每种策略都在同一套 12 道合成文件调查题上跑了两轮。通过一题既要答对，也要提供读完所有指定文件的证据。有些子 Agent 在最后一步才读到所需文件，来不及交回调查结果。
+
+复测时，如果子 Agent 在第六步获得新证据，且本次调查已读到文件内容，就可以再做一次不调用工具的总结。每个试次仍然 **最多调用模型 12 次**。四组合计，证据不全的试次从 **12 次降至 1 次**，通过数从 **79/96 升至 90/96**。其中有 4 个在六步版中缺少证据的试次，复测时没有触发额外总结也通过了。两批实测重复使用同一套题，无法把全部变化归因于额外的总结。
+
+| 允许收尾时的策略 | 通过数 | 每通过一题的预估费用 | 平均耗时 |
+| --- | ---: | ---: | ---: |
+| 子 Agent 固定选模 | 23/24 | $0.00809 | 11.33 秒 |
+| 自适应 | 22/24 | $0.00869 | 11.10 秒 |
+| 仅小模型 | 23/24 | $0.00200 | 9.40 秒 |
+| 仅大模型 | 22/24 | $0.01065 | 7.64 秒 |
+
+**仅小模型** 的通过数并列第一，每通过一题的费用最低。**自适应** 比 **子 Agent 固定选模** 少通过 1 次，每通过一题的费用高 7.4%。预估费用包括失败试次的开销。在 **同题胜负** 中选择 **仅固定选模成功**，即可查看只有固定选模通过的两对记录。
+
+![自适应与子 Agent 固定选模按题号和轮次配对，共 24 对](assets/zh-CN/specharness-measured.png)
+
+### 代码通过隐藏测试了吗？
+
+另一组实测用 OpenCode 处理了 8 类共 40 道合成 Python 编程题。仅小模型和自适应各通过 **37/40**，仅大模型通过 **39/40**。同一道题要求拒绝 `None` 输入，三组都漏掉了这项检查。下一轮可以对比两种做法的效果，分别要求智能体为非法输入编写测试，或让模型多做一轮审核。
+
+[研究设计与结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [逐题变化](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [分题型编码结果](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [未通过的检查](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
+
+## 终端与 API
+
+要用[三种策略跑五道脚本题](assets/zh-CN/specharness-evaluation.png)，在 **配对评测** 中点击 **运行离线评测**，或执行下面的命令。离线评测用模拟用量检查调度行为，耗时取决于本机运行情况。
+
+```sh
+uv run --locked specharness lab --json
 ```
 
-在 Windows x64 上构建发行包。
+要比较已有会话，请保持工作台运行，将每道题的会话 ID 填入[配对清单](docs/paired-evaluation.md)。在另一个终端执行下面的命令，将输出保存为 UTF-8 编码的 JSON 文件，再点击 **导入 JSON** 打开。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
+```sh
+uv run --locked specharness compare manifest.json --json
 ```
 
-在 macOS 或 Linux 上为当前系统和 CPU 架构构建便携包。
+在仓库根目录执行下面的命令，可以把实际任务发给已配置的模型。非交互模式下，如果需要确认操作，命令会以状态码 `2` 退出。
 
-```bash
-bash packaging/unix/build.sh
+```sh
+uv run --locked specharness run --headless --project . "Find the CLI entry point and cite the file."
 ```
 
-默认产物目录为 `outputs/product/`。
+本机网关接受 `POST /v1/chat/completions` 请求，模型名填 `specharness`。客户端负责维护对话历史、检查权限和执行获准的工具操作。[接入客户端](docs/specharness.md#已有客户端接入网关) · [运行真实模型对照](docs/delegation-study.md#运行付费对照)
 
-## 来源与许可
+## 下载
 
-SpecHarness 基于 SpecAgent 的模型协同研究与开源实现。 [原项目、论文与基准](README.SpecAgent.md) · [MIT 许可证](LICENSE) · [第三方声明](NOTICE)
+[v0.3.1 发行包][release] 支持以下平台。要使用最新工作台，请按[快速开始](#快速开始)从源码启动。
+
+| 系统 | 下载 | 解压后启动 |
+| --- | --- | --- |
+| Windows | [x64][windows] | 双击 `SpecHarness.exe` |
+| macOS | [Apple 芯片][mac-arm64] · [Intel][mac-x64] | 运行 `./SpecHarness` |
+| Linux | [x64][linux-x64] · [ARM64][linux-arm64] | 运行 `./SpecHarness` |
+
+[Python 3.10+ wheel][wheel] · [Python 源码包][sdist] · [源码 ZIP][source] · [SHA-256 校验清单][checksums]
+
+## 开发
+
+安装依赖后，运行 `uv run --offline --locked pytest -q`。可选集成需要单独安装相应依赖。构建便携包时，Windows 用户在 PowerShell 中运行 `.\packaging\windows\build.ps1`，macOS 或 Linux 用户运行 `bash packaging/unix/build.sh`。默认输出目录为 `outputs/product/`。
+
+SpecHarness 基于 [SpecAgent 的模型协同研究与开源实现](README.SpecAgent.md)。英文使用 Literata，简体中文使用 Noto Serif SC，代码和日志使用等宽字体。
+
+[MIT 许可证](LICENSE) · [第三方声明与字体许可](NOTICE)
 
 [release]: https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.1
 [windows]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Windows-x64.zip

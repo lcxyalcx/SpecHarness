@@ -292,7 +292,7 @@ def test_demo_is_isolated_and_uses_real_tools(tmp_path):
         assert {
             "/static/style.css",
             "/static/i18n.js",
-            "/static/source-serif-4.woff2",
+            "/static/literata.woff2",
             "/static/app.js",
             "/static/workbench.css",
             "/static/trace-filter.js",
@@ -308,10 +308,12 @@ def test_demo_is_isolated_and_uses_real_tools(tmp_path):
             "svg": "image/svg+xml",
             "woff2": "font/woff2",
         }
-        for path in sorted(assets):
+        for path in sorted(assets | {"/static/noto-serif-sc.woff2"}):
             status, headers, body = http(base, path)
             assert status == 200 and body, path
             suffix = urllib.parse.urlsplit(path).path.rsplit(".", 1)[-1]
+            if suffix == "woff2":
+                assert body.startswith(b"wOF2"), path
             if suffix in types:
                 assert headers["Content-Type"].split(";")[0] == types[suffix], path
         for path in ("/healthz", "/v1/models"):
