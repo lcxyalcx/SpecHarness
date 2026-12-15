@@ -5,6 +5,17 @@
   const legacyArms = ["weak_only","adaptive","strong_only"];
   const studyArms = ["fixed_agent","adaptive","strong_only","weak_only"];
   const studySchema = "specharness.study-report.v1";
+  const shortName = key => key === "fixed_agent" ? "固定选模" : arms[key];
+  const categories = new Map([
+    ["lookup","查找"],["aggregation","汇总"],["policy","规则"],
+    ["state","状态"],["dependencies","依赖"],["selection","选择"]
+  ]);
+  const fixtures = new Map([
+    ["catalog-lookup","商品编号"],["inventory-sum","可用库存"],["release-precedence","发布规则"],
+    ["translation-key","翻译键值"],["pack-adjustment","包装与退货"],["window-boundary","时区边界"],
+    ["event-replay","事件回放"],["toggle-trace","开关状态"],["build-dependencies","构建依赖"],
+    ["rename-chain","别名追踪"],["stable-rank","并列排序"],["compatible-pair","组合选择"]
+  ]);
   const diagnoses = new Map([
     ["passed","成功"],["missing_trial","缺少试次记录"],["budget_exhausted","研究预算中止"],
     ["route_mismatch","记录与组别路由不符"],["invalid_reply","回复格式无效"],
@@ -78,11 +89,13 @@
     dialog.setAttribute("aria-labelledby","ev-title");
     dialog.innerHTML = `
       <header><h2 id="ev-title">${icon("grid")} 配对评测</h2>
+        <button type="button" data-ev="top" hidden>回到概览 ↑</button>
         <button type="button" class="icon-btn" data-ev="close" aria-label="关闭配对评测">${icon("x")}</button>
       </header>
       <div class="ev-scroll">
         <div class="ev-toolbar">
-          <button type="button" class="btn primary" data-ev="run" autofocus>${icon("play")} 运行离线评测</button>
+          <button type="button" class="btn primary" data-ev="recorded" autofocus>${icon("clock")} 查看实测结果</button>
+          <button type="button" class="btn" data-ev="run">${icon("play")} 运行离线评测</button>
           <button type="button" class="btn" data-ev="import">导入 JSON</button>
           <button type="button" class="btn" data-ev="export" hidden>导出 JSON</button>
           <input type="file" accept=".json,application/json" hidden aria-label="选择评测报告">
@@ -91,17 +104,19 @@
         <p class="ev-alert" role="alert"></p>
         <section class="ev-report">
           <div class="ev-landing">
-            <div><h3>同一组题，三种调度策略</h3>
-              <p>运行 5 道本地脚本题，观察参数修复、审核接手和失败升级如何影响结果。费用按模拟用量估算。</p>
-              <p>也可导入四组委派研究，比较子 Agent 固定选模与自适应路由，或导入 <code>compare</code>、<code>lab</code> 报告。</p>
+            <div><small>历史实测 · 2026-12-15 · 子代理最多 6 步</small>
+              <h3>同一批只读任务，逐步路由和固定选模表现如何？</h3>
+              <p>用 GPT-4.1 mini 和 GPT-4.1 跑了 12 道题，每题重复 2 轮。查看 4 种策略的成功率、费用和耗时，逐题核对失败原因。</p>
             </div>
-            <div class="ev-matrix" aria-label="离线评测题目">
-              ${legacyArms.map(key => `<div class="${key}"><span>${arms[key]}</span>${"<i></i>".repeat(5)}</div>`).join("")}
+            <div class="ev-matrix" aria-label="每种策略对应六类只读任务">
+              ${studyArms.map(key => `<div class="${key}"><span>${shortName(key)}</span>${"<i></i>".repeat(6)}</div>`).join("")}
+              <p>每组覆盖查找、汇总、规则、状态、依赖与选择</p>
             </div>
           </div>
+          <p class="ev-note">离线评测会在本机运行 5 道脚本题，演示三种路由策略的行为。也可导入自己的配对报告。</p>
         </section>
       </div>
-      <div class="ev-foot">${icon("shield")} 离线运行不调用模型。导入文件仅在此页面解析，刷新后清除。</div>`;
+      <div class="ev-foot">${icon("shield")} 查看实测和运行离线评测均不调用模型。导入文件仅在本页解析。</div>`;
     document.body.append(dialog);
     const find = selector => dialog.querySelector(selector);
     const action = key => find('[data-ev="' + key + '"]');
@@ -110,7 +125,9 @@
     const alert = find(".ev-alert");
     const report = find(".ev-report");
     let data, raw, pending = false, arm = "adaptive", baseline = "strong_only", limit = 20;
-    const filters = {category:"", diagnosis:"", strategy:""};
+    const scroller = find(".ev-scroll");
+    const clearFilters = () => ({category:"", diagnosis:"", strategy:"", outcome:""});
+    const filters = clearFilters();
     const isStudy = () => data?.schema === studySchema;
     const groupKeys = () => isStudy() ? studyArms : legacyArms;
 
@@ -132,7 +149,8 @@
       const maximum = success ? 1 : Math.max(left || 0, right || 0);
       const bar = (key,value) => {
         const width = pairs && maximum && nonnegative(value) ? 100 * (value / maximum) : 0;
-        return `<div class="ev-bar ${key}"><span>${arms[key]}</span><b>${pairs ? format(value) : "—"}</b>
+        const total = success && pairs && finite(value) ? `<small>${Math.round(value * pairs)}/${pairs}</small>` : "";
+        return `<div class="ev-bar ${key}"><span>${arms[key]}</span><b>${total}${pairs ? format(value) : "—"}</b>
           <div aria-hidden="true"><i style="width:${width}%"></i></div></div>`;
       };
       return `<article><div class="ev-eyebrow"><h3>${title}</h3>
@@ -145,7 +163,9 @@
         const entry = item.arms[key];
         const status = entry.diagnosis === "missing_trial" ? "缺记录" : entry.issue ? "已排除" : entry.status === "success" ? "成功"
           : entry.status === "failed" ? "失败" : "未结项";
-        return `<span class="${key}"><i></i>${status}</span>`;
+        const failure = entry.diagnosis === "incomplete_evidence" ? "证据不全"
+          : entry.diagnosis === "answer_mismatch" ? "答案有误" : status;
+        return `<span class="${key}" data-result="${status}"><i></i>${failure}</span>`;
       };
       const detail = key => {
         const entry = item.arms[key];
@@ -162,21 +182,63 @@
               `${routes.get(c?.role) || "—"} ${callStatuses.get(c?.status) || "—"}`).join("、") : "";
             return `<li>${workers.get(s?.worker) || "—"} · 请求${routes.get(s?.requested_route) || "—"} → 实际${routes.get(s?.route) || "—"}${calls ? " · " + calls : ""}</li>`;
           }).join("") : "";
-          return `<div class="${key}"><b>${arms[key]}</b><span>${diagnoses.get(entry.diagnosis)}${evidence}</span><span>${detail}</span>
+          const answer = entry.issue || entry.answer_valid !== true ? "" : entry.exact_answer ? " · 答案正确" : " · 答案不匹配";
+          return `<div class="${key}"><b>${arms[key]}</b><span>${diagnoses.get(entry.diagnosis)}${entry.diagnosis === "incomplete_evidence" ? answer : evidence}</span><span>${detail}</span>
             ${receipts ? '<ul class="ev-receipts">' + receipts + '</ul>' : ""}</div>`;
         }
         return `<div class="${key}"><b>${arms[key]}</b><span>${detail}</span><span>${path}</span></div>`;
       };
-      const title = isStudy() ? `<span class="ev-case-title">${label(item.id)} <small>${esc(item.category)}</small></span>` : label(item.id);
+      const name = data.study?.suite === "delegated-readonly-v2" && fixtures.get(item.fixture_id);
+      const title = isStudy() ? `<span class="ev-case-title">${name ? `${name} · 第 ${count(item.round)} 轮` : label(item.id)}
+        <small>${name ? label(item.id) : esc(item.category)}</small></span>` : label(item.id);
+      const order = isStudy() ? [arm,baseline,...groupKeys().filter(k=>k!==arm && k!==baseline)] : groupKeys();
       return `<details><summary><b>${title}</b>${groupKeys().map(cell).join("")}</summary>
-        <div class="ev-extra">${groupKeys().map(detail).join("")}</div></details>`;
+        <div class="ev-extra">${order.map(detail).join("")}</div></details>`;
+    }
+
+    function outcomeOf(item) {
+      const a = item.arms[arm], b = item.arms[baseline];
+      if ([a,b].some(entry => entry.issue || entry.status === "open")) return "";
+      if (a.status === b.status) return a.status === "success" ? "both" : "neither";
+      return a.status === "success" ? "arm" : "baseline";
+    }
+
+    function outcomeLabels() {
+      const only = key => "仅" + shortName(key).replace(/^仅/,"") + "成功";
+      return [["arm",only(arm)],["baseline",only(baseline)],["both","双方均成功"],["neither","双方均失败"]];
+    }
+
+    function comparison(pair) {
+      const tally = {arm:0,baseline:0,both:0,neither:0};
+      let missing = 0;
+      for (const item of data.cases) {
+        const outcome = outcomeOf(item);
+        if (!outcome) continue;
+        tally[outcome]++;
+        if (item.arms[arm].diagnosis === "incomplete_evidence") missing++;
+      }
+      if (!pair.success_pairs || Object.values(tally).reduce((a,b) => a+b) !== pair.success_pairs) return "";
+      const label = outcomeLabels();
+      const tone = key => key === "arm" ? arm : key === "baseline" ? baseline : key;
+      return `<div class="ev-outcomes">
+        <div><h3>同题胜负 <small>${pair.success_pairs} 对</small></h3>
+          ${missing ? `<button data-evidence>${shortName(arm)}委派证据不全 · 查看 ${missing} 次 ${icon("right")}</button>` : ""}
+        </div>
+        <div class="ev-split" aria-hidden="true">${label.map(([key]) =>
+          `<i class="${tone(key)}" style="flex:${tally[key]}"></i>`).join("")}</div>
+        <div class="ev-choices" role="group" aria-label="按同题胜负筛选">
+          ${label.map(([key,title]) => `<button data-outcome="${key}" class="${tone(key)}" ${tally[key] ? "" : "disabled"}>
+            <i></i>${title}<b>${tally[key]}</b>${icon("right")}</button>`).join("")}
+        </div>
+      </div>`;
     }
 
     function casesWithFilters() {
       if (!isStudy()) return data.cases;
-      const {category, diagnosis, strategy} = filters;
+      const {category, diagnosis, strategy, outcome} = filters;
       const keys = strategy ? [strategy] : groupKeys();
       return data.cases.filter(item => (!category || item.category === category) &&
+        (!outcome || (outcome === "paired" ? Boolean(outcomeOf(item)) : outcomeOf(item) === outcome)) &&
         (!diagnosis || keys.some(key => item.arms[key].diagnosis === diagnosis)));
     }
 
@@ -190,7 +252,7 @@
       const byType = Object.entries(groups).map(([category, group]) => {
         const pair = group?.adaptive_vs_fixed;
         const size = count(group?.case_count);
-        return `<tr><th scope="row">${esc(category)}</th>
+        return `<tr><th scope="row">${esc(categories.get(category) || category)}${categories.has(category) ? ` <small>${esc(category)}</small>` : ""}</th>
           <td>${percent(pair?.arm_success_rate)} / ${percent(pair?.baseline_success_rate)}</td>
           <td>${count(pair?.success_pairs)} / ${size}</td><td>${count(pair?.cost_pairs)} / ${size}</td>
           <td>${count(pair?.elapsed_pairs)} / ${size}</td></tr>`;
@@ -198,7 +260,7 @@
       const byRoute = data.route_breakdown.filter(row => record(row) && studyArms.includes(row.arm))
         .map(row => `<tr><th scope="row">${arms[row.arm]}</th><td>${workers.get(row.worker) || "—"}</td>
           <td>${routes.get(row.requested) || "—"} → ${routes.get(row.route) || "—"}</td><td>${count(row.steps)}</td></tr>`);
-      return `<details class="ev-breakdown"><summary>按任务类型查看自适应与子 Agent 固定选模结果</summary>
+      return `<details class="ev-breakdown"><summary>按任务类型查看自适应与固定选模的结果</summary>
         <table><thead><tr><th>类型</th><th>成功率（自适应 / 固定选模）</th><th>结果配对</th><th>计价配对</th>
           <th>计时配对</th></tr></thead><tbody>${byType.join("")}</tbody></table></details>
         <details class="ev-breakdown"><summary>按执行者查看请求与实际路由</summary>
@@ -215,11 +277,12 @@
       const both = pair.elapsed_both_success;
       const outcomes = pair.outcome_counts;
       const cases = casesWithFilters();
+      const expanded = [...report.querySelectorAll(".ev-method,.ev-breakdown")].map(el => el.open);
       const study = isStudy();
       report.innerHTML = `
         <div class="ev-controls">
           <div role="group" aria-label="对照策略">${Object.keys(groups).filter(key => groupKeys().includes(key)).map(key =>
-            `<button class="${key}" data-arm="${key}" aria-pressed="${arm === key}">${arms[key]}</button>`
+            `<button class="${key}" data-arm="${key}" aria-pressed="${arm === key}">${shortName(key)}</button>`
           ).join("")}</div>${study ? `<label>基线 <select class="ev-baseline" aria-label="选择对照基线">
             ${["fixed_agent","strong_only"].map(key => `<option value="${key}"${baseline === key ? " selected" : ""}>${arms[key]}</option>`).join("")}
           </select></label>` : '<span>对比 <b class="strong_only">仅大模型</b></span>'}
@@ -229,9 +292,10 @@
           ${metric("每成功一题费用",pair.arm_cost_per_success_usd,pair[other+"_cost_per_success_usd"],pair.cost_per_success_reduction_rate,pair.cost_pairs,money)}
           ${metric("平均耗时",pair.arm_mean_elapsed_ms,pair[other+"_mean_elapsed_ms"],pair.mean_elapsed_reduction_rate,pair.elapsed_pairs,ms)}
         </div>
-        <p class="ev-note">覆盖率按计划的${study ? "配对试次" : "总题数"}计算。成功率只计双方已结项的题，费用和耗时还需双方记录完整。每成功一题费用含失败开销。缺失值显示为 —。</p>
-        ${study ? '<p class="ev-note">子 Agent 在每次委派内使用固定模型，主 Agent 仍逐步调度。费用按未计缓存折扣的标准单价估算。小样本和重复轮次仅用于诊断。</p>' : ""}
+        ${study ? comparison(pair) : ""}
+        <p class="ev-note">成功率只计双方已结项的配对。每成功一题费用含失败开销。${study ? "费用按标准单价估算，未计缓存折扣。小样本和重复轮次仅供诊断。" : "费用和耗时需双方记录完整。缺失值显示为 —。"}</p>
         <details class="ev-method"><summary>结果差异、失败费用与耗时敏感性</summary>
+          ${study ? '<p>固定选模组的主代理仍逐步路由，子代理在一次委派内始终使用同一个模型。成功要求答案正确且子代理提供完整的文件读取证据。费用和耗时分别要求双方记录完整，缺失值显示为 —。</p>' : ""}
           <p>均成功 ${count(outcomes?.both_success)} 题，均失败 ${count(outcomes?.both_failed)} 题。仅${arms[arm].replace("仅","")}成功 ${count(outcomes?.arm_only_success)} 题，只有基线成功 ${count(outcomes?.[other+"_only_success"])} 题。</p>
           <p>完整计价题中，${arms[arm]}失败开销 ${pair.cost_pairs ? money(pair.failure_cost?.arm?.total_usd) : "—"}，${arms[baseline]}失败开销 ${pair.cost_pairs ? money(pair.failure_cost?.[other]?.total_usd) : "—"}。</p>
           <p>双方均成功且计时完整的 ${count(both?.elapsed_pairs)} 对题中，平均耗时降幅为 ${percent(both?.mean_elapsed_reduction_rate)}。</p>
@@ -239,48 +303,61 @@
             : "耗时敏感性数据缺失，或有效计时少于两对。"}</p>
         </details>
         ${study ? `${renderBreakdowns()}<div class="ev-filters">
-          <label>任务类型 ${options("category",Object.keys(data.categories).map(key => [key,key]),"全部类型")}</label>
+          <label>同题胜负 ${options("outcome",[["paired","已结项配对"],...outcomeLabels()],"全部配对")}</label>
+          <label>任务类型 ${options("category",Object.keys(data.categories).map(key => [key,categories.get(key) || key]),"全部类型")}</label>
           <label>诊断 ${options("diagnosis",[...diagnoses],"全部结果")}</label>
           <label>诊断策略 ${options("strategy",studyArms.map(key => [key,arms[key]]),"全部策略")}</label>
-          <p role="status">显示 ${cases.length} / ${data.case_count} 个配对试次</p></div>` : ""}
-        <div class="ev-cases${study ? " ev-four" : ""}"><div class="ev-caption"><h3>逐题查看</h3>${groupKeys().map(k => `<span>${arms[k]}</span>`).join("")}</div>
+          <p role="status">显示 ${cases.length} / ${data.case_count} 个配对试次</p>
+          <button data-reset ${Object.values(filters).some(Boolean) ? "" : "hidden"}>清除筛选</button></div>` : ""}
+        <div class="ev-cases${study ? " ev-four" : ""}"><div class="ev-caption"><h3>逐题查看</h3>${groupKeys().map(k => `<span class="${k}">${shortName(k)}</span>`).join("")}</div>
           ${cases.length ? cases.slice(0,limit).map(row).join("") : '<p class="ev-note">没有符合筛选条件的题目。</p>'}
         </div>${limit < cases.length ? '<button class="btn ev-more">显示更多题目</button>' : ""}`;
+      report.querySelectorAll(".ev-method,.ev-breakdown").forEach((el,i) => { el.open = Boolean(expanded[i]); });
     }
 
-    async function load(file) {
+    async function load(file, recorded = false) {
       if (pending) return;
       pending = true;
       alert.textContent = "";
       const previous = info.textContent;
-      info.textContent = file ? "正在本机读取…" : "正在运行 15 个离线试次…";
-      const buttons = [action("run"),action("import"),action("export")];
+      info.textContent = recorded ? "正在读取历史实测记录…" : file ? "正在本机读取…" : "正在运行 15 个离线试次…";
+      const buttons = [action("recorded"),action("run"),action("import"),action("export")];
       buttons.forEach(button => button.disabled = true);
       try {
         if (file?.size > 8 * 1024 * 1024) throw new Error("请选择不超过 8 MiB 的 JSON 报告。");
         const text = file ? await readReport(file) : null;
-        const next = file ? JSON.parse(text) : await api("/api/lab/offline",{
+        const next = recorded ? await api("/static/delegated-study.json") : file ? JSON.parse(text) : await api("/api/lab/offline",{
           method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
         });
         if (!validate(next)) throw new Error("无法识别配对报告。请选择委派研究、compare 或 lab 的 JSON 输出。");
+        if (recorded && (next.schema !== studySchema || next.scope !== "live" ||
+            next.source !== "openai_chat_completions" || next.study.suite !== "delegated-readonly-v2" ||
+            next.study.models?.weak !== "gpt-4.1-mini-2025-04-14" || next.study.models?.strong !== "gpt-4.1-2025-04-14")) {
+          throw new Error("内置报告与历史实测的模型或题库不符。");
+        }
         data = next;
         raw = text ?? JSON.stringify(data,null,2);
         arm = "adaptive";
         baseline = isStudy() ? "fixed_agent" : "strong_only";
-        Object.assign(filters,{category:"",diagnosis:"",strategy:""});
+        Object.assign(filters,clearFilters());
         limit = 20;
+        report.replaceChildren();
         render();
+        scroller.scrollTop = 0;
+        dialog.dataset.source = recorded ? "recorded" : file ? "import" : "run";
         action("export").hidden = false;
         const demo = data.scope === "demo" || ["scripted_local_fixtures","injected_completions"].includes(data.source);
-        const origin = file ? "本地导入（未核验） · " + file.name : "本机运行";
+        const origin = file ? "本地导入（未核验） · " + file.name : "本机运行 · 离线脚本";
         const size = isStudy()
           ? `${count(data.study.fixtures)} 道题 × ${count(data.study.rounds)} 轮 · ${data.case_count} 个配对试次`
           : `${data.case_count} 题`;
         const source = data.source === "openai_chat_completions" ? "OpenAI Chat Completions"
           : typeof data.source === "string" ? data.source : "未知";
-        info.textContent = origin + " · " + size + " · " +
+        info.textContent = recorded
+          ? `历史实测 · 2026-12-15 · OpenAI GPT-4.1 mini 与 GPT-4.1 · 只读任务 v2 · 每次委派最多 6 步 · ${size} · 收录 ${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)} 个试次`
+          : origin + " · " + size + " · " +
           (demo ? "演示数据，模拟费用及本机耗时仅供参考。" : "结果来自文件，未在此页面运行模型。") +
-          (isStudy() ? ` 数据源 ${source} ·
+          (isStudy() ? ` 数据源 ${source} · ${data.study.suite || "未知题库"} ·
             收录 ${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)} 个试次。` : "");
         if (isStudy() && typeof data.study.stop_reason === "string") {
           const reasons = new Map([
@@ -301,6 +378,12 @@
     }
 
     action("close").onclick = () => dialog.close();
+    scroller.onscroll = () => {action("top").hidden = scroller.scrollTop < 220;};
+    action("top").onclick = () => {
+      scroller.scrollTop = 0;
+      action(dialog.dataset.source || "recorded").focus({preventScroll:true});
+    };
+    action("recorded").onclick = () => load(null,true);
     action("run").onclick = () => load();
     action("import").onclick = () => input.click();
     input.onchange = () => {
@@ -316,14 +399,30 @@
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
+    report.addEventListener("toggle", event => {
+      const item = event.target;
+      if (!item.open || !item.matches(".ev-four details") || !matchMedia("(max-width:540px)").matches) return;
+      const viewport = scroller.getBoundingClientRect();
+      const top = item.getBoundingClientRect().top - viewport.top;
+      const offset = find(".ev-caption").offsetHeight + 4;
+      if (top > offset + 20 || top < offset) scroller.scrollTop += top - offset;
+    },true);
     report.onclick = event => {
       const button = event.target.closest("button");
       if (button?.dataset.arm) {
         arm = button.dataset.arm;
-        const method = find(".ev-method").open;
+        filters.outcome = "";
         render();
-        find(".ev-method").open = method;
         find('.ev-controls [aria-pressed="true"]').focus({preventScroll:true});
+      } else if (button?.matches("[data-outcome],[data-evidence],[data-reset]")) {
+        Object.assign(filters,clearFilters());
+        if (button.hasAttribute("data-evidence")) {
+          Object.assign(filters,{outcome:"paired",diagnosis:"incomplete_evidence",strategy:arm});
+        } else if (button.dataset.outcome) filters.outcome = button.dataset.outcome;
+        limit = 20;
+        render();
+        find("[data-filter=outcome]").focus({preventScroll:true});
+        find(".ev-filters").scrollIntoView({block:"start"});
       } else if (button?.classList.contains("ev-more")) {
         const cases = casesWithFilters();
         find(".ev-cases").insertAdjacentHTML("beforeend", cases.slice(limit,limit+20).map(row).join(""));
@@ -335,6 +434,7 @@
       const target = event.target;
       if (target.classList.contains("ev-baseline")) {
         baseline = target.value;
+        filters.outcome = "";
         if (arm === baseline) arm = "adaptive";
         render();
         find(".ev-baseline").focus({preventScroll:true});
