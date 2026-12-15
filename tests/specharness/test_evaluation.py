@@ -11,8 +11,9 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from specharness import lab
+from specharness import delegation_study, lab, study_report
 from specharness.app import Application, Handler
+from specharness.config import DEFAULT, validate
 
 
 @pytest.fixture
@@ -74,7 +75,37 @@ def test_lab_refuses_parameters(server, monkeypatch, options, code):
 
 
 @pytest.mark.skipif(os.environ.get("SPECHARNESS_BROWSER") != "1", reason="requires Playwright")
-def test_evaluation_panel(server):
+def test_evaluation_panel(server, tmp_path):
+    case = delegation_study.CASES[0]
+    config = validate(DEFAULT)
+    config["sample_rate"] = 0
+    for role in ("weak", "strong"):
+        config[role].update(input_price=1, output_price=1)
+
+    def provider(_role, req):
+        content = '{"repairs":[]}' if req.get("response_format") else "not json"
+        return {
+            "choices": [{"message": {"role": "assistant", "content": content}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10},
+        }
+
+    rows = [
+        delegation_study.run_trial(case, arm, config, provider)
+        for arm in ("fixed_agent", "adaptive")
+    ]
+    report = study_report.build_report(
+        {
+            **delegation_study.manifest(rounds=2),
+            "stop_reason": "budget_exhausted",
+            "source": "openai_chat_completions",
+        },
+        rows,
+        scope="demo",
+    )
+    fixture_report = tmp_path / "study.json"
+    fixture_report.write_text(json.dumps(report), encoding="utf-8")
     subprocess.run(
-        ["node", str(Path(__file__).with_suffix(".cjs")), server[0]], check=True, timeout=45
+        ["node", str(Path(__file__).with_suffix(".cjs")), server[0], str(fixture_report)],
+        check=True,
+        timeout=45,
     )
