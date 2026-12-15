@@ -88,10 +88,10 @@ def test_paired_cli_preserves_existing_gate_and_exposes_outlier(tmp_path, monkey
 
     assert compare.main([str(path), "--require-lab-targets"]) == 1
     output = capsys.readouterr().out
-    assert "仅本组成功 1，仅大模型成功 1，双方成功 1，双方失败 1" in output
-    assert "逐对耗时降幅中位数 25.00%" in output
-    assert "去掉最慢对 both-fail" in output
-    assert "失败任务 API 总费 $4 / $8" in output
+    assert "Wins 1, losses 1, both passed 1, both failed 1" in output
+    assert "Median time reduction across pairs 25.00%" in output
+    assert "without the slowest pair both-fail" in output
+    assert "Cost of failed tasks $4 vs $8" in output
 
 
 def test_coverage_distinguishes_zero_missing_open_and_failed_trials():
@@ -177,5 +177,5 @@ def test_offline_lab_outputs_demo_provenance(capsys):
     assert report["lab_targets"]["status"] == "not_applicable"
     assert report["paired_vs_strong"]["adaptive"]["outcome_counts"]["both_success"] == 5
     output = compare.render(report)
-    assert "离线演示数据" in output
-    assert "离线演示自适应目标评测" in output
+    assert "Offline demo." in output
+    assert "Adaptive goals (offline demo)" in output

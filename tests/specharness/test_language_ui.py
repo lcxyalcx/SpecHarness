@@ -1,0 +1,127 @@
+"""Check language selection and the scripted demo without contacting a model."""
+
+import os
+import subprocess
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from specharness.app import Application, Handler
+
+BROWSER = r"""
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const url = process.argv[1], blocked = process.argv[2] === "blocked";
+const errors = [];
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+  try {
+    const page = await browser.newPage({locale:"zh-CN"});
+    page.setDefaultTimeout(5000);
+    page.on("pageerror", e => errors.push(e.message));
+    await page.route("**/*", route => {
+      const req = route.request();
+      if (req.url().startsWith(url + "/") && (req.method() === "GET" ||
+          (req.method() === "POST" && req.url() === url + "/api/demo"))) {
+        return route.continue();
+      }
+      errors.push(req.method() + " " + req.url());
+      return route.abort();
+    });
+    if (blocked) await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        get() { throw new DOMException("Storage disabled", "SecurityError"); }
+      });
+    });
+
+    const byName = (role, name) => page.getByRole(role, {name,exact:true});
+    const checkLanguage = async en => {
+      const nav = byName("navigation", en ? "Main navigation" : "主导航");
+      await nav.waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), en ? "en" : "zh-CN");
+      const toggle = byName("button", en ? "Switch to Simplified Chinese" : "切换到英文");
+      assert.equal(await toggle.innerText(), en ? "中文" : "English");
+      assert.equal(await toggle.getAttribute("lang"), en ? "zh-CN" : "en");
+      const help = byName("button", en ? "Help" : "使用说明");
+      assert.equal(await help.getAttribute("title"), en ? "Help" : "使用说明");
+    };
+    await page.goto(url + "/#sessions?scope=demo");
+    assert.equal(await page.evaluate(() => navigator.language), "zh-CN");
+    await checkLanguage(true);
+    await byName("heading","Run history").waitFor();
+    const fonts = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].map(font => [font.family, font.status]);
+    });
+    assert.ok(fonts.some(([family, status]) => family === "Source Serif 4" && status === "loaded"));
+    await byName("searchbox","Search by run ID").waitFor();
+    await byName("button","Run offline demo").click();
+    await byName("heading","Run details").waitFor();
+    const hash = new URL(page.url()).hash;
+    assert.match(hash, /^#sessions\/[^?]+\?scope=demo$/);
+
+    const checkDemo = async en => {
+      await checkLanguage(en);
+      await byName("heading", en ? "Run details" : "运行详情").waitFor();
+      assert.equal(new URL(page.url()).hash, hash);
+      assert.equal(await page.title(), (en ? "Run details" : "运行详情") + " · SpecHarness");
+      await byName("region", en ? "Run metrics" : "运行统计").waitFor();
+      await byName("heading", en ? "Routing timeline" : "模型切换记录").waitFor();
+      const review = en ? "Step 2, Review, open details" : "第 2 步，大模型审核，打开详情";
+      await byName("button", review).click();
+      const repair = page.locator("#trace-step-2 .segment-list p");
+      await repair.waitFor();
+      const reason = en ? "triple should multiply by 3." : "triple 应乘以 3。";
+      assert.equal(await repair.innerText(), reason);
+      if (en) {
+        const copy = await page.locator("main").evaluate(main => [
+          main.textContent, ...[...main.querySelectorAll("[aria-label]")].map(
+            el => el.getAttribute("aria-label"))
+        ].join(" "));
+        assert.doesNotMatch(copy, /\p{Script=Han}/u);
+      }
+    };
+    await checkDemo(true);
+    for (const next of ["zh-CN", "en-US"]) {
+      await page.locator("#language-switch").click();
+      await checkDemo(next === "en-US");
+      const params = new URL(page.url()).searchParams;
+      assert.equal(params.get("lang"), blocked ? next : null);
+      if (!blocked) {
+        assert.equal(await page.evaluate(() => localStorage.getItem("specharness.lang")), next);
+      }
+      await page.reload();
+      await checkDemo(next === "en-US");
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+})().catch(err => { console.error(err); process.exitCode=1; });
+"""
+
+
+@pytest.mark.skipif(os.environ.get("SPECHARNESS_BROWSER") != "1", reason="requires Playwright")
+@pytest.mark.parametrize("storage", ["available", "blocked"])
+def test_language_switch_in_demo(tmp_path, monkeypatch, storage):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr("specharness.app.provider_client", lambda *_: pytest.fail("provider"))
+    app = Application(tmp_path)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
+        http.app = app
+        thread = threading.Thread(target=http.serve_forever, args=(0.02,))
+        thread.start()
+        try:
+            subprocess.run(
+                ["node", "-e", BROWSER, f"http://127.0.0.1:{http.server_port}", storage],
+                check=True,
+                timeout=40,
+            )
+            assert not app.stores["live"].overview()["sessions"]
+            assert len(app.stores["demo"].overview()["sessions"]) == 1
+        finally:
+            http.shutdown()
+            thread.join()
+            for store in app.stores.values():
+                store.close()

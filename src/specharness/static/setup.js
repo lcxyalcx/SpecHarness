@@ -1,8 +1,9 @@
 (() => {
   "use strict";
 
+  const { t, en, systemText } = window.SpecI18n;
   const roles = ["weak", "strong"];
-  const titles = {weak: "小模型", strong: "大模型", policy: "调度策略"};
+  const titles = {weak: t("Small model", "小模型"), strong: t("Large model", "大模型"), policy: t("Routing", "调度策略")};
   const icons = {
     sliders: '<g><path d="M3 5h4m4 0h10"/><circle cx="9" cy="5" r="2"/></g>' +
       '<g><path d="M3 12h11m4 0h3"/><circle cx="16" cy="12" r="2"/></g>' +
@@ -33,9 +34,15 @@
     const response = await fetch(path, options);
     const value = await response.json().catch(() => null);
     if (!response.ok) {
-      throw new Error(value?.error?.message || value?.message || "请求失败（HTTP " + response.status + "）。");
+      const error = value?.error?.message || value?.message;
+      if (error) throw new Error(systemText(error));
+      throw new Error(en
+        ? `Request failed (HTTP ${response.status}). Please try again.`
+        : `请求失败（HTTP ${response.status}）。请稍后重试。`);
     }
-    if (!value || typeof value !== "object") throw new Error("服务返回的数据格式有误。");
+    if (!value || typeof value !== "object") {
+      throw new Error(t("Unexpected server response. Reopen Model settings and try again.", "无法识别服务返回的数据。请重新打开模型配置。"));
+    }
     return value;
   }
 
@@ -79,7 +86,7 @@
   }
 
   function tabList(keys, labels) {
-    return '<div class="shs-tabs" role="tablist" aria-label="设置分区">' +
+    return '<div class="shs-tabs" role="tablist" aria-label="' + t("Settings tabs", "设置分区") + '">' +
       keys.map(key => '<button type="button" id="shs-tab-' + key + '" role="tab" aria-controls="shs-panel-' +
         key + '" data-tab="' + key + '">' + icon(key) + labels[key] + '</button>').join("") + '</div>';
   }
@@ -91,36 +98,36 @@
 
   function endpoint(role, secret) {
     const key = role + ".";
-    return '<div class="shs-heading"><h3>上游端点</h3><span class="shs-key-state" data-key-state="' + role +
+    return '<div class="shs-heading"><h3>' + t("Connection", "模型服务") + '</h3><span class="shs-key-state" data-key-state="' + role +
       '"></span></div><div class="shs-grid">' +
-      field(key + "base_url", "服务地址", {wide: true, type: "url", attrs: 'required spellcheck="false" placeholder="https://api.example.com/v1"'}) +
-      field(key + "model", "模型 ID", {wide: true, attrs: 'required maxlength="256" spellcheck="false" placeholder="填写提供商返回的模型 ID"'}) +
-      field(key + "api_key", "临时 API 密钥", {type: "password", attrs: 'autocomplete="new-password" spellcheck="false" placeholder="' +
-        (secret.session_key_set ? "已设置，留空保留" : "输入密钥") + '"',
-        hint: "仅在本次服务进程中使用，优先于环境变量。"}) +
-      field(key + "key_env", "密钥环境变量", {attrs: 'spellcheck="false" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="MODEL_API_KEY"',
-        hint: "填写变量名。无鉴权端点可留空。"}) +
+      field(key + "base_url", t("API base URL", "服务地址"), {wide: true, type: "url", attrs: 'required spellcheck="false" placeholder="https://api.example.com/v1"'}) +
+      field(key + "model", t("Model ID", "模型 ID"), {wide: true, attrs: 'required maxlength="256" spellcheck="false" placeholder="' + t("Provider’s model ID", "填写服务商提供的模型 ID") + '"'}) +
+      field(key + "api_key", t("Temporary API key", "临时 API 密钥"), {type: "password", attrs: 'autocomplete="new-password" spellcheck="false" placeholder="' +
+        (secret.session_key_set ? t("Leave blank to keep it", "地址不变时，留空可沿用") : t("Paste your API key", "在此粘贴 API 密钥")) + '"',
+        hint: t("This key overrides the environment variable. It stays in memory until the service restarts.", "临时密钥优先于环境变量，只保存在内存中，重启服务后失效。")}) +
+      field(key + "key_env", t("API key environment variable", "密钥环境变量"), {attrs: 'spellcheck="false" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="MODEL_API_KEY"',
+        hint: t("Enter only the variable name. Never paste a key here. Leave blank if no key is needed.", "只填变量名，请勿粘贴密钥。服务无需密钥时可留空。")}) +
       (secret.session_key_set ? '<label class="shs-check shs-wide"><input type="checkbox" name="' + key +
-        'clear_key">清除已设置的临时密钥</label>' : '') +
-      '<p class="shs-wide shs-tip" data-address-note="' + role + '" hidden>地址已更改。保存后原端点的临时密钥会被清除，可在上方填写新密钥。</p></div>' +
-      '<div class="shs-heading shs-divider"><h3>调用价格</h3><span>USD / 百万 token</span></div><div class="shs-grid">' +
-      field(key + "input_price", "输入单价", {type: "number", attrs: 'min="0" step="any" placeholder="未知"'}) +
-      field(key + "output_price", "输出单价", {type: "number", attrs: 'min="0" step="any" placeholder="未知"'}) +
-      '</div><p class="shs-help">留空表示价格未知，免费端点可填 0。</p><div class="shs-test">' +
-      button("测试已保存的端点", "test-" + role) +
-      '<p class="shs-help">发送简短的测试请求，可能产生少量 API 费用。</p></div>';
+        'clear_key">' + t("Clear temporary key", "清除已设置的临时密钥") + '</label>' : '') +
+      '<p class="shs-wide shs-tip" data-address-note="' + role + '" hidden>' + t("Saving a new URL clears the previous temporary key. Enter a new key or check that the key in your environment variable is safe to send to this URL.", "保存新地址会清除原来的临时密钥。请填写新密钥，或确认环境变量中的密钥适用于新地址。") + '</p></div>' +
+      '<div class="shs-heading shs-divider"><h3>' + t("Model pricing", "调用价格") + '</h3><span>' + t("USD per million tokens", "美元 / 百万 token") + '</span></div><div class="shs-grid">' +
+      field(key + "input_price", t("Input price", "输入单价"), {type: "number", attrs: 'min="0" step="any" placeholder="' + t("Unknown", "未知") + '"'}) +
+      field(key + "output_price", t("Output price", "输出单价"), {type: "number", attrs: 'min="0" step="any" placeholder="' + t("Unknown", "未知") + '"'}) +
+      '</div><p class="shs-help">' + t("Enter prices for cost estimates. Leave blank if unknown, or enter 0 for free usage.", "填写单价后可估算费用。价格未知时留空，免费时填 0。") + '</p><div class="shs-test">' +
+      button(t("Test connection", "测试连接"), "test-" + role) +
+      '<p class="shs-help">' + t("Tests use your saved settings and send requests to your provider. Small API charges may apply.", "测试使用已保存的配置。请求会发给模型服务商，可能产生少量 API 费用。") + '</p></div>';
   }
 
   function policy() {
-    return '<div class="shs-heading"><h3>审核与升级</h3></div><div class="shs-grid">' +
-      '<label class="shs-field shs-wide"><span>审核模式</span><span class="shs-control"><select name="review_mode"><option value="selective">仅审核有疑点的片段</option>' +
-      '<option value="broad">常规审核与抽查</option></select>' + icon("down") + '</span><small>选择性审核只检查触发条件的片段。常规审核会检查写入及最终结论。</small></label>' +
-      field("sample_rate", "常规抽查率（%）", {type: "number", attrs: 'required min="0" max="100" step="any"'}) +
-      field("escalate_after", "连续失败升级阈值（次）", {type: "number", attrs: 'required min="1" max="100" step="1"'}) +
+    return '<div class="shs-heading"><h3>' + t("Review and escalation", "审核与升级") + '</h3></div><div class="shs-grid">' +
+      '<label class="shs-field shs-wide"><span>' + t("Review mode", "审核模式") + '</span><span class="shs-control"><select name="review_mode"><option value="selective">' + t("Flagged sections only", "仅审核有疑点的片段") + '</option>' +
+      '<option value="broad">' + t("Standard with spot checks", "常规审核与抽查") + '</option></select>' + icon("down") + '</span><small>' + t("Standard review checks file changes and final answers. It also checks a sample of other sections at the rate below.", "选择常规审核后，系统会检查写入操作和最终结论，并按下方比例抽查其他片段。") + '</small></label>' +
+      field("sample_rate", t("Spot check rate (%)", "常规抽查率（%）"), {type: "number", attrs: 'required min="0" max="100" step="any"'}) +
+      field("escalate_after", t("Consecutive failures before switching to the large model", "连续失败几次后由大模型接手"), {type: "number", attrs: 'required min="1" max="100" step="1"'}) +
       '<label class="shs-check shs-wide"><input type="checkbox" name="fallback_on_invalid">' +
-      '草稿或审核无法交付时，由大模型重新生成一步</label>' +
-      '<label class="shs-field shs-wide"><span>只读工具</span><textarea name="readonly_tools" rows="5" spellcheck="false"></textarea>' +
-      '<small>填写工具名，每行一个，也可用逗号分隔。</small></label></div>';
+      t("Let the large model retry this step if the draft or review is invalid", "草稿或审核结果无效时，让大模型重新生成这一步") + '</label>' +
+      '<label class="shs-field shs-wide"><span>' + t("Read-only tools", "只读工具") + '</span><textarea name="readonly_tools" rows="5" spellcheck="false"></textarea>' +
+      '<small>' + t("List only tools that never modify data. Enter one tool name per line or separate names with commas.", "只填写不会修改数据的工具名。每行一个，也可用逗号分隔。") + '</small></label></div>';
   }
 
   function updateAuth(ctx, role) {
@@ -134,21 +141,25 @@
     const retains = cred.session_key_set && !clear?.checked && !changedURL;
     const unchangedEnv = env === ctx.data.config[role].key_env;
     const state = ctx.dialog.querySelector('[data-key-state="' + role + '"]');
-    state.textContent = typed ? "待保存新密钥" : retains ? "临时密钥已设置" :
-      !env ? "无鉴权" : !unchangedEnv ? "保存后读取环境变量" : cred.env_key_set ? "环境变量已设置" : "环境变量未设置";
+    state.textContent = typed ? t("New key not saved", "新密钥尚未保存") :
+      retains ? t("Temporary key set", "临时密钥已设置") :
+      !env ? t("No key set", "未设置密钥") :
+      !unchangedEnv ? t("Save to check the variable", "保存后检查环境变量") :
+      cred.env_key_set ? t("Environment variable set", "环境变量已设置") :
+      t("No key found in this variable", "未找到环境变量中的密钥");
     state.classList.toggle("shs-ready", Boolean(!typed && (retains || (env && unchangedEnv && cred.env_key_set))));
     ctx.dialog.querySelector('[data-address-note="' + role + '"]').hidden = !cred.session_key_set || !changedURL;
   }
 
   function fillModels(ctx, data) {
     if (!data.config || !data.credentials || roles.some(r => !data.config[r] || !data.credentials[r])) {
-      throw new Error("服务返回的模型设置不完整。");
+      throw new Error(t("Some settings are missing. Reopen Model settings and try again.", "未能读取完整配置。请关闭后重新打开模型配置。"));
     }
     ctx.data = data;
     ctx.body.innerHTML = tabList([...roles, "policy"], titles) +
       '<form id="shs-model-form" autocomplete="off" novalidate class="shs-scroll">' +
       roles.map(role => panel(role, endpoint(role, data.credentials[role]))).join("") + panel("policy", policy()) + '</form>';
-    ctx.footer.innerHTML = button("关闭", "close") + '<button form="shs-model-form" class="shs-button shs-primary" type="submit">' + icon("check") + '保存配置</button>';
+    ctx.footer.innerHTML = button(t("Close", "关闭"), "close") + '<button form="shs-model-form" class="shs-button shs-primary" type="submit">' + icon("check") + t("Save settings", "保存配置") + '</button>';
     ctx.form = ctx.dialog.querySelector("#shs-model-form");
     const f = ctx.form.elements;
     for (const role of roles) {
@@ -173,7 +184,7 @@
     } catch (err) {
       if (current !== ctx) return;
       ctx.body.innerHTML = '<div class="shs-scroll"></div>';
-      ctx.footer.innerHTML = button("关闭", "close") + button("重新读取", "reload", true);
+      ctx.footer.innerHTML = button(t("Close", "关闭"), "close") + button(t("Reload", "重新读取"), "reload", true);
       showStatus(ctx, err.message, "error");
     }
   }
@@ -210,16 +221,18 @@
   async function testProvider(ctx, role, trigger) {
     setBusy(ctx, true);
     trigger.setAttribute("aria-busy", "true");
-    showStatus(ctx, "正在测试已保存的" + titles[role] + "端点…", "pending");
+    showStatus(ctx, en ? `Testing the ${titles[role].toLowerCase()} with saved settings…` : `正在用已保存的配置测试${titles[role]}…`, "pending");
     trigger.closest(".shs-test").scrollIntoView({block: "nearest"});
     try {
       const {checks} = await request("/api/setup/test", "POST", {role});
       const messages = [];
       let failed = false;
       for (const [phase, check] of Object.entries(checks)) {
-        const label = phase === "chat" ? "对话" : "结构化审核";
+        const label = phase === "chat" ? t("Chat test", "对话测试") : t("Review format test", "审核格式测试");
         failed ||= !check.ok;
-        messages.push(label + (check.ok ? "通过（" + check.elapsed_ms + " ms）" : "失败。 " + check.error));
+        messages.push(label + (check.ok
+          ? t(` passed (${check.elapsed_ms} ms)`, `通过（${check.elapsed_ms} ms）`)
+          : t(" failed. ", "失败。") + systemText(check.error)));
       }
       showStatus(ctx, messages.join(" · "), failed ? "error" : "success");
     } catch (err) {
@@ -241,19 +254,19 @@
     }
     const body = configBody(ctx);
     setBusy(ctx, true);
-    showStatus(ctx, "正在保存…", "pending");
+    showStatus(ctx, t("Saving settings…", "正在保存…"), "pending");
     try {
       const data = await request("/api/setup", "PUT", body);
       if (current !== ctx) return;
       fillModels(ctx, data);
-      showStatus(ctx, "已保存，后续请求将使用这些设置。");
+      showStatus(ctx, t("Settings saved. The next request will use them. You can now test each connection.", "已保存。下次请求将使用新配置。现在可以分别测试两个模型。"));
       window.dispatchEvent(new Event("specharness:config-changed"));
     } catch (err) {
       let message = err.message;
       for (const secret of Object.values(body.api_keys)) {
         if (secret) message = message.split(secret).join("••••");
       }
-      showStatus(ctx, "保存失败。" + message, "error");
+      showStatus(ctx, t("Couldn’t save settings. ", "配置未保存。") + message, "error");
     } finally {
       setBusy(ctx, false);
       ctx.dialog.querySelector('[form="shs-model-form"]')?.focus();
@@ -269,9 +282,9 @@
     dialog.className = "shs-window";
     dialog.setAttribute("aria-labelledby", "shs-title");
     dialog.innerHTML = '<div class="shs-frame"><header class="shs-header">' + icon("sliders") +
-      '<div><h2 id="shs-title">模型配置</h2><p>配置大小模型和审核策略。</p></div>' +
-      '<button type="button" class="shs-close" aria-label="关闭对话框" data-shs="close">' + icon("close") + '</button></header>' +
-      '<div class="shs-body"><div class="shs-scroll"><p class="shs-loading" role="status">正在读取设置…</p></div></div>' +
+      '<div><h2 id="shs-title">' + t("Model settings", "模型配置") + '</h2><p>' + t("Enter the API base URL and model ID for each model. Save before testing.", "填写两个模型的服务地址和模型 ID，保存后可分别测试。") + '</p></div>' +
+      '<button type="button" class="shs-close" aria-label="' + t("Close model settings", "关闭对话框") + '" data-shs="close">' + icon("close") + '</button></header>' +
+      '<div class="shs-body"><div class="shs-scroll"><p class="shs-loading" role="status">' + t("Loading settings…", "正在读取设置…") + '</p></div></div>' +
       '<div class="shs-status" role="status" aria-live="polite" hidden></div><footer class="shs-footer"></footer></div>';
     const opener = document.activeElement;
     const ctx = {dialog, body:dialog.querySelector(".shs-body"), footer:dialog.querySelector(".shs-footer"), tab:null, busy:false};

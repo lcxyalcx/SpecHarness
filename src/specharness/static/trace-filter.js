@@ -1,10 +1,11 @@
 (() => {
   "use strict";
+  const { t } = window.SpecI18n;
 
   const actions = new Map([
-    ["read_file", "读取文件"], ["glob", "查找文件"], ["grep", "搜索文件"],
-    ["edit", "编辑文件 修改代码"], ["run_tests", "运行测试"],
-    ["delegate_readonly", "委派 只读调查"], ["answer", "回答 回复"]
+    ["read_file", "Read file 读取文件"], ["glob", "Find files 查找文件"], ["grep", "Search files 搜索文件"],
+    ["edit", "Edit file 编辑文件 修改代码"], ["run_tests", "Run tests 运行测试"],
+    ["delegate_readonly", "Read-only investigation 委派 只读调查"], ["answer", "Reply 回答 回复"]
   ]);
   const normalize = text => text.normalize("NFKC").toLowerCase().replaceAll("\\", "/");
 
@@ -82,33 +83,33 @@
             output { margin-right:auto }
           }
         </style>
-        <div class="bar" role="search" aria-label="筛选步骤轨迹">
+        <div class="bar" role="search" aria-label="${t("Filter steps", "筛选步骤")}">
           <label class="search">
             <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
             <input id="query" type="search" autocomplete="off" spellcheck="false" maxlength="256"
-              aria-label="搜索步骤轨迹" placeholder="搜索步号、工具、模型或原因">
+              aria-label="${t("Search steps", "搜索步骤")}" placeholder="${t("Search steps, tools, models or reasons", "搜索步骤编号、工具、模型或原因")}">
           </label>
           <div class="filters">
-            <label><select id="route" aria-label="调度路径">
-              <option value="">全部路径</option><option value="weak">小模型直出</option>
-              <option value="review">大模型审核</option><option value="strong">大模型接手</option>
-              <option value="unknown">未记录路径</option>
+            <label><select id="route" aria-label="${t("Route", "调度路径")}">
+              <option value="">${t("All routes", "全部路径")}</option><option value="weak">${t("Small model", "小模型直出")}</option>
+              <option value="review">${t("Review", "大模型审核")}</option><option value="strong">${t("Takeover", "大模型接手")}</option>
+              <option value="unknown">${t("Unknown route", "路径未知")}</option>
             </select></label>
-            <label><select id="worker" aria-label="执行角色">
-              <option value="">全部角色</option><option value="main">主 Agent</option>
-              <option value="delegate">子 Agent</option>
+            <label><select id="worker" aria-label="${t("Agent", "执行角色")}">
+              <option value="">${t("All agents", "全部角色")}</option><option value="main">${t("Parent agent", "主 Agent")}</option>
+              <option value="delegate">${t("Subagent", "子 Agent")}</option>
             </select></label>
-            <label><select id="outcome" aria-label="步骤与审核结果">
-              <option value="">全部结果</option><option value="accepted">原样接受</option>
-              <option value="repaired">审中修复</option><option value="postcheck">验证后局修</option>
-              <option value="unchecked">未送审</option><option value="error">调用异常</option>
-              <option value="failed">步骤失败</option>
+            <label><select id="outcome" aria-label="${t("Step or review outcome", "步骤与审核结果")}">
+              <option value="">${t("All outcomes", "全部结果")}</option><option value="accepted">${t("Accepted", "原样通过")}</option>
+              <option value="repaired">${t("Revised in review", "审核时修复")}</option><option value="postcheck">${t("Follow-up fix", "验证后修复")}</option>
+              <option value="unchecked">${t("Not reviewed", "未送审")}</option><option value="error">${t("Call error", "调用异常")}</option>
+              <option value="failed">${t("Failed step", "步骤失败")}</option>
             </select></label>
           </div>
           <output aria-live="polite" aria-atomic="true"></output>
-          <button id="clear" type="button" aria-label="清除筛选">清除</button>
+          <button id="clear" type="button" aria-label="${t("Clear filters", "清除筛选")}">${t("Clear", "清除")}</button>
         </div>
-        <p hidden>没有匹配的步骤，请调整关键词或清除筛选。</p>`;
+        <p hidden>${t("No steps match. Try a different search or clear the filters.", "没找到符合条件的步骤。试试其他关键词，或清除筛选。")}</p>`;
       this.query = root.getElementById("query");
       this.controls = [...root.querySelectorAll("input,select")];
       this.clear = root.getElementById("clear");
@@ -171,7 +172,7 @@
       }
       for (const el of this.controls) el.toggleAttribute("data-active", !!el.value);
       this.clear.disabled = !(query || route || worker || outcome);
-      this.shadowRoot.querySelector("output").textContent = `${count} / ${this.rows.length} 步`;
+      this.shadowRoot.querySelector("output").textContent = t(`${count} of ${this.rows.length} steps`,`${count} / ${this.rows.length} 步`);
       this.shadowRoot.querySelector("p").hidden = count > 0;
     }
   }

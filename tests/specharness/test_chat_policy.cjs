@@ -6,6 +6,7 @@ const {readFile}=require("node:fs/promises");
 (async () => {
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
   const page=await browser.newPage();
+  await page.addInitScript(() => localStorage.setItem("specharness.lang","zh-CN"));
   const [origin,project]=process.argv.slice(2), errors=[];
   page.setDefaultTimeout(6500);
   page.on("pageerror",error=>errors.push(error.message));
@@ -15,6 +16,7 @@ const {readFile}=require("node:fs/promises");
     await page.goto(origin+"/#chat");
     const policy=loc(".chat-policy");
     assert.equal(await policy.textContent(),"均衡");
+    assert.equal(await page.evaluate(()=>window.SpecI18n.systemText("已停止回复。")),"已停止回复。");
     await loc(".chat-bind").click();
     await loc("#chat-project-path").fill(project);
     await loc(".chat-bind-form [type=submit]").click();
@@ -34,6 +36,7 @@ const {readFile}=require("node:fs/promises");
     await loc(".chat-send").click();
     await loc('[data-answer=no]').click();
     await loc(".chat-reply").waitFor();
+    const editedChat=page.url();
     await page.reload();
     await loc(".chat-reply").waitFor();
     assert.equal(await policy.textContent(),"质量优先");
@@ -41,7 +44,7 @@ const {readFile}=require("node:fs/promises");
     assert.equal(await loc("[data-policy]:disabled").count(),3);
     await page.keyboard.press("Escape");
     await loc(".chat-outputs").click();
-    assert.match(await loc(".output-interventions").textContent(),/人工介入 1 次 · 允许 0 · 拒绝 1 · 停止 0 · 确认共等待/);
+    assert.match(await loc(".output-interventions").textContent(),/人工介入 1 次 · 允许 0 · 拒绝 1 · 停止 0 · 等待确认共/);
     await loc("[data-feedback]").click();
     await loc(".chat-feedback [name=outcome]").selectOption("partial");
     await loc(".chat-feedback [name=reason]").selectOption("tool_failure");
@@ -69,6 +72,37 @@ const {readFile}=require("node:fs/promises");
     await loc(".chat-new").click();
     await loc(".chat-bind:enabled").waitFor();
     assert.equal(await policy.textContent(),"均衡");
+    assert.deepEqual(errors,[]);
+    const english=await browser.newPage({viewport:{width:1280,height:800}});
+    english.setDefaultTimeout(6500);
+    english.on("pageerror",error=>errors.push(error.message));
+    const en=selector=>english.locator(selector);
+    const fitsEnglish=async selector=>assert.ok(await en(selector).evaluate(el=>el.scrollWidth<=el.clientWidth+1),selector);
+    await english.goto(origin+"/#chat");
+    assert.equal(await en("html").getAttribute("lang"),"en");
+    assert.equal(await english.evaluate(()=>window.SpecI18n.systemText(
+      "测试退出码 0\n通过 1 个测试用例。 跳过 2 个用例。\n修改 output-is-verbatim"
+    )),"Test exit code 0\n1 test passed. 2 tests skipped.\n修改 output-is-verbatim");
+    assert.equal(await en(".chat-policy").textContent(),"Balanced");
+    await english.getByRole("button",{name:"Explain code",exact:true}).click();
+    assert.match(await en("#chat-input").inputValue(),/^Explain how the code below runs/);
+    await english.getByRole("button",{name:"Attach project",exact:true}).click();
+    assert.equal(await en(".chat-project-dialog h2").textContent(),"Attach project");
+    await english.keyboard.press("Escape");
+    await english.goto(editedChat);
+    await en(".chat-reply").waitFor();
+    assert.equal(await en(".chat-policy").textContent(),"Quality");
+    assert.equal(await en(".chat-permission-result").textContent(),"Denied");
+    await english.getByRole("button",{name:"Outputs",exact:true}).click();
+    assert.match(await en(".output-interventions").textContent(),/1 intervention · Allowed 0 · Denied 1 · Stopped 0 · Total approval wait/);
+    await english.getByRole("button",{name:"Feedback & export",exact:true}).click();
+    assert.equal(await en("#feedback-title").textContent(),"Chat feedback");
+    for(const width of [1280,320]){
+      await english.setViewportSize({width,height:760});
+      for(const selector of [".chat-feedback",".output-interventions",".output-dialog",".chat-room-head",".chat-compose-bar"]){
+        await fitsEnglish(selector);
+      }
+    }
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

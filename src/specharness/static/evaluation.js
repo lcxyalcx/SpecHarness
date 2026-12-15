@@ -1,45 +1,80 @@
 // A local viewer for study, compare, and lab reports.
 (() => {
   "use strict";
-  const arms = {weak_only:"仅小模型", adaptive:"自适应", strong_only:"仅大模型", fixed_agent:"子 Agent 固定选模"};
+  const { t, en } = window.SpecI18n;
+  const arms = {
+    weak_only:t("Small only", "仅小模型"), adaptive:t("Adaptive", "自适应"),
+    strong_only:t("Large only", "仅大模型"), fixed_agent:t("Fixed per subagent", "子 Agent 固定选模")
+  };
   const legacyArms = ["weak_only","adaptive","strong_only"];
   const studyArms = ["fixed_agent","adaptive","strong_only","weak_only"];
   const studySchema = "specharness.study-report.v1";
   const recordings = {
-    v2: {file:"/static/delegated-study.json", label:"六步版", rule:"每次委派最多 6 步，含总结"},
-    v3: {file:"/static/delegated-study-v3.json", label:"允许收尾", rule:"每次委派最多 6 步取证，另可用 1 步无工具总结"}
+    v2: {file:"/static/delegated-study.json", label:t("Six steps", "六步版"), rule:t("Each subagent has six steps to read the files and summarize its findings.", "每次委派最多 6 步，包括查阅文件和总结。")},
+    v3: {file:"/static/delegated-study-v3.json", label:t("Extra summary", "允许收尾"), rule:t("Each subagent has six steps to read the files and one extra step to summarize without tools.", "每次委派最多用 6 步查阅文件，还可多用 1 步总结。总结时不能调用工具。")}
   };
-  const shortName = key => key === "fixed_agent" ? "固定选模" : arms[key];
+  const shortName = key => key === "fixed_agent" ? t("Fixed", "固定选模") : arms[key];
   const categories = new Map([
-    ["lookup","查找"],["aggregation","汇总"],["policy","规则"],
-    ["state","状态"],["dependencies","依赖"],["selection","选择"]
+    ["lookup",t("Lookup", "查找")],["aggregation",t("Aggregation", "汇总")],["policy",t("Rules", "规则")],
+    ["state",t("State", "状态")],["dependencies",t("Dependencies", "依赖")],["selection",t("Selection", "选择")]
   ]);
   const fixtures = new Map([
-    ["catalog-lookup","商品编号"],["inventory-sum","可用库存"],["release-precedence","发布规则"],
-    ["translation-key","翻译键值"],["pack-adjustment","包装与退货"],["window-boundary","时区边界"],
-    ["event-replay","事件回放"],["toggle-trace","开关状态"],["build-dependencies","构建依赖"],
-    ["rename-chain","别名追踪"],["stable-rank","并列排序"],["compatible-pair","组合选择"]
+    ["catalog-lookup",t("Product code", "查商品编号")],["inventory-sum",t("Available inventory", "汇总可用库存")],["release-precedence",t("Release batch size", "确定发布批量")],
+    ["translation-key",t("Label translation", "查找译文")],["pack-adjustment",t("Orders minus returns", "扣除退货数量")],["window-boundary",t("Shift across time zones", "按时区查值班台")],
+    ["event-replay",t("Balance after replay", "按事件顺序算余额")],["toggle-trace",t("Switch states", "记录开关状态")],["build-dependencies",t("Build duration", "估算构建耗时")],
+    ["rename-chain",t("Alias chain", "追踪别名")],["stable-rank",t("Ranking tie-breaks", "确定并列名次")],["compatible-pair",t("Best compatible pair", "选出最高分组合")]
   ]);
   const diagnoses = new Map([
-    ["passed","成功"],["missing_trial","缺少试次记录"],["budget_exhausted","研究预算中止"],
-    ["route_mismatch","记录与组别路由不符"],["invalid_reply","回复格式无效"],
-    ["answer_mismatch","答案不匹配"],["incomplete_evidence","委派证据不完整"],
-    ["call_limit","单试次调用耗尽"],["service_failure","模型服务调用报错"],["turn_error","会话执行错误"]
+    ["passed",t("Passed", "成功")],["missing_trial",t("Missing trial", "缺少评测记录")],["budget_exhausted",t("Budget reached", "达到预算上限")],
+    ["route_mismatch",t("Route mismatch", "实际路由与策略不符")],["invalid_reply",t("Invalid response", "回复格式无效")],
+    ["answer_mismatch",t("Wrong answer", "答案有误")],["incomplete_evidence",t("Missing evidence", "文件读取记录不全")],
+    ["call_limit",t("Call limit reached", "达到调用上限")],["service_failure",t("Model call failed", "模型调用失败")],["turn_error",t("Session error", "会话执行错误")]
   ]);
   const examples = new Map([
-    ["read-only","只读查询"], ["review-accept","原样接受"], ["argument-repair","参数修复"],
-    ["review-handoff","审核后接手"], ["failure-escalation","连续失败升级"]
+    ["read-only",t("Read-only lookup", "只读查询")], ["review-accept",t("Approved as written", "原样通过")], ["argument-repair",t("Argument repair", "参数修复")],
+    ["review-handoff",t("Handoff after review", "审核后接手")], ["failure-escalation",t("Escalation after failures", "连续失败升级")]
   ]);
-  const routes = new Map([["weak","小模型"], ["review","审核"], ["strong","大模型"], ["auto","自动"]]);
-  const workers = new Map([["parent","主代理"], ["delegate","子代理"]]);
-  const callStatuses = new Map([["ok","完成"], ["invalid","无效"], ["error","报错"]]);
+  const routes = new Map([["weak",t("Small", "小模型")], ["review",t("Review", "审核")], ["strong",t("Large", "大模型")], ["auto",t("Auto", "自动")]]);
+  const workers = new Map([["parent",t("Parent", "主 Agent")], ["delegate",t("Subagent", "子 Agent")]]);
+  const callStatuses = new Map([["ok",t("completed", "完成")], ["invalid",t("invalid", "无效")], ["error",t("failed", "报错")]]);
+  // Older compare and study exports include localized, generated issue messages.
+  // Translate only the known diagnostics. Preserve custom text and the original download.
+  const issues = new Map([
+    ["缺少试次记录","Missing trial"],
+    ["研究预算中止","Study budget reached"],
+    ["记录与组别路由不符","Route mismatch"],
+    ["答案与委派证据标记须为布尔值。","Invalid answer or evidence flags."],
+    ["试次判定与答案或委派证据标记不一致。","The verdict conflicts with the answer or evidence."],
+    ["答案或委派证据声明对应的步骤序号重复或不完整。","Step numbers are missing or duplicated."],
+    ["答案或委派证据声明缺少主 Agent 的生成调用收据。","Missing parent model call records."],
+    ["委派证据声明缺少同一子 Agent 的完整生成调用收据。","No subagent has a complete set of model call records."],
+    ["没有可核验策略的步骤。","No steps to verify this strategy."],
+    ["步骤记录格式无效。","Invalid step record."],
+    ["清单未填 session。","No session in the manifest."],
+    ["找不到 session。","Session not found."]
+  ]);
+  function issueText(value) {
+    if (!en) return value;
+    if (issues.has(value)) return issues.get(value);
+    const step = /^步骤 (\d+|\?) (.+)。$/.exec(value);
+    if (!step) return window.SpecI18n.systemText(value);
+    const reason = step[2]
+      .replace(/^的调用记录格式无效$/, "has invalid call records")
+      .replace(/^缺少完整的路由或调用记录$/, "has incomplete routing or call records")
+      .replace(/^的路由或调用包含非 (weak|strong) 模型$/, "used a model outside the $1 baseline")
+      .replace(/^记录的请求策略是 (\w+)，本组要求 (\w+)$/, "requested $1 instead of $2")
+      .replace(/^缺少可核验的请求策略和路由理由$/, "has no verifiable request or routing reason")
+      .replace(/^未记录显式 (weak|strong) 基线$/, "has no explicit $1 baseline")
+      .replace(/^显式强制路由，无法作为自适应组$/, "forced a route in an adaptive run");
+    return reason === step[2] ? value : `Step ${step[1]} ${reason}.`;
+  }
   const finite = Number.isFinite;
   const nonnegative = n => finite(n) && n >= 0;
   const record = v => v !== null && typeof v === "object" && !Array.isArray(v);
   const count = n => Number.isSafeInteger(n) && n >= 0 ? String(n) : "—";
   const percent = n => finite(n) && finite(n * 100) ? (n * 100).toFixed(1) + "%" : "—";
   const money = n => nonnegative(n) ? "$" + (n && n < 1e-5 ? n.toPrecision(3) : n.toFixed(n < .01 ? 6 : 4)) : "—";
-  const ms = n => nonnegative(n) ? n < 1000 ? n.toFixed(2) + " ms" : (n / 1000).toFixed(2) + " s" : "—";
+  const ms = n => nonnegative(n) ? n < 1000 ? n.toFixed(2) + t(" ms", " 毫秒") : (n / 1000).toFixed(2) + t(" s", " 秒") : "—";
 
   async function readReport(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -49,7 +84,7 @@
     try {
       return new TextDecoder(encoding,{fatal:true}).decode(bytes);
     } catch {
-      throw new Error("无法读取文件编码。请使用 UTF-8 或带 BOM 的 UTF-16。");
+      throw new Error(t("Save the report as UTF-8 or UTF-16 with a byte order mark, then try again.", "无法读取文件编码。请使用 UTF-8 或带 BOM 的 UTF-16。"));
     }
   }
 
@@ -92,20 +127,20 @@
     dialog.className = "evaluation";
     dialog.setAttribute("aria-labelledby","ev-title");
     dialog.innerHTML = `
-      <header><h2 id="ev-title">${icon("grid")} 配对评测</h2>
-        <button type="button" data-ev="top" hidden>回到概览 ↑</button>
-        <button type="button" class="icon-btn" data-ev="close" aria-label="关闭配对评测">${icon("x")}</button>
+      <header><h2 id="ev-title">${icon("grid")} ${t("Compare strategies", "配对评测")}</h2>
+        <button type="button" data-ev="top" hidden>${t("Top ↑", "回到概览 ↑")}</button>
+        <button type="button" class="icon-btn" data-ev="close" aria-label="${t("Close comparison", "关闭配对评测")}">${icon("x")}</button>
       </header>
       <div class="ev-scroll">
         <div class="ev-toolbar">
-          <button type="button" class="btn primary" data-ev="recorded" autofocus>${icon("clock")} 查看实测结果</button>
-          <button type="button" class="btn" data-ev="run">${icon("play")} 运行离线评测</button>
-          <button type="button" class="btn" data-ev="import">导入 JSON</button>
-          <button type="button" class="btn" data-ev="export" hidden>导出 JSON</button>
-          <input type="file" accept=".json,application/json" hidden aria-label="选择评测报告">
+          <button type="button" class="btn primary" data-ev="recorded" autofocus>${icon("clock")} ${t("View study", "查看实测结果")}</button>
+          <button type="button" class="btn" data-ev="run">${icon("play")} ${t("Run offline demo", "运行离线评测")}</button>
+          <button type="button" class="btn" data-ev="import">${t("Import JSON", "导入 JSON")}</button>
+          <button type="button" class="btn" data-ev="export" hidden>${t("Export JSON", "导出 JSON")}</button>
+          <input type="file" accept=".json,application/json" hidden aria-label="${t("Choose a report", "选择评测报告")}">
         </div>
-        <div class="ev-versions" role="group" aria-label="实测版本" hidden>
-          <span>实测版本</span>
+        <div class="ev-versions" role="group" aria-label="${t("Version", "实测版本")}" hidden>
+          <span>${t("Version", "实测版本")}</span>
           ${Object.entries(recordings).map(([key,value]) =>
             `<button type="button" data-version="${key}" aria-pressed="false">${value.label}</button>`).join("")}
         </div>
@@ -113,19 +148,19 @@
         <p class="ev-alert" role="alert"></p>
         <section class="ev-report">
           <div class="ev-landing">
-            <div><small>历史实测 · 2026-12-15 · 子代理最多 6 步</small>
-              <h3>同一批只读任务，逐步路由和固定选模表现如何？</h3>
-              <p>用 GPT-4.1 mini 和 GPT-4.1 跑了 12 道题，每题重复 2 轮。查看 4 种策略的成功率、费用和耗时，逐题核对失败原因。</p>
+            <div><small>${t("Recorded study · Dec 15, 2026 · Read-only tasks", "历史实测 · 2026-12-15 · 只读任务")}</small>
+              <h3>${t("Should a subagent switch models between steps?", "子 Agent 用一个模型，还是每步都选一次？")}</h3>
+              <p>${t("We tested four strategies with GPT-4.1 mini and GPT-4.1 on the same 12 tasks, twice each. Compare success rates, costs, and times, then inspect individual failures.", "这次实测用 GPT-4.1 mini 和 GPT-4.1 对比了 4 种策略。同一套 12 道题，每组各测 2 轮。你可以比较成功率、费用和耗时，再逐题查看失败原因。")}</p>
             </div>
-            <div class="ev-matrix" aria-label="每种策略对应六类只读任务">
+            <div class="ev-matrix" aria-label="${t("Six read-only task types per strategy", "每种策略对应六类只读任务")}">
               ${studyArms.map(key => `<div class="${key}"><span>${shortName(key)}</span>${"<i></i>".repeat(6)}</div>`).join("")}
-              <p>每组覆盖查找、汇总、规则、状态、依赖与选择</p>
+              <p>${t("Each row covers lookup, aggregation, rules, state, dependencies, and selection.", "每组都测了查找、汇总、规则、状态、依赖和选择这 6 类任务。")}</p>
             </div>
           </div>
-          <p class="ev-note">离线评测会在本机运行 5 道脚本题，演示三种路由策略的行为。也可导入自己的配对报告。</p>
+          <p class="ev-note">${t("Try three strategies on five scripted tasks in the offline demo, or import your own report.", "离线评测用 5 道模拟题演示 3 种路由策略。你也可以导入自己的评测报告。")}</p>
         </section>
       </div>
-      <div class="ev-foot">${icon("shield")} 查看实测和运行离线评测均不调用模型。导入文件仅在本页解析。</div>`;
+      <div class="ev-foot">${icon("shield")} ${t("No model calls. Imported files stay on this device.", "本页不调用模型。导入的文件只在本机读取。")}</div>`;
     document.body.append(dialog);
     const find = selector => dialog.querySelector(selector);
     const action = key => find('[data-ev="' + key + '"]');
@@ -149,12 +184,13 @@
 
     function metric(title, left, right, difference, pairs, format, success = false) {
       const available = pairs > 0 && nonnegative(left) && nonnegative(right) && finite(difference);
-      let change = "无法比较";
-      if (available && difference === 0) change = "持平";
+      let change = t("Unavailable", "无法比较");
+      if (available && difference === 0) change = t("No change", "持平");
       else if (available) {
         const sign = difference > 0;
         change = success
-          ? (sign ? "+" : "−") + (Math.abs(difference) * 100).toFixed(1) + " 个百分点"
+          ? (sign ? "+" : "−") + (Math.abs(difference) * 100).toFixed(1) + t(" percentage points", " 个百分点")
+          : en ? percent(Math.abs(difference)) + (sign ? " lower" : " higher")
           : (sign ? "减少 " : "增加 ") + percent(Math.abs(difference));
       }
       const maximum = success ? 1 : Math.max(left || 0, right || 0);
@@ -165,42 +201,51 @@
           <div aria-hidden="true"><i style="width:${width}%"></i></div></div>`;
       };
       return `<article><div class="ev-eyebrow"><h3>${title}</h3>
-        <small class="${pairs < data.case_count ? "ev-gap" : ""}">${pairs} / ${data.case_count} 对</small></div>
+        <small class="${pairs < data.case_count ? "ev-gap" : ""}">${pairs} / ${data.case_count} ${t("pairs","对")}</small></div>
         <strong>${change}</strong>${bar(arm,left)}${bar(baseline,right)}</article>`;
     }
 
     function row(item) {
       const cell = key => {
         const entry = item.arms[key];
-        const status = entry.diagnosis === "missing_trial" ? "缺记录" : entry.issue ? "已排除" : entry.status === "success" ? "成功"
-          : entry.status === "failed" ? "失败" : "未结项";
-        const failure = entry.diagnosis === "incomplete_evidence" ? "证据不全"
-          : entry.diagnosis === "answer_mismatch" ? "答案有误" : status;
-        return `<span class="${key}" data-result="${status}"><i></i>${failure}</span>`;
+        const status = entry.diagnosis === "missing_trial" ? t("Missing", "无记录")
+          : entry.issue ? t("Excluded", "已排除")
+          : entry.status === "success" ? t("Passed", "成功")
+          : entry.status === "failed" ? t("Failed", "失败") : t("Open", "未结束");
+        const failure = entry.diagnosis === "incomplete_evidence" ? t("Missing evidence", "证据不全")
+          : entry.diagnosis === "answer_mismatch" ? t("Wrong answer", "答案有误") : status;
+        const failed = !entry.issue && entry.status === "failed";
+        return `<span class="${key}" data-result="${failed ? "failed" : "other"}"><i></i>${failure}</span>`;
       };
       const detail = key => {
         const entry = item.arms[key];
         const full = isStudy() ? entry.pricing_complete : entry.priced_steps === entry.steps && entry.steps > 0;
         const steps = data.trajectories?.[item.id]?.[key]?.steps;
         const path = Array.isArray(steps) ? steps.map(s => routes.get(s?.route) || "—").join(" → ") : "";
-        const detail = typeof entry.issue === "string" ? esc(entry.issue)
-          : `${count(entry.steps)} 步 · ${full ? money(entry.known_cost_usd) : "缺少完整计价"} · ${ms(entry.elapsed_ms)}`;
+        const detail = typeof entry.issue === "string" ? esc(issueText(entry.issue))
+          : `${count(entry.steps)} ${t(entry.steps === 1 ? "step" : "steps", "步")} · ${full ? money(entry.known_cost_usd) : t("Cost unavailable", "费用记录不全")} · ${ms(entry.elapsed_ms)}`;
         if (isStudy()) {
           const evidence = entry.diagnosis === "missing_trial" ? "" : ` · ${entry.delegate_evidence
-            ? (entry.issue ? "记录声称委派证据齐全" : "委派证据齐全") : "缺少完整委派证据"}`;
+            ? (entry.issue ? t("Evidence marked complete in the report", "报告标为证据齐全") : t("All files read", "读取记录完整")) : t("Missing file reads", "读取记录不全")}`;
           const receipts = Array.isArray(steps) ? steps.map(s => {
-            const calls = Array.isArray(s?.calls) ? s.calls.map(c =>
-              `${routes.get(c?.role) || "—"} ${callStatuses.get(c?.status) || "—"}`).join("、") : "";
-            return `<li>${workers.get(s?.worker) || "—"} · 请求${routes.get(s?.requested_route) || "—"} → 实际${routes.get(s?.route) || "—"}${calls ? " · " + calls : ""}</li>`;
+            const requested = routes.get(s?.requested_route) || "—";
+            const actual = routes.get(s?.route) || "—";
+            const path = en ? `${requested} → ${actual}` : `请求${requested} → 实际${actual}`;
+            const calls = Array.isArray(s?.calls) ? s.calls.map(c => {
+              const role = routes.get(c?.role) || "—";
+              const state = callStatuses.get(c?.status) || "—";
+              return en && role === actual && s.calls.length === 1 ? state : `${role} ${state}`;
+            }).join(t(", ", "、")) : "";
+            return `<li>${workers.get(s?.worker) || "—"} · <span title="${t("Requested → Actual","请求 → 实际")}">${path}</span>${calls ? " · " + calls : ""}</li>`;
           }).join("") : "";
-          const answer = entry.issue || entry.answer_valid !== true ? "" : entry.exact_answer ? " · 答案正确" : " · 答案不匹配";
+          const answer = entry.issue || entry.answer_valid !== true ? "" : entry.exact_answer ? t(" · Correct answer", " · 答案正确") : t(" · Wrong answer", " · 答案有误");
           return `<div class="${key}"><b>${arms[key]}</b><span>${diagnoses.get(entry.diagnosis)}${entry.diagnosis === "incomplete_evidence" ? answer : evidence}</span><span>${detail}</span>
             ${receipts ? '<ul class="ev-receipts">' + receipts + '</ul>' : ""}</div>`;
         }
         return `<div class="${key}"><b>${arms[key]}</b><span>${detail}</span><span>${path}</span></div>`;
       };
       const name = ["delegated-readonly-v2","delegated-readonly-v3"].includes(data.study?.suite) && fixtures.get(item.fixture_id);
-      const title = isStudy() ? `<span class="ev-case-title">${name ? `${name} · 第 ${count(item.round)} 轮` : label(item.id)}
+      const title = isStudy() ? `<span class="ev-case-title">${name ? `${name} · ${en ? `Round ${count(item.round)}` : `第 ${count(item.round)} 轮`}` : label(item.id)}
         <small>${name ? label(item.id) : esc(item.category)}</small></span>` : label(item.id);
       const order = isStudy() ? [arm,baseline,...groupKeys().filter(k=>k!==arm && k!==baseline)] : groupKeys();
       return `<details><summary><b>${title}</b>${groupKeys().map(cell).join("")}</summary>
@@ -215,8 +260,8 @@
     }
 
     function outcomeLabels() {
-      const only = key => "仅" + shortName(key).replace(/^仅/,"") + "成功";
-      return [["arm",only(arm)],["baseline",only(baseline)],["both","双方均成功"],["neither","双方均失败"]];
+      const only = key => en ? shortName(key).replace(/ only$/, "") + " wins" : "仅" + shortName(key).replace(/^仅/,"") + "成功";
+      return [["arm",only(arm)],["baseline",only(baseline)],["both",t("Both passed", "两组都成功")],["neither",t("Both failed", "两组都失败")]];
     }
 
     function comparison(pair) {
@@ -232,12 +277,12 @@
       const label = outcomeLabels();
       const tone = key => key === "arm" ? arm : key === "baseline" ? baseline : key;
       return `<div class="ev-outcomes">
-        <div><h3>同题胜负 <small>${pair.success_pairs} 对</small></h3>
-          ${missing ? `<button data-evidence>${shortName(arm)}委派证据不全 · 查看 ${missing} 次 ${icon("right")}</button>` : ""}
+        <div><h3>${t("Paired outcomes", "同题胜负")} <small>${pair.success_pairs} ${t(pair.success_pairs === 1 ? "pair" : "pairs", "对")}</small></h3>
+          ${missing ? `<button data-evidence>${en ? `${shortName(arm)} · Missing evidence (${missing})` : `查看${shortName(arm)}组证据不全的 ${missing} 次记录`} ${icon("right")}</button>` : ""}
         </div>
         <div class="ev-split" aria-hidden="true">${label.map(([key]) =>
           `<i class="${tone(key)}" style="flex:${tally[key]}"></i>`).join("")}</div>
-        <div class="ev-choices" role="group" aria-label="按同题胜负筛选">
+        <div class="ev-choices" role="group" aria-label="${t("Filter by paired outcome", "按同题胜负筛选")}">
           ${label.map(([key,title]) => `<button data-outcome="${key}" class="${tone(key)}" ${tally[key] ? "" : "disabled"}>
             <i></i>${title}<b>${tally[key]}</b>${icon("right")}</button>`).join("")}
         </div>
@@ -263,7 +308,7 @@
       const byType = Object.entries(groups).map(([category, group]) => {
         const pair = group?.adaptive_vs_fixed;
         const size = count(group?.case_count);
-        return `<tr><th scope="row">${esc(categories.get(category) || category)}${categories.has(category) ? ` <small>${esc(category)}</small>` : ""}</th>
+        return `<tr><th scope="row">${esc(categories.get(category) || category)}${!en && categories.has(category) ? ` <small>${esc(category)}</small>` : ""}</th>
           <td>${percent(pair?.arm_success_rate)} / ${percent(pair?.baseline_success_rate)}</td>
           <td>${count(pair?.success_pairs)} / ${size}</td><td>${count(pair?.cost_pairs)} / ${size}</td>
           <td>${count(pair?.elapsed_pairs)} / ${size}</td></tr>`;
@@ -271,12 +316,12 @@
       const byRoute = data.route_breakdown.filter(row => record(row) && studyArms.includes(row.arm))
         .map(row => `<tr><th scope="row">${arms[row.arm]}</th><td>${workers.get(row.worker) || "—"}</td>
           <td>${routes.get(row.requested) || "—"} → ${routes.get(row.route) || "—"}</td><td>${count(row.steps)}</td></tr>`);
-      return `<details class="ev-breakdown"><summary>按任务类型查看自适应与固定选模的结果</summary>
-        <table><thead><tr><th>类型</th><th>成功率（自适应 / 固定选模）</th><th>结果配对</th><th>计价配对</th>
-          <th>计时配对</th></tr></thead><tbody>${byType.join("")}</tbody></table></details>
-        <details class="ev-breakdown"><summary>按执行者查看请求与实际路由</summary>
-          ${byRoute.length ? `<table><thead><tr><th>策略</th><th>执行者</th><th>请求 → 实际</th>
-            <th>步骤</th></tr></thead><tbody>${byRoute.join("")}</tbody></table>` : '<p>没有可用步骤。</p>'}
+      return `<details class="ev-breakdown"><summary>${t("Adaptive vs. fixed by task type", "按任务类型比较自适应和固定选模")}</summary>
+        <table><thead><tr><th>${t("Task type", "任务类型")}</th><th>${t("Pass rate (adaptive / fixed)", "成功率（自适应 / 固定选模）")}</th><th>${t("Results", "结果完整")}</th><th>${t("Cost", "费用完整")}</th>
+          <th>${t("Time", "耗时完整")}</th></tr></thead><tbody>${byType.join("")}</tbody></table></details>
+        <details class="ev-breakdown"><summary>${t("Routing by parent and subagent", "查看主 Agent 和子 Agent 的路由记录")}</summary>
+          ${byRoute.length ? `<table><thead><tr><th>${t("Strategy", "策略")}</th><th>${t("Agent", "执行者")}</th><th>${t("Requested → Actual", "请求路由 → 实际路由")}</th>
+            <th>${t("Steps", "步数")}</th></tr></thead><tbody>${byRoute.join("")}</tbody></table>` : `<p>${t("No routing data.", "暂无路由记录。")}</p>`}
         </details>`;
     }
 
@@ -287,42 +332,54 @@
       const s = pair.elapsed_sensitivity;
       const both = pair.elapsed_both_success;
       const outcomes = pair.outcome_counts;
+      const failedCost = key => pair.cost_pairs ? money(pair.failure_cost?.[key]?.total_usd) : "—";
       const cases = casesWithFilters();
       const expanded = [...report.querySelectorAll(".ev-method,.ev-breakdown")].map(el => el.open);
       const study = isStudy();
       report.innerHTML = `
         <div class="ev-controls">
-          <div role="group" aria-label="对照策略">${Object.keys(groups).filter(key => groupKeys().includes(key)).map(key =>
+          <div role="group" aria-label="${t("Comparison strategy", "对照策略")}">${Object.keys(groups).filter(key => groupKeys().includes(key)).map(key =>
             `<button class="${key}" data-arm="${key}" aria-pressed="${arm === key}">${shortName(key)}</button>`
-          ).join("")}</div>${study ? `<label>基线 <select class="ev-baseline" aria-label="选择对照基线">
+          ).join("")}</div>${study ? `<label>${t("Baseline", "基线")} <select class="ev-baseline" aria-label="${t("Choose a baseline", "选择对照基线")}">
             ${["fixed_agent","strong_only"].map(key => `<option value="${key}"${baseline === key ? " selected" : ""}>${arms[key]}</option>`).join("")}
-          </select></label>` : '<span>对比 <b class="strong_only">仅大模型</b></span>'}
+          </select></label>` : `<span>${t("vs.", "对比")} <b class="strong_only">${arms.strong_only}</b></span>`}
         </div>
         <div class="ev-plots">
-          ${metric("任务成功率",pair.arm_success_rate,pair[other+"_success_rate"],pair.success_rate_delta,pair.success_pairs,percent,true)}
-          ${metric("每成功一题费用",pair.arm_cost_per_success_usd,pair[other+"_cost_per_success_usd"],pair.cost_per_success_reduction_rate,pair.cost_pairs,money)}
-          ${metric("平均耗时",pair.arm_mean_elapsed_ms,pair[other+"_mean_elapsed_ms"],pair.mean_elapsed_reduction_rate,pair.elapsed_pairs,ms)}
+          ${metric(t("Success rate", "任务成功率"),pair.arm_success_rate,pair[other+"_success_rate"],pair.success_rate_delta,pair.success_pairs,percent,true)}
+          ${metric(t("Cost per success", "每通过一题的费用"),pair.arm_cost_per_success_usd,pair[other+"_cost_per_success_usd"],pair.cost_per_success_reduction_rate,pair.cost_pairs,money)}
+          ${metric(t("Average time", "平均耗时"),pair.arm_mean_elapsed_ms,pair[other+"_mean_elapsed_ms"],pair.mean_elapsed_reduction_rate,pair.elapsed_pairs,ms)}
         </div>
         ${study ? comparison(pair) : ""}
-        <p class="ev-note">成功率只计双方已结项的配对。每成功一题费用含失败开销。${study ? "费用按标准单价估算，未计缓存折扣。小样本和重复轮次仅供诊断。" : "费用和耗时需双方记录完整。缺失值显示为 —。"}</p>
-        <details class="ev-method"><summary>结果差异、失败费用与耗时敏感性</summary>
-          ${study ? '<p>固定选模组的主代理仍逐步路由，子代理在一次委派内始终使用同一个模型。成功要求答案正确且子代理提供完整的文件读取证据。费用和耗时分别要求双方记录完整，缺失值显示为 —。</p>' : ""}
-          <p>均成功 ${count(outcomes?.both_success)} 题，均失败 ${count(outcomes?.both_failed)} 题。仅${arms[arm].replace("仅","")}成功 ${count(outcomes?.arm_only_success)} 题，只有基线成功 ${count(outcomes?.[other+"_only_success"])} 题。</p>
-          <p>完整计价题中，${arms[arm]}失败开销 ${pair.cost_pairs ? money(pair.failure_cost?.arm?.total_usd) : "—"}，${arms[baseline]}失败开销 ${pair.cost_pairs ? money(pair.failure_cost?.[other]?.total_usd) : "—"}。</p>
-          <p>双方均成功且计时完整的 ${count(both?.elapsed_pairs)} 对题中，平均耗时降幅为 ${percent(both?.mean_elapsed_reduction_rate)}。</p>
-          <p>${s ? `去掉最慢的「${label(s.slowest_case_id)}」后，平均耗时降幅为 ${percent(s.mean_elapsed_reduction_without_slowest_rate)}。每次去掉任一题，降幅范围为 ${percent(s.leave_one_out_min_reduction_rate)} 至 ${percent(s.leave_one_out_max_reduction_rate)}。负值表示耗时增加。`
-            : "耗时敏感性数据缺失，或有效计时少于两对。"}</p>
+        <p class="ev-note">${t("Each pair compares two results for the same task and round. Costs include failed attempts. ", "只比较同一题、同一轮中两组都有结果的记录。失败的尝试也计入费用。")}${study ? t("Estimates use standard rates before cache discounts. The sample is small and repeats the same tasks.", "费用按标准单价估算，未计缓存折扣。题目少且有重复，结果仅供参考。") : t("Cost and time comparisons require complete records for both strategies.", "费用和耗时只比较两组记录都完整的题。")}</p>
+        <details class="ev-method"><summary>${t("How to read the results", "如何判定成功、计算费用和比较耗时")}</summary>
+          ${study ? `<p>${t(
+            "With a fixed model, the parent still routes each step independently. Each subagent uses one model throughout its assignment. A pass requires the exact answer and evidence that a subagent read every required file.",
+            "固定选模时，主 Agent 仍可逐步选模型，子 Agent 在一次委派中只用一个模型。答案正确且子 Agent 读完指定文件，才算成功。"
+          )}</p>` : ""}
+          <p>${en
+            ? `Both passed in ${count(outcomes?.both_success)} pairs and both failed in ${count(outcomes?.both_failed)}. ${arms[arm]} won ${count(outcomes?.arm_only_success)} and the baseline won ${count(outcomes?.[other+"_only_success"])}.`
+            : `两组都成功 ${count(outcomes?.both_success)} 次，都失败 ${count(outcomes?.both_failed)} 次。${arms[arm]}组单独成功 ${count(outcomes?.arm_only_success)} 次，基线组单独成功 ${count(outcomes?.[other+"_only_success"])} 次。`}</p>
+          <p>${t("Cost and time each use pairs with complete data for that metric. A dash means the value is unavailable.", "费用和耗时分别统计，只比较两组都有完整记录的配对。缺失值用「—」表示。")}</p>
+          <p>${en
+            ? `Cost per success is total cost divided by the number of passes. Failed runs cost ${failedCost("arm")} for ${arms[arm]} and ${failedCost(other)} for ${arms[baseline]}.`
+            : `每通过一题的费用按该组总费用除以通过次数计算。其中，${arms[arm]}组失败时共花费 ${failedCost("arm")}，${arms[baseline]}组失败时共花费 ${failedCost(other)}。`}</p>
+          <p>${en
+            ? `For the ${count(both?.elapsed_pairs)} timed pairs where both passed, the average time reduction vs. baseline was ${percent(both?.mean_elapsed_reduction_rate)}. Negative values mean slower runs.`
+            : `只看两组都成功且计时完整的 ${count(both?.elapsed_pairs)} 对，${arms[arm]}组相对基线的平均耗时降幅为 ${percent(both?.mean_elapsed_reduction_rate)}。负值表示更慢。`}</p>
+          <p>${!s ? t("At least two timed pairs are needed to check the effect of a slow trial.", "需要至少两对完整的计时记录，才能分析单次耗时对结果的影响。") : en
+            ? `Excluding the slowest pair (${label(s.slowest_case_id)}), the average time reduction was ${percent(s.mean_elapsed_reduction_without_slowest_rate)}. Removing one pair at a time gave a range of ${percent(s.leave_one_out_min_reduction_rate)} to ${percent(s.leave_one_out_max_reduction_rate)}.`
+            : `去掉最慢的一对「${label(s.slowest_case_id)}」，平均耗时降幅为 ${percent(s.mean_elapsed_reduction_without_slowest_rate)}。轮流去掉一对再算，降幅在 ${percent(s.leave_one_out_min_reduction_rate)} 到 ${percent(s.leave_one_out_max_reduction_rate)} 之间。`}</p>
         </details>
         ${study ? `${renderBreakdowns()}<div class="ev-filters">
-          <label>同题胜负 ${options("outcome",[["paired","已结项配对"],...outcomeLabels()],"全部配对")}</label>
-          <label>任务类型 ${options("category",Object.keys(data.categories).map(key => [key,categories.get(key) || key]),"全部类型")}</label>
-          <label>诊断 ${options("diagnosis",[...diagnoses],"全部结果")}</label>
-          <label>诊断策略 ${options("strategy",studyArms.map(key => [key,arms[key]]),"全部策略")}</label>
-          <p role="status">显示 ${cases.length} / ${data.case_count} 个配对试次</p>
-          <button data-reset ${Object.values(filters).some(Boolean) ? "" : "hidden"}>清除筛选</button></div>` : ""}
-        <div class="ev-cases${study ? " ev-four" : ""}"><div class="ev-caption"><h3>逐题查看</h3>${groupKeys().map(k => `<span class="${k}">${shortName(k)}</span>`).join("")}</div>
-          ${cases.length ? cases.slice(0,limit).map(row).join("") : '<p class="ev-note">没有符合筛选条件的题目。</p>'}
-        </div>${limit < cases.length ? '<button class="btn ev-more">显示更多题目</button>' : ""}`;
+          <label>${t("Outcome", "同题胜负")} ${options("outcome",[["paired",t("Matched pairs", "两组都有结果")],...outcomeLabels()],t("All pairs", "全部配对"))}</label>
+          <label>${t("Task type", "任务类型")} ${options("category",Object.keys(data.categories).map(key => [key,categories.get(key) || key]),t("All types", "全部类型"))}</label>
+          <label>${t("Result", "评测结果")} ${options("diagnosis",[...diagnoses],t("All results", "全部结果"))}</label>
+          <label>${t("Strategy", "查看哪组")} ${options("strategy",studyArms.map(key => [key,arms[key]]),t("All strategies", "全部策略"))}</label>
+          <p role="status">${en ? `Showing ${cases.length} of ${data.case_count} ${data.case_count === 1 ? "pair" : "pairs"}` : `共 ${data.case_count} 对，符合条件的有 ${cases.length} 对`}</p>
+          <button data-reset ${Object.values(filters).some(Boolean) ? "" : "hidden"}>${t("Clear filters", "清除筛选")}</button></div>` : ""}
+        <div class="ev-cases${study ? " ev-four" : ""}"><div class="ev-caption"><h3>${t("Task results", "逐题查看")}</h3>${groupKeys().map(k => `<span class="${k}">${shortName(k)}</span>`).join("")}</div>
+          ${cases.length ? cases.slice(0,limit).map(row).join("") : `<p class="ev-note">${t("No tasks match these filters.", "没有符合筛选条件的题目。")}</p>`}
+        </div>${limit < cases.length ? `<button class="btn ev-more">${t("Show more tasks", "显示更多题目")}</button>` : ""}`;
       report.querySelectorAll(".ev-method,.ev-breakdown").forEach((el,i) => { el.open = Boolean(expanded[i]); });
     }
 
@@ -332,20 +389,20 @@
       pending = true;
       alert.textContent = "";
       const previous = info.textContent;
-      info.textContent = recorded ? "正在读取历史实测记录…" : file ? "正在本机读取…" : "正在运行 15 个离线试次…";
+      info.textContent = recorded ? t("Loading recorded results…", "正在读取实测结果…") : file ? t("Reading file…", "正在读取本机文件…") : t("Running 15 offline trials…", "正在运行 15 次离线评测…");
       const buttons = [action("recorded"),action("run"),action("import"),action("export"),...versionButtons];
       buttons.forEach(button => button.disabled = true);
       try {
-        if (file?.size > 8 * 1024 * 1024) throw new Error("请选择不超过 8 MiB 的 JSON 报告。");
+        if (file?.size > 8 * 1024 * 1024) throw new Error(t("Choose a JSON report up to 8 MiB.", "请选择不超过 8 MiB 的 JSON 报告。"));
         const text = file ? await readReport(file) : null;
         const next = recorded ? await api(recorded.file) : file ? JSON.parse(text) : await api("/api/lab/offline",{
           method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
         });
-        if (!validate(next)) throw new Error("无法识别配对报告。请选择委派研究、compare 或 lab 的 JSON 输出。");
+        if (!validate(next)) throw new Error(t("Unrecognized report. Choose a JSON file from the delegation study, compare, or lab.", "无法识别这份报告。请选择委派评测、compare 或 lab 导出的 JSON 文件。"));
         if (recorded && (next.schema !== studySchema || next.scope !== "live" ||
             next.source !== "openai_chat_completions" || next.study.suite !== "delegated-readonly-" + version ||
             next.study.models?.weak !== "gpt-4.1-mini-2025-04-14" || next.study.models?.strong !== "gpt-4.1-2025-04-14")) {
-          throw new Error("内置报告与历史实测的模型或题库不符。");
+          throw new Error(t("The models or tasks don’t match this study.", "内置报告与历史实测的模型或题库不符。"));
         }
         data = next;
         raw = text ?? JSON.stringify(data,null,2);
@@ -361,31 +418,43 @@
         versionButtons.forEach(button => button.setAttribute("aria-pressed",String(button.dataset.version === version)));
         action("export").hidden = false;
         const demo = data.scope === "demo" || ["scripted_local_fixtures","injected_completions"].includes(data.source);
-        const origin = file ? "本地导入（未核验） · " + file.name : "本机运行 · 离线脚本";
+        const origin = file ? t("Imported file (unverified) · ", "本地导入（未核验） · ") + file.name : t("Local run · Offline demo", "本机运行 · 离线脚本");
         const size = isStudy()
-          ? `${count(data.study.fixtures)} 道题 × ${count(data.study.rounds)} 轮 · ${data.case_count} 个配对试次`
-          : `${data.case_count} 题`;
+          ? en
+            ? `${count(data.study.fixtures)} ${data.study.fixtures === 1 ? "task" : "tasks"} × ${count(data.study.rounds)} ${data.study.rounds === 1 ? "round" : "rounds"} · ${data.case_count} ${data.case_count === 1 ? "pair" : "pairs"}`
+            : `${count(data.study.fixtures)} 道题 × ${count(data.study.rounds)} 轮 · 共 ${data.case_count} 对`
+          : `${data.case_count} ${t(data.case_count === 1 ? "task" : "tasks", "题")}`;
         const source = data.source === "openai_chat_completions" ? "OpenAI Chat Completions"
-          : typeof data.source === "string" ? data.source : "未知";
-        info.textContent = recorded
-          ? `历史实测 · 2026-12-15 · OpenAI GPT-4.1 mini 与 GPT-4.1 · 只读任务 ${version} · ${recorded.rule} · 两版每试次均最多调用 12 次。\n${size} · 收录 ${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)} 个试次`
-          : origin + " · " + size + " · " +
-          (demo ? "演示数据，模拟费用及本机耗时仅供参考。" : "结果来自文件，未在此页面运行模型。") +
-          (isStudy() ? ` 数据源 ${source} · ${data.study.suite || "未知题库"} ·
-            收录 ${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)} 个试次。` : "");
+          : typeof data.source === "string" ? data.source : t("Unknown", "未知");
+        const total = isStudy() ? `${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)}` : "";
+        const coverage = en ? `${total} trials recorded` : `已记录 ${total} 次评测`;
+        if (recorded) {
+          info.textContent = en
+            ? `Recorded study · Dec 15, 2026 · OpenAI GPT-4.1 mini and GPT-4.1 · Read-only tasks ${version}\n${recorded.rule} Both versions allow up to 12 model calls per trial.\n${size} · ${coverage}`
+            : `历史实测 · 2026-12-15 · OpenAI GPT-4.1 mini 与 GPT-4.1 · 只读任务 ${version}\n${recorded.rule}两版均规定每次答题最多调用模型 12 次。\n${size} · ${coverage}`;
+        } else {
+          const note = demo
+            ? t("Demo data. Costs are simulated and timing reflects local execution.", "演示数据，费用为模拟值，耗时为本机运行时间。")
+            : t("Results come from the file. No models were called.", "结果来自文件，本页未调用模型。");
+          info.textContent = [origin, size, note].join(" · ");
+          if (isStudy()) {
+            info.textContent += ` ${source} · ${data.study.suite || t("Unknown suite", "未知题库")} · ${coverage}${t(".","。")}`;
+          }
+        }
         if (isStudy() && typeof data.study.stop_reason === "string") {
           const reasons = new Map([
-            ["budget_exhausted","运行达到研究预算上限。"],
-            ["transport_error","模型服务连接失败（transport_error）。"],
-            ["invalid_receipt","模型服务返回的收据不可用（invalid_receipt）。"]
+            ["budget_exhausted",t("The study stopped at its budget limit.", "已达到研究预算上限，评测停止。")],
+            ["transport_error",t("Couldn’t connect to the model provider (transport_error).", "无法连接模型服务（transport_error）。")],
+            ["invalid_receipt",t("The provider returned invalid usage data (invalid_receipt).", "模型服务返回的用量记录无效（invalid_receipt）。")]
           ]);
           info.textContent += " " + (reasons.get(data.study.stop_reason)
-            || "运行中止，原因 " + data.study.stop_reason + "。");
+            || t("Study stopped (","运行中止，原因 ") + data.study.stop_reason + t(").","。"));
         }
       } catch (err) {
         info.textContent = previous;
-        alert.textContent = recorded ? `未能加载「${recorded.label}」实测记录，请稍后重试。`
-          : err instanceof SyntaxError ? "JSON 格式有误，请检查文件。" : err.message;
+        alert.textContent = recorded ? t(`Couldn’t load “${recorded.label}”. Try again later.`, `未能加载「${recorded.label}」实测记录，请稍后重试。`)
+          : err instanceof SyntaxError ? t("The file contains invalid JSON.", "JSON 格式有误，请检查文件。")
+          : file ? window.SpecI18n.systemText(err.message) : t("Couldn’t run the offline demo. Try again.", err.message);
       } finally {
         pending = false;
         buttons.forEach(button => button.disabled = false);

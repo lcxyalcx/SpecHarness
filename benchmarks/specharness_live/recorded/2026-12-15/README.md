@@ -1,74 +1,113 @@
-# 2026-12-15 实测记录
+# Should a subagent switch models mid-task?
 
-**结论**　对于这些只读合成题，应优先保证子 Agent 有机会交回证据。允许收尾后，四组汇总的交付通过数从 79/96 变为 90/96，缺委派证据从 12 次降至 1 次。两版中按步路由都没有超过固定子 Agent 模型的通过数。下表和日志可用[离线命令](../../../../docs/study-report.md#离线复算已发布的两批数据)核验。
+[简体中文](README.zh-CN.md) · [Project home](../../../../README.md) · [Open the study in SpecHarness](../../../../docs/guide.md#compare-strategies)
 
-## 子 Agent 的模型应该固定到哪一步？
+**Recorded on December 15, 2026.** On 12 synthetic file investigations, Adaptive passed fewer trials and cost more per pass than Fixed per subagent in both versions. The clearest problem was getting evidence back to the parent. After we allowed a final summary, **missing evidence fell from 12 trials to 1** and **passes rose from 79/96 to 90/96** across four strategies.
 
-在只读调查中，主 Agent 会指定任务目标和验收条件。子 Agent 可以查找和读取项目文件。用户需要可核对的结论。这里用「答案与标准值及类型一致，且一次成功的子任务带回所有必读文件的完整内容」作为合成任务的交付条件。只答对或只读完都不通过。
+For teams building read-only agents that must justify their answers, check whether the agent can report what it found before paying for more model reviews. These runs used real models on a small, repeated task set. They measure workflow behavior under a call limit. They cannot tell you which model will work best on your repositories.
 
-首轮使用 [7b2dfbb 的六步执行逻辑](https://github.com/lcxyalcx/SpecHarness/tree/7b2dfbbdfa54c638884628a4a6f89b47be1ebc69)，12 道题各重复两次，四组均使用 GPT-4.1 mini 和 GPT-4.1 的 2025-04-14 快照中相应的模型。每个试次最多调用 12 次。费用按普通输入价估算，计入失败调用。
+In **Overview → Compare strategies → View study**, switch between **Six steps** and **Extra summary** to inspect the same tasks. Viewing the records makes no model calls.
 
-| 六步版 v2 | 通过 | 缺委派证据 | 证据齐全但答错 | 每成功一次费用 | 平均耗时 |
+![Extra summary results comparing Adaptive with Fixed per subagent on matching tasks](../../../../assets/specharness-measured.png)
+
+## What counted as a pass?
+
+A parent agent assigned a read-only investigation to a subagent. The final answer had to match the expected value **and type** in the required JSON format. One successful subagent run also had to return the full contents of every required file as evidence. A correct guess failed, as did complete evidence with a wrong answer.
+
+Each strategy ran the same 12 tasks twice, for 24 trials per strategy in each version. We used `gpt-4.1-mini-2025-04-14` and `gpt-4.1-2025-04-14`.
+
+- **Fixed per subagent** used the small model for a `routine` assignment and the large model for a `critical` one. The parent chose the label when delegating. The subagent kept that model for the entire assignment.
+- **Adaptive** used the same routing policy for the parent, then chose at each subagent step whether to use the small model, the large model or a review.
+- **Small only** and **Large only** each used one model throughout, including for the parent.
+
+All costs below use standard input and output rates in USD, including failed trials. Cost per pass divides total cost by passes. Mean time includes every trial. The ledgers also record estimates with reported cache discounts. Only the provider can confirm the bill.
+
+## Six steps vs. an extra summary
+
+In [v2](https://github.com/lcxyalcx/SpecHarness/tree/7b2dfbbdfa54c638884628a4a6f89b47be1ebc69), a subagent had six steps to investigate **and** report. If it read the last file on step six, it could no longer send its findings back. Missing evidence accounted for 12 of 17 failures, all on four tasks that required multiple files. All 12 used six steps, but so did 10 passing trials. The v2 logs omit tool names, so step counts alone cannot identify why a trial failed.
+
+In **v3**, if step six gathered new evidence and the investigation had read nonempty file contents, the subagent could take one extra step to summarize without tools. The same **12-call limit** still covered the parent, subagent, summary and reviews. An extra call could leave the parent unable to answer.
+
+| Six steps · v2 | Passed | Missing evidence | Wrong answer or format¹ | Total | Per pass | Mean time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed per subagent | 22/24 | 2 | 0 | $0.16590 | $0.00754 | 13.91 s |
+| Adaptive | 20/24 | 3 | 1 | $0.18955 | $0.00948 | 13.76 s |
+| Small only | 20/24 | 2 | 2 | $0.04454 | $0.00223 | 12.25 s |
+| Large only | 17/24 | 5 | 2 | $0.20724 | $0.01219 | 7.68 s |
+
+| Extra summary · v3 | Passed | Missing evidence | Wrong answer or format¹ | Total | Per pass | Mean time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed per subagent | 23/24 | 0 | 1 | $0.18607 | $0.00809 | 11.33 s |
+| Adaptive | 22/24 | 0 | 2 | $0.19120 | $0.00869 | 11.10 s |
+| Small only | 23/24 | 0 | 1 | $0.04598 | $0.00200 | 9.40 s |
+| Large only | 22/24 | 1 | 1 | $0.23435 | $0.01065 | 7.64 s |
+
+¹ Only trials with complete evidence count in this column. Totals and per-pass costs are rounded independently.
+
+**Which baseline matters?** In v3, Adaptive matched Large only on passes at 18.4% less per pass but took 45.3% longer on average. Against Fixed per subagent, Adaptive passed one fewer trial and cost 7.4% more per pass. Small only tied for the most passes at the lowest cost. Keep it in the comparison when deciding whether to add routing.
+
+| Adaptive vs. Fixed per subagent | Both passed | Only Adaptive | Only Fixed | Both failed | Adaptive cost per pass vs. Fixed |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 子 Agent 固定模型 | 22/24 | 2 | 0 | $0.00754 | 13.91 秒 |
-| 按步路由 | 20/24 | 3 | 1 | $0.00948 | 13.76 秒 |
-| 仅小模型 | 20/24 | 2 | 2 | $0.00223 | 12.25 秒 |
-| 仅大模型 | 17/24 | 5 | 2 | $0.01219 | 7.68 秒 |
+| v2 | 19 | 1 | 3 | 1 | +25.7% |
+| v3 | 21 | 1 | 2 | 0 | +7.4% |
 
-按步路由与固定模型的 24 对中，两者都通过 19 对，只有按步路由通过 1 对，只有固定模型通过 3 对，两者都失败 1 对。按步路由的每成功一次费用高 25.7%。主 Agent 使用相同的路由规则，但逐步记录显示有 4 对实际委派的复杂度不同。若委派证据不全，试次汇总中的复杂度会留空，因此比对时应读取子 Agent 步骤里的 `delegate_complexity`。这里比较的是完整流程，无法分离哪一次切换造成了差异。仅大模型更快，也漏掉了最多的证据。
+The parent assigned different complexity labels in 4 of 24 v2 pairs and 2 of 24 v3 pairs. Check `delegate_complexity` in the subagent steps because trial summaries can omit it when evidence is missing. These pairs compare complete workflows. They cannot isolate the effect of a single model switch.
 
-**产品判断**　先处理交付失败。四组共 17 次失败，其中 12 次缺少完整委派证据，集中在四道多文件题。它们都用了六步。另有 10 次同样用满六步且成功。旧记录没有每步的工具名，无法从步数推断失败原因。代码检查确认，如果最后一步才读完文件，原流程会直接返回失败，已经收集的材料也不会送达主 Agent。
+### Did the extra summary explain all 11 additional passes?
 
-[逐题结果](delegated/report.md) · [清单](delegated/manifest.json) · [试次与步骤](delegated/rows.jsonl) · [用量](delegated/ledger.jsonl) · [可导入工作台的 JSON](../../../../src/specharness/static/delegated-study.json)
+Before reviewing v3, we chose to match trials by task, round and strategy, verify task hashes and keep every trial. We tracked missing evidence and passes first, then summary use, call limits, cost and time. Both batches used the same grading rules and models, with temperature set to zero, four workers and up to 1,024 output tokens per call.
 
-## 复测设计
+| v2 → v3 | Failed → passed | Passed → failed | Passed with extra summary / used it |
+| --- | ---: | ---: | ---: |
+| Fixed per subagent | 2 | 1 | 5/5 |
+| Adaptive | 3 | 1 | 1/1 |
+| Small only | 3 | 0 | 2/2 |
+| Large only | 6 | 1 | 5/5 |
+| **Total** | **14** | **3** | **13/13** |
 
-在查看第二批结果前固定以下比较方法。v3 在第六步仍获得有效证据、此前或本步已读到文件内容时，可追加一次只总结已有证据的步骤。该步骤不提供工具。四组执行同一变更，保留每试次 12 次模型调用的上限，计入总结及可能触发的审核。题目、验收、轮数、模型、温度和并发保持一致。不得依据首轮表现筛掉题目或失败记录。
+Of the 13 trials that used the extra summary, eight had lacked evidence in v2 and five had already passed. The other four v2 trials with missing evidence passed without using the extra summary. On `window-boundary`, Adaptive regressed to an invalid reply in round one and recovered in round two. Neither round used the extra summary.
 
-1. 按题号、轮号和策略配对，检查清单中的题目哈希。主要看缺证据的次数和满足交付条件的次数，按策略分别列出从失败到成功及从成功到失败的次数。
-2. 分别观察总结步骤触发数、调用耗尽、每成功一次费用和平均耗时。额外调用可能使主 Agent 无法完成最终回答，即使已经收集了所有证据也算失败。
-3. 重新检查按步路由和固定子 Agent 模型的差距。两批实测先后执行，模型可能重新规划路径，网络延迟也会变化。重复使用同一题库只支持回归诊断。需要在新题和真实用户任务上独立验证，再考虑改变默认策略。
+Total calls went from 743 to 765, estimated cost from $0.6072 to $0.6576 and mean time from 11.90 s to 9.87 s. One v3 trial used all 12 calls. Neither batch had a trial stop because of the cap. The batches ran sequentially. Agents can change plans, and network latency and local load vary. The retest helps diagnose regressions, but attributing the entire gain or speedup to the summary would overstate the evidence.
 
-复算方法见[四组执行说明](../../../../docs/delegation-study.md)和[配对报告](../../../../docs/study-report.md)。原始记录只包含合成任务 ID、调用和结果元数据。金额依据用量估算，以服务商账单为准。
+[Paired changes](comparison.md) · [Study design](../../../../docs/delegation-study.md) · [Scoring and reports](../../../../docs/study-report.md)
 
-## 允许收尾后的同题结果
+- **v2** · [Report](delegated/report.md) · [Manifest](delegated/manifest.json) · [Trials and steps](delegated/rows.jsonl) · [Usage ledger](delegated/ledger.jsonl) · [Importable JSON](../../../../src/specharness/static/delegated-study.json)
+- **v3** · [Report](delegated-v3/report.md) · [Manifest](delegated-v3/manifest.json) · [Trials and steps](delegated-v3/rows.jsonl) · [Usage ledger](delegated-v3/ledger.jsonl) · [Importable JSON](../../../../src/specharness/static/delegated-study-v3.json)
 
-| 观察指标 | 六步版 v2 | 允许收尾 v3 |
-| --- | ---: | ---: |
-| 四组交付通过 | 79/96 | 90/96 |
-| 缺委派证据 | 12 | 1 |
-| 证据齐全但答案或格式不符 | 5 | 5 |
-| 总调用数 | 743 | 765 |
-| 整批标准价费用 | $0.6072 | $0.6576 |
-| 每试次平均耗时 | 11.90 秒 | 9.87 秒 |
+## Where would extra checks help a coding agent?
 
-有 14 次从失败变成通过，3 次从通过变成失败。新版有 1 个试次正好调用 12 次，两版均无因调用上限而中止的试次。新版触发收尾的 13 个试次均通过。其中只有 8 次在旧版缺证据，另 5 次原本就通过了。旧版其余 4 次缺证据的任务在复测中没有触发收尾，也都通过。两次运行中还存在模型规划和网络耗时差异，不能把 11 次净增或耗时变化全部归因于收尾。
+In a separate study with the same model snapshots, OpenCode 2.3.2 ran 40 synthetic Python tasks once per strategy, for 120 trials. Each trial started from identical files in a fresh temporary project. A pass required a normal exit and all hidden tests to pass. An external process ran the tests after the agent finished. This study did not test the extra summary.
 
-**基线选择会改变结论。** 新版按步路由和仅大模型均通过 22/24。按步路由每成功一次的标准价费用低 18.4%，平均耗时长 45.3%。与固定子 Agent 选模相比，按步路由少通过 1 次，每成功一次费用高 7.4%。仅小模型也通过 23/24，且每成功一次费用最低。保留按步策略供选择，在新题上继续验证哪些步骤需要大模型介入。暂不主张按步策略对所有任务都更好。
-
-[逐题变化](comparison.md) · [新版分组报告](delegated-v3/report.md) · [清单](delegated-v3/manifest.json) · [试次与步骤](delegated-v3/rows.jsonl) · [用量](delegated-v3/ledger.jsonl) · [可导入工作台的 JSON](../../../../src/specharness/static/delegated-study-v3.json)
-
-![工作台允许收尾版，按步路由与固定模型的同题对照](../../../../assets/specharness-measured.png)
-
-## 编码任务中，哪些步骤值得增加复核？
-
-OpenCode 2.3.2 在独立的临时项目中处理 40 道合成 Python 题。每题跑三组，各一次，共 120 个试次。以下数字是每类 5 道题通过隐藏测试的题数。各组从相同初始文件开始。隐藏测试由外部进程运行，模型作答时看不到测试结果。这里评估编码工作流，无法检验只读委派的收尾改动。
-
-| 任务类型 | 仅小模型 | 按步路由 | 仅大模型 | 关注的失败 |
+| Task category · 5 tasks each | Small only | Adaptive | Large only | Failed checks involved |
 | --- | ---: | ---: | ---: | --- |
-| 修复错误实现 | 5 | 5 | 5 | |
-| 按规格实现 | 5 | 4 | 5 | 分页的末尾边界 |
-| 变更旧契约 | 5 | 5 | 5 | |
-| 拒绝非法输入 | 4 | 4 | 5 | 非法端口值 |
-| 拆分新入口 | 5 | 5 | 5 | |
-| 跨模块对齐 | 3 | 4 | 4 | 星期缩写、空值处理 |
-| 向后兼容扩展 | 5 | 5 | 5 | |
-| 失败回滚 | 5 | 5 | 5 | |
+| Fix a bug | 5 | 5 | 5 | — |
+| Implement a specification | 5 | 4 | 5 | End of a page range |
+| Change an existing contract | 5 | 5 | 5 | — |
+| Reject invalid input | 4 | 4 | 5 | Invalid port numbers |
+| Extract a new entry point | 5 | 5 | 5 | — |
+| Align behavior across modules | 3 | 4 | 4 | Weekday abbreviations and null handling |
+| Extend behavior compatibly | 5 | 5 | 5 | — |
+| Roll back on failure | 5 | 5 | 5 | — |
+| **Passed** | **37/40** | **37/40** | **39/40** | |
+| **Total cost** | **$0.13825** | **$0.23805** | **$0.64462** | |
+| **Cost per pass** | **$0.00374** | **$0.00643** | **$0.01653** | |
 
-**不能只看大模型对照。** 有 5 类任务三组均全部通过，这 5 类中仅小模型组的标准价费用都最低。以修复错误实现为例，每组通过 5 题，组内标准价合计依次为 $0.01454、$0.02518、$0.07343。题量不足以证明简单任务只需小模型，也看不出每一步都送审的必要性。
+Small only was cheapest in all five categories where every strategy passed every task. For example, the five bug fixes cost $0.01454 with Small only, $0.02518 with Adaptive and $0.07343 with Large only. Five tasks per category leave little room to generalize.
 
-**先明确可验证的边界条件。** 在 `blank-text` 中，两个模块应当对 `None` 都抛出 `ValueError`。三组在同一项 `test_rejects_none` 上都未通过。下一轮可对比「显式生成并执行边界检查」和「只增加模型审核」的净收益，使用新题防止针对本次隐藏用例调参。
+On `blank-text`, both modules had to raise `ValueError` for `None`. All three strategies failed `test_rejects_none`. For teams maintaining shared contracts, a useful next experiment is to compare writing and running explicit boundary checks against adding model review alone. Use fresh cases and real user tasks before changing defaults.
 
-[分类型开销、同题结果与耗时](coding/task-types.md) · [清单](coding/plan.json) · [试次](coding/runs.jsonl) · [用量](coding/ledger.jsonl) · [失败检查名](coding/failed-checks.json) · [运行说明](../../../../docs/coding-study.md)
+[Costs, timings and paired results](coding/task-types.md) · [Plan](coding/plan.json) · [Trials](coding/runs.jsonl) · [Usage ledger](coding/ledger.jsonl) · [Failed checks](coding/failed-checks.json) · [Coding study design](../../../../docs/coding-study.md)
 
-失败检查名从本轮临时目录中 `unittest` 的输出提取，仅保留题号、组别、检查名和失败类型。可与题库中的方法名和每组的失败数交叉核对。工作台未保存生成代码与错误堆栈，无法据此还原具体代码。两项研究的时延均受网络和本机并行负载影响。
+The failure records retain the task, strategy, check name and outcome from `unittest`. As in the read-only study, network latency and local load affect timings. You can verify them against the test names and failure counts. Generated patches and tracebacks were not retained, so the records cannot establish the exact code defect.
+
+## Verify the records offline
+
+From the repository root with dependencies already cached, run the following in a POSIX shell. The tests reconcile all 312 trial records with their ledgers and rebuild the reports in memory. The second command prints the paired comparison. Neither command contacts a model.
+
+```sh
+study=benchmarks/specharness_live/recorded/2026-12-15
+uv run --offline --locked python -m pytest -q tests/specharness/test_recorded_receipts.py
+uv run --offline --locked python benchmarks/specharness_live/compare_delegation.py "$study/delegated" "$study/delegated-v3"
+```
+
+[PowerShell instructions](../../../../docs/study-report.md#离线复算已发布的两批数据) · [Receipt checks](../../../../tests/specharness/test_recorded_receipts.py)

@@ -61,7 +61,7 @@
 .ev-bar { display:grid; grid-template-columns:auto 1fr; gap:6px; margin-top:13px; font-size:13px; }
 .ev-bar span { color:var(--arm); }
 .ev-bar b { text-align:right; font:14px/1.5 var(--mono); }
-.ev-bar small { margin-right:8px; color:var(--muted); font:12px var(--sans); }
+.ev-bar small { margin-right:8px; color:var(--muted); font:12px var(--serif); }
 .ev-bar div { grid-column:1/-1; background:var(--paper); height:7px; border-radius:4px; }
 .ev-bar i { background:var(--arm); opacity:.85; display:block; height:100%; border-radius:inherit; }
 .ev-note { margin:11px 0 6px; }
@@ -86,9 +86,9 @@
 .ev-choices button:hover:not(:disabled) { background:var(--paper); }
 .ev-outcomes [data-evidence]:hover,.ev-filters [data-reset]:hover { text-decoration:underline; }
 .ev-four .ev-caption span { color:var(--arm); font-weight:600; }
-.ev-four summary span[data-result="失败"] { color:var(--red); font-weight:600; }
-.ev-four summary span[data-result="失败"] i { background:var(--red); }
-.ev-four summary span:not([data-result="失败"]) i { display:none; }
+.ev-four summary span[data-result="failed"] { color:var(--red); font-weight:600; }
+.ev-four summary span[data-result="failed"] i { background:var(--red); }
+.ev-four summary span:not([data-result="failed"]) i { display:none; }
 .ev-filters { padding-top:12px; border-top:1px solid var(--edge); scroll-margin-top:10px; }
 .ev-filters label { font-size:13px; }
 .ev-filters [role=status] { flex-basis:65%; }
@@ -134,14 +134,24 @@
   background:var(--panel); border-radius:6px; padding:4px; appearance:auto;
 }
 .ev-breakdown summary { color:var(--accent); padding:3px 0; }
-.ev-breakdown table { width:100%; table-layout:fixed; border-collapse:collapse; margin:6px 0 10px; }
+.ev-breakdown table { width:100%; table-layout:fixed; border-collapse:collapse; margin:6px 0 10px; white-space:normal; }
 .ev-breakdown th,.ev-breakdown td {
   font-weight:400; text-align:left; vertical-align:top; padding:5px;
   border-bottom:1px solid var(--edge); overflow-wrap:anywhere;
 }
 .ev-breakdown thead th { color:var(--text); font-weight:600; }
 .ev-more { margin:12px 0; }
+.evaluation:lang(en) .ev-eyebrow small { white-space:nowrap; }
+.evaluation:lang(en) .ev-eyebrow { flex-wrap:wrap; gap:4px; }
+.evaluation:lang(en) .ev-plots strong { font-size:clamp(18px,1.55vw,22px); }
+.evaluation:lang(en) .ev-filters label { flex-direction:column; align-items:stretch; gap:4px; }
+.evaluation:lang(en) .ev-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.evaluation:lang(en) .ev-filters select { max-width:100%; }
+.evaluation:lang(en) .ev-filters [role=status] { grid-column:span 2; }
+.evaluation:lang(en) .ev-filters [data-reset] { grid-column:-2/-1; text-align:right; }
 @media (max-width:760px) {
+  .evaluation:lang(en) .ev-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .evaluation:lang(en) .ev-filters [role=status] { grid-column:span 1; }
   .ev-outcomes .ev-choices { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .ev-choices button { padding:6px 4px; gap:4px; font-size:12px; }
   .ev-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -156,6 +166,10 @@
   .overview-mode .page-head { flex-wrap:wrap; }
 }
 @media (max-width:540px) {
+  .evaluation:lang(en) h2 { font-size:16px; }
+  .evaluation:lang(en) .ev-toolbar .btn { padding-inline:4px; }
+  .evaluation:lang(en) .ev-controls button { padding-inline:4px; font-size:13px; }
+  .evaluation:lang(en) .ev-cases summary span[data-result] { overflow-wrap:normal; }
   .evaluation { width:100vw; height:100dvh; max-height:100dvh; border:0; border-radius:0; }
   .evaluation header { padding-block:10px; }
   .ev-scroll { padding-block:12px; }
@@ -180,7 +194,12 @@
   .ev-case-title small { display:inline; overflow-wrap:anywhere; }
   .ev-four summary i { display:none; }
   .ev-four .ev-extra > div { display:block; padding:10px; border-top:1px solid var(--edge); }
-  .ev-four .ev-extra span { display:block; }
+  .ev-four .ev-extra > div > span { display:block; }
+  .evaluation:lang(en) .ev-case-title small { display:block; }
+  .evaluation:lang(en) .ev-breakdown th:first-child { width:30%; }
+  .evaluation:lang(en) .ev-breakdown th:nth-child(2) { width:26%; }
+  .evaluation:lang(en) .ev-breakdown th { padding-inline:1px; font-size:11px; }
+  .evaluation:lang(en) .ev-breakdown th:last-child { width:14%; }
   .ev-receipts { margin-top:6px; }
   .ev-toolbar .btn { padding:6px 8px; font-size:13px; gap:4px; }
   .ev-controls button { padding-inline:10px; }

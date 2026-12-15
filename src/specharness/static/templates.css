@@ -47,7 +47,7 @@
   border-inline-end: 1px solid var(--edge);
   scrollbar-gutter: stable;
 }
-.chat-template-list > h3 { margin: 3px 4px 5px; color: var(--muted); font: 600 12px/1.5 var(--sans); }
+.chat-template-list > h3 { margin: 3px 4px 5px; color: var(--muted); font: 600 12px/1.5 var(--serif); }
 .chat-template-list > h3:not(:first-child) { margin-top: 14px; }
 .chat-template-list p { padding: 4px; color: var(--muted); font-size: 13px; }
 .chat-template-list button {
@@ -72,7 +72,7 @@
   border: 1px solid var(--edge);
   border-radius: 9px;
   background: #faf9f5;
-  font: 14px/1.55 var(--sans);
+  font: 14px/1.55 var(--serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -91,7 +91,7 @@
   border-radius: 8px;
   background: #faf9f5;
   color: var(--text);
-  font: 16px/1.45 var(--sans);
+  font: 16px/1.45 var(--serif);
 }
 .chat-template-editor textarea { min-height: 76px; max-height: 48dvh; resize: vertical; }
 .chat-template-status { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }

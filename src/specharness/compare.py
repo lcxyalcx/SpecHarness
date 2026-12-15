@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import re
 import sys
 from itertools import accumulate
 from pathlib import Path
@@ -12,7 +13,11 @@ from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 ARMS = ("weak_only", "adaptive", "strong_only")
-ARM_NAMES = {"weak_only": "仅小模型", "adaptive": "自适应", "strong_only": "仅大模型"}
+ARM_NAMES = {
+    "weak_only": "Small model only",
+    "adaptive": "Adaptive",
+    "strong_only": "Large model only",
+}
 OUTCOMES = {"success", "failed"}
 PAIR_OUTCOMES = {
     ("success", "failed"): "arm_only_success",
@@ -36,22 +41,22 @@ def parse_cases(manifest):
     """Validate case identities before making any network requests."""
     cases = manifest.get("cases") if isinstance(manifest, dict) else None
     if not isinstance(cases, list) or not cases:
-        raise ValueError("清单需要非空的 cases 数组。")
+        raise ValueError("The manifest must include a nonempty cases array.")
     seen_cases, seen_sessions = set(), set()
     for case in cases:
         if not isinstance(case, dict) or not _identifier(case.get("id")):
-            raise ValueError("每个 case 必须提供有效的 id。")
+            raise ValueError("Each case needs a valid ID.")
         if case["id"] in seen_cases:
-            raise ValueError(f"重复 case ID：{case['id']}")
+            raise ValueError(f"Duplicate case ID {case['id']}.")
         seen_cases.add(case["id"])
         for arm in ARMS:
             sid = case.get(arm)
             if sid is None or sid == "":
                 continue
             if not _identifier(sid):
-                raise ValueError(f"{case['id']} 的 {arm} session ID 无效。")
+                raise ValueError(f"Invalid {arm} session ID for {case['id']}.")
             if sid in seen_sessions:
-                raise ValueError(f"重复使用 session：{sid}")
+                raise ValueError(f"Duplicate session ID {sid}.")
             seen_sessions.add(sid)
     return cases
 
@@ -124,10 +129,10 @@ def _measure(sid, arm, detail):
             "issue": "清单未填 session。" if not sid else "找不到 session。",
         }
     if not isinstance(detail, dict) or detail.get("id") != sid:
-        raise ValueError(f"接口返回的 session ID 与 {sid} 不一致。")
+        raise ValueError(f"The server returned a different session ID than {sid}.")
     steps, status = detail.get("steps"), detail.get("status")
     if not isinstance(steps, list) or status not in OUTCOMES | {"open"}:
-        raise ValueError(f"session {sid} 的步骤或结果格式无效。")
+        raise ValueError(f"Invalid steps or outcome for session {sid}.")
     issue = _policy_issue(arm, steps)
     if issue:
         return {"session_id": sid, "status": status, "issue": issue}
@@ -415,121 +420,154 @@ def compare(manifest, fetch, scope="live"):
 
 
 def _pct(value):
-    return "—" if value is None else f"{value:.2%}"
+    return "n/a" if value is None else f"{value:.2%}"
 
 
 def _usd(value):
-    return "—" if value is None else f"${value:.6g}"
+    if value is None:
+        return "n/a"
+    return f"-${-value:.6g}" if value < 0 else f"${value:.6g}"
 
 
 def _ms(value):
-    return "—" if value is None else f"{value:.2f} ms"
+    return "n/a" if value is None else f"{value:.2f} ms"
 
 
 def _render_paired(arm, p):
     delta = p["success_rate_delta"]
-    points = "—" if delta is None else f"{delta * 100:+.2f} 个百分点"
-    preserved = {True: "持平或提高", False: "下降", None: "待补齐结果"}[p["success_rate_preserved"]]
-    speedup = "—" if p["speedup"] is None else f"{p['speedup']:.2f}×"
+    points = "n/a" if delta is None else f"{delta * 100:+.2f} percentage points"
+    preserved = {True: "maintained or improved", False: "lower", None: "incomplete"}[
+        p["success_rate_preserved"]
+    ]
+    speedup = "n/a" if p["speedup"] is None else f"{p['speedup']:.2f}x"
     counts = p["outcome_counts"]
     pricing = p["pricing_coverage"]
     failure = p["failure_cost"]
     succeeded = p["elapsed_both_success"]
     lines = [
-        f"  {ARM_NAMES[arm]}　成功率差 {points}（{p['success_pairs']} 对已标任务），"
-        f"全清单成功率 {preserved}",
-        f"    仅本组成功 {counts['arm_only_success']}，"
-        f"仅大模型成功 {counts['strong_only_success']}，"
-        f"双方成功 {counts['both_success']}，双方失败 {counts['both_failed']}",
-        f"    总费用节省 {_usd(p['cost_savings_usd'])} / {_pct(p['cost_savings_rate'])}，"
-        f"步均费用差 {_usd(p['avg_step_cost_delta_usd'])}",
-        f"    完整计价 {p['cost_pairs']}/{p['success_pairs']} 对已标任务，计价步骤 "
-        f"{pricing['arm']['priced_steps']}/{pricing['arm']['steps']} / "
-        f"{pricing['strong']['priced_steps']}/{pricing['strong']['steps']}（本组 / 仅大模型）",
-        f"    每成功任务 API 费用 {_usd(p['arm_cost_per_success_usd'])} / "
-        f"{_usd(p['strong_cost_per_success_usd'])}（本组 / 仅大模型），"
-        f"降幅 {_pct(p['cost_per_success_reduction_rate'])}",
-        f"    失败任务 API 总费 {_usd(failure['arm']['total_usd'])} / "
-        f"{_usd(failure['strong']['total_usd'])}（本组 / 仅大模型），"
-        f"完整计价配对中的失败任务 "
-        f"{failure['arm']['failed_trials']}/{pricing['arm']['failed']['tasks']} / "
+        "",
+        f"  {ARM_NAMES[arm]} vs large model only",
+        f"    Success rate change {points} ({p['success_pairs']} labeled pairs)",
+        f"    Full manifest success rate  {preserved}",
+        f"    Wins {counts['arm_only_success']}, "
+        f"losses {counts['strong_only_success']}, "
+        f"both passed {counts['both_success']}, both failed {counts['both_failed']}",
+        f"    Total savings {_usd(p['cost_savings_usd'])} ({_pct(p['cost_savings_rate'])}), "
+        f"mean cost difference per step {_usd(p['avg_step_cost_delta_usd'])}",
+        f"    Fully priced pairs {p['cost_pairs']}/{p['success_pairs']}, priced steps "
+        f"{pricing['arm']['priced_steps']}/{pricing['arm']['steps']} vs "
+        f"{pricing['strong']['priced_steps']}/{pricing['strong']['steps']}",
+        f"    Cost per success {_usd(p['arm_cost_per_success_usd'])} vs "
+        f"{_usd(p['strong_cost_per_success_usd'])}, "
+        f"reduction {_pct(p['cost_per_success_reduction_rate'])}",
+        f"    Cost of failed tasks {_usd(failure['arm']['total_usd'])} vs "
+        f"{_usd(failure['strong']['total_usd'])}",
+        f"    Failures in fully priced pairs "
+        f"{failure['arm']['failed_trials']}/{pricing['arm']['failed']['tasks']} vs "
         f"{failure['strong']['failed_trials']}/{pricing['strong']['failed']['tasks']}",
-        f"    平均端到端耗时 {_ms(p['arm_mean_elapsed_ms'])} / "
-        f"{_ms(p['strong_mean_elapsed_ms'])}（本组 / 仅大模型），"
-        f"降幅 {_pct(p['mean_elapsed_reduction_rate'])}，"
-        f"加速比 {speedup}（{p['elapsed_pairs']} 对已计时任务）",
-        f"    端到端耗时中位数 {_ms(p['arm_median_elapsed_ms'])} / "
-        f"{_ms(p['strong_median_elapsed_ms'])}（本组 / 仅大模型），"
-        f"逐对耗时降幅中位数 {_pct(p['median_paired_elapsed_reduction_rate'])}",
-        f"    双方成功任务平均耗时降幅 {_pct(succeeded['mean_elapsed_reduction_rate'])}"
-        f"（{succeeded['elapsed_pairs']}/{counts['both_success']} 对计时）",
+        f"    Mean elapsed time {_ms(p['arm_mean_elapsed_ms'])} vs "
+        f"{_ms(p['strong_mean_elapsed_ms'])}, "
+        f"reduction {_pct(p['mean_elapsed_reduction_rate'])}, "
+        f"speedup {speedup} ({p['elapsed_pairs']} timed pairs)",
+        f"    Median elapsed time {_ms(p['arm_median_elapsed_ms'])} vs "
+        f"{_ms(p['strong_median_elapsed_ms'])}",
+        f"    Median time reduction across pairs {_pct(p['median_paired_elapsed_reduction_rate'])}",
+        f"    Mean time reduction when both passed {_pct(succeeded['mean_elapsed_reduction_rate'])}"
+        f" ({succeeded['elapsed_pairs']}/{counts['both_success']} pairs timed)",
     ]
     sensitivity = p["elapsed_sensitivity"]
     if sensitivity is None:
-        lines.append("    耗时敏感性需要至少两对已计时任务")
+        lines.append("    Timing sensitivity requires at least two timed pairs.")
     else:
-        lines.append(
-            f"    去掉最慢对 {sensitivity['slowest_case_id']} 后，平均端到端耗时降幅 "
-            f"{_pct(sensitivity['mean_elapsed_reduction_without_slowest_rate'])}"
-            f"（剩 {sensitivity['remaining_pairs']} 对），逐一剔除后的降幅区间 "
-            f"{_pct(sensitivity['leave_one_out_min_reduction_rate'])} 至 "
-            f"{_pct(sensitivity['leave_one_out_max_reduction_rate'])}"
+        lines.extend(
+            [
+                f"    Time saved without the slowest pair {sensitivity['slowest_case_id']}  "
+                f"{_pct(sensitivity['mean_elapsed_reduction_without_slowest_rate'])}"
+                f" ({sensitivity['remaining_pairs']} remaining)",
+                f"    Range when omitting one pair at a time "
+                f"{_pct(sensitivity['leave_one_out_min_reduction_rate'])} to "
+                f"{_pct(sensitivity['leave_one_out_max_reduction_rate'])}",
+            ]
         )
     return lines
 
 
+def _render_issue(issue):
+    """Keep the original diagnostic in JSON and translate only the terminal display."""
+    messages = {
+        "清单未填 session。": "Missing session ID in the manifest.",
+        "找不到 session。": "Session not found.",
+        "没有可核验策略的步骤。": "No steps available to verify the strategy.",
+        "步骤记录格式无效。": "Invalid step record.",
+        r"步骤 (.+) 的调用记录格式无效。": "Step {} has invalid call records.",
+        r"步骤 (.+) 缺少完整的路由或调用记录。": "Step {} has incomplete routing or call records.",
+        r"步骤 (.+) 的路由或调用包含非 (.+) 模型。": "Step {} used a model outside the {} group.",
+        r"步骤 (.+) 记录的请求策略是 (.+)，本组要求 (.+)。": "Step {} requested {}, expected {}.",
+        r"步骤 (.+) 缺少可核验的请求策略和路由理由。": "Step {} has no verifiable route or reason.",
+        r"步骤 (.+) 未记录显式 (.+) 基线。": "Step {} has no explicit {} baseline.",
+        r"步骤 (.+) 显式强制路由，无法作为自适应组。": "Step {} forced a route. Excluded.",
+    }
+    for pattern, text in messages.items():
+        if match := re.fullmatch(pattern, issue):
+            return text.format(*match.groups())
+    return issue
+
+
 def render(report):
-    lines = [f"数据范围 {report['scope']}    配对清单 {report['case_count']} 项"]
+    lines = [f"Source  {report['scope']}    Tasks in manifest  {report['case_count']}"]
     if report["scope"] == "demo":
-        lines.append("离线演示数据。模型表现、费用和耗时仅用于演示评测流程。")
+        lines.append("Offline demo. Results illustrate the workflow only.")
     for arm, g in report["groups"].items():
         review_counts = (
             f"{g['accepted_segments']}/{g['reviewed_segments']}"
             if not g["unknown_review_steps"]
-            else f"{g['unknown_review_steps']} 步缺少验收计数"
+            else f"steps missing review counts {g['unknown_review_steps']}"
         )
         lines.extend(
             [
                 "",
                 ARM_NAMES[arm],
-                f"  有效任务 {g['valid_tasks']}/{g['manifest_tasks']}，"
-                f"已标结果 {g['labeled_tasks']}，进行中 {g['open_tasks']}，"
-                f"排除 {g['excluded_tasks']}",
-                f"  任务成功率 {_pct(g['task_success_rate'])}"
-                f"（{g['successful_tasks']}/{g['labeled_tasks']}）",
-                f"  受审段接受率 {_pct(g['acceptance_rate'])}（{review_counts}）",
-                f"  已计价步骤均价 {_usd(g['avg_priced_step_cost_usd'])}，"
-                f"计价覆盖 {g['priced_steps']}/{g['steps']}，缺价 {g['unpriced_steps']} 步",
+                f"  Valid tasks {g['valid_tasks']}/{g['manifest_tasks']}, "
+                f"labeled {g['labeled_tasks']}, open {g['open_tasks']}, "
+                f"excluded {g['excluded_tasks']}",
+                f"  Task success rate {_pct(g['task_success_rate'])}"
+                f" ({g['successful_tasks']}/{g['labeled_tasks']})",
+                f"  Reviewed segments accepted {_pct(g['acceptance_rate'])} ({review_counts})",
+                f"  Mean cost per priced step {_usd(g['avg_priced_step_cost_usd'])}, "
+                f"priced {g['priced_steps']}/{g['steps']}, unpriced {g['unpriced_steps']}",
             ]
         )
-    lines.extend(["", "与仅大模型的同任务配对比较"])
+    lines.extend(["", "Paired results against the large model baseline"])
     for arm, p in report["paired_vs_strong"].items():
         lines.extend(_render_paired(arm, p))
     goal = report["adaptive_goal"]["status"]
     goal_text = {
-        "incomplete": "需要完整的自适应与大模型配对结果、计价、计时，以及两组各至少一个成功任务。",
-        "passed": "通过。成功率持平或提高，每成功任务费用降低，端到端耗时缩短。",
-        "failed": "未通过。三项任务指标尚未同时达到目标。",
+        "incomplete": (
+            "Incomplete. Both strategies need complete outcomes, costs, timings "
+            "and at least one success each."
+        ),
+        "passed": "Passed. Success held or improved. Cost per success and mean time fell.",
+        "failed": "Failed. At least one of the three goals was missed.",
     }
-    goal_label = "离线演示自适应目标评测" if report["scope"] == "demo" else "自适应目标评测"
-    lines.extend(["", f"{goal_label} {goal_text[goal]}"])
+    goal_label = "Adaptive goals (offline demo)" if report["scope"] == "demo" else "Adaptive goals"
+    lines.extend(["", f"{goal_label}  {goal_text[goal]}"])
     lab = report["lab_targets"]
     lab_status = {
-        "not_applicable": "离线演示不参与真实模型目标判定",
-        "incomplete": "需要完整配对结果、计价和计时，以及可计算的基线",
-        "passed": "通过",
-        "failed": "未通过",
+        "not_applicable": "Offline demos do not count toward live targets.",
+        "incomplete": "Incomplete. Check for missing outcomes, prices, times or baseline values.",
+        "passed": "Passed",
+        "failed": "Failed",
     }
     lines.extend(
         [
             "",
-            f"SpecAgent Lab 项目目标（基线为仅大模型）　{lab_status[lab['status']]}",
+            f"Live study targets (large model baseline)  {lab_status[lab['status']]}",
             *(
-                f"  {label} {_pct(lab['measured'][metric])} / 目标 {_pct(lab['targets'][metric])}"
+                f"  {label} {_pct(lab['measured'][metric])} / target {_pct(lab['targets'][metric])}"
                 for metric, label in (
-                    ("task_success_rate", "任务成功率"),
-                    ("mean_elapsed_reduction_rate", "平均端到端耗时降幅"),
-                    ("cost_per_success_reduction_rate", "每成功任务 API 费用降幅"),
+                    ("task_success_rate", "Task success rate"),
+                    ("mean_elapsed_reduction_rate", "Mean elapsed time reduction"),
+                    ("cost_per_success_reduction_rate", "Cost reduction per success"),
                 )
             ),
         ]
@@ -537,35 +575,49 @@ def render(report):
     issues = []
     for case in report["cases"]:
         for arm, row in case["arms"].items():
-            message = row.get("issue") or (
-                "任务尚未标记结果。" if row["status"] == "open" else None
-            )
+            if message := row.get("issue"):
+                message = _render_issue(message)
+            elif row["status"] == "open":
+                message = "No outcome recorded yet."
             if message:
                 issues.append(
-                    f"  {case['id']} / {ARM_NAMES[arm]} / {row['session_id'] or '—'}：{message}"
+                    f"  {case['id']} / {ARM_NAMES[arm]} / {row['session_id'] or 'n/a'}  {message}"
                 )
     if issues:
-        lines.extend(["", "缺失、未标结果或排除的记录", *issues])
+        lines.extend(["", "Missing, unlabeled or excluded records", *issues])
     return "\n".join(lines)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path)
-    parser.add_argument("--base-url", default="http://127.0.0.1:18765")
-    parser.add_argument("--scope", choices=("live", "demo"), default="live")
-    parser.add_argument("--json", action="store_true", dest="as_json")
-    parser.add_argument("--require-improvement", action="store_true")
+    parser = argparse.ArgumentParser(prog="specharness compare", description=__doc__)
+    parser.add_argument("manifest", type=Path, help="JSON file matching session IDs by task.")
+    parser.add_argument(
+        "--base-url", default="http://127.0.0.1:18765", help="Workspace URL (default %(default)s)."
+    )
+    parser.add_argument(
+        "--scope", choices=("live", "demo"), default="live", help="Session source (default live)."
+    )
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json", help="Print the report as JSON."
+    )
+    parser.add_argument(
+        "--require-improvement",
+        action="store_true",
+        help=(
+            "Exit with code 1 unless adaptive routing maintains success "
+            "and reduces cost per success and mean elapsed time."
+        ),
+    )
     parser.add_argument(
         "--require-lab-targets",
         action="store_true",
-        help="要求真实配对数据达到项目的三项量化目标。",
+        help="Exit with code 1 unless live results meet all three targets.",
     )
     args = parser.parse_args(argv)
     try:
         base = urlsplit(args.base_url)
         if base.scheme not in {"http", "https"} or not base.netloc or base.query or base.fragment:
-            raise ValueError("--base-url 应为 HTTP(S) 服务根地址。")
+            raise ValueError("Use the workspace root URL with http or https for --base-url.")
         manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
         report = compare(
             manifest, lambda sid: get_session(args.base_url, args.scope, sid), args.scope
@@ -576,7 +628,7 @@ def main(argv=None):
             else render(report)
         )
     except (ValueError, OSError, URLError) as exc:
-        print(f"评测失败：{exc}", file=sys.stderr)
+        print(f"Comparison failed. {exc}", file=sys.stderr)
         return 2
     return int(
         (args.require_improvement and report["adaptive_goal"]["status"] != "passed")

@@ -7,6 +7,7 @@ const assert=require("node:assert/strict");
   const page=await browser.newPage({
     viewport:{width:1280,height:800}, permissions:["clipboard-read","clipboard-write"]
   });
+  await page.addInitScript(() => localStorage.setItem("specharness.lang","zh-CN"));
   page.setDefaultTimeout(6500);
   const errors=[], origin=process.argv[2];
   page.on("pageerror",e=>errors.push(e.message));
@@ -40,6 +41,7 @@ const assert=require("node:assert/strict");
     await click("[data-stage-filter=waiting]");
     await click(".chat-history-item");
     await loc(".chat-pending").waitFor();
+    const demoChat=page.url();
     await click(".chat-pending");
     assert.equal(await loc(".chat-event[data-kind=permission]:focus").count(),1);
     assert.equal(await loc(".chat-filter input").inputValue(),"demo");
@@ -58,7 +60,7 @@ const assert=require("node:assert/strict");
     await loc(".chat-code").waitFor();
     await click(".chat-outputs");
     await click("[data-category=change]");
-    assert.match(await text(".output-actions strong"),/工具报告已写入/);
+    assert.equal(await text(".output-actions strong"),"第 1 轮 · 写入记录");
     await click("[data-summary]");
     assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/第 1 轮 · 已写入 sample.txt。/);
     assert.match(await text(".output-detail pre"),/已写入 sample.txt。\n\n修改 sample.txt/);
@@ -88,6 +90,28 @@ const assert=require("node:assert/strict");
     await loc('[data-state=idle]:has-text("中断")').waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await loc(".open-chat-side:focus").count(),1);
+    assert.deepEqual(errors,[]);
+    const english=await browser.newPage({
+      viewport:{width:1280,height:800}, permissions:["clipboard-read","clipboard-write"]
+    });
+    english.setDefaultTimeout(6500);
+    english.on("pageerror",error=>errors.push(error.message));
+    await english.goto(demoChat);
+    await english.getByRole("button",{name:"Outputs",exact:true}).click();
+    await english.locator("[data-category=change]").click();
+    assert.equal(await english.locator(".output-actions strong").textContent(),"Turn 1 · Write receipt");
+    const receipt=english.locator(".output-detail pre");
+    assert.match(await receipt.textContent(),/^Wrote sample\.txt\.\n\nEdit sample\.txt/);
+    assert.match(await receipt.textContent(),/-old\n\+new/);
+    await english.getByRole("button",{name:"Copy record",exact:true}).click();
+    assert.match(await english.evaluate(()=>navigator.clipboard.readText()),/^已写入 sample\.txt。\r?\n\r?\n修改 sample\.txt/);
+    for(const width of [1280,320]){
+      await english.setViewportSize({width,height:760});
+      for(const selector of [".output-dialog",".output-actions",".output-tabs"]){
+        const fit=await english.locator(selector).evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+        assert.ok(fit,selector);
+      }
+    }
     assert.deepEqual(errors,[]);
   } catch(error) {
     console.error(errors,await page.locator("main").innerText());

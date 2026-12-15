@@ -13,7 +13,7 @@ html:has(.chat-mode) { scrollbar-gutter: auto; }
 .masthead, .chat-mode .masthead { background: var(--panel); }
 .masthead-inner { width: min(calc(100% - 56px), 1670px); gap: clamp(32px,6vw,120px); }
 .brand { gap: 9px; }
-.brand span { font-size: 24px; }
+.brand span { font-size: 25px; font-weight: 620; letter-spacing: -.035em; }
 .brand img { width: 31px; height: 31px; }
 .site-nav { gap: 3px; align-self: center; }
 .nav-item, .chat-preview, .chat-starters button {
@@ -95,8 +95,9 @@ html:has(.chat-mode) { scrollbar-gutter: auto; }
 }
 .chat-welcome chat-route-instrument { width:min(100%, 735px, 87dvh); margin-bottom:0; }
 .chat-welcome .welcome-caption { width:100%; min-height:74px; }
-.chat-welcome h1 { font:600 clamp(27px,2.45vw,38px)/1.35 var(--display); letter-spacing:-.04em; }
-.chat-welcome p { margin:8px auto 0; color:var(--muted); font-size:14px; }
+.chat-welcome h1 { font:510 clamp(28px,2.85vw,44px)/1.2 var(--display); letter-spacing:-.025em; text-wrap:balance; }
+.chat-welcome p { margin:8px auto 0; color:var(--muted); font-size:15px; }
+.chat-prose { font-size:17px; line-height:1.65; }
 .chat-welcome:has(route-replay:not([hidden])) :is(.welcome-caption,.ri-readout) { display:none; }
 .chat-welcome .ri-readout:not(:empty) {
   max-width:100%; margin-bottom:0; background:none; border:0; text-align:center; font-size:14px;
@@ -110,7 +111,7 @@ html:has(.chat-mode) { scrollbar-gutter: auto; }
   box-shadow:0 1px 4px #62492d09, 0 12px 34px -12px #73492926, 0 0 0 5px #a9885c09;
 }
 .chat-compose:focus-within { border-color:#c2825d; box-shadow:0 0 0 4px #b7593310,0 15px 36px -14px #92452535; }
-.chat-compose textarea { font-size:16px; }
+.chat-compose textarea { font-size:17px; }
 .chat-compose-bar { align-items:center; padding-top:8px; }
 .chat-send, .chat-stop { width:37px; height:37px; }
 .chat-send:disabled { background:#f4dfd1; color:#ad5532; }
@@ -141,10 +142,12 @@ html:has(.chat-mode) { scrollbar-gutter: auto; }
 .chat-policy-dialog [aria-pressed=false] svg { visibility:hidden; }
 .chat-policy:hover,.chat-policy-dialog [data-policy]:enabled:hover,
 .chat-policy-dialog [aria-pressed=true] { color:var(--ember); background:#fbf1e9; border-color:#d9b7a1; }
-@container (max-width:550px) {
+@container (max-width:650px) {
   .chat-enter-hint { display:none; }
 }
-@container (max-width:355px) {
+@container (max-width:410px) {
+  html:lang(en) .chat-compose-bar :is(.chat-templates-trigger,.chat-policy,.chat-bind) { padding-inline:4px; }
+  html:lang(en) .chat-compose-bar .chat-policy svg { display:none; }
   .chat-compose-bar :is(.chat-templates-trigger,.chat-policy,.chat-bind) { padding-inline:6px; font-size:12px; gap:3px; }
   .chat-compose-bar :is(.chat-templates-trigger,.chat-bind) svg { display:none; }
 }
@@ -335,10 +338,13 @@ tr[data-run]:hover .row-open { color:var(--accent); }
   .call-table tr td { padding:5px; border:0; white-space:normal; overflow-wrap:anywhere; }
   .call-table td:first-child { grid-column:1/3; }
   .call-table td:last-child { grid-area:1/3; justify-self:end; }
-  .call-table td.mono::before { display:block; color:var(--muted); font:11px/1.6 var(--sans); }
+  .call-table td.mono::before { display:block; color:var(--muted); font:11px/1.6 var(--serif); }
   .call-table td:nth-child(2)::before { content:"输入 token"; }
   .call-table td:nth-child(3)::before { content:"输出 token"; }
   .call-table td:nth-child(4)::before { content:"费用"; }
+  html:lang(en) .call-table td:nth-child(2)::before { content:"Input tokens"; }
+  html:lang(en) .call-table td:nth-child(3)::before { content:"Output tokens"; }
+  html:lang(en) .call-table td:nth-child(4)::before { content:"Cost"; }
   .call-table td:nth-child(4) { text-align:right; }
   .chat-preview { padding-inline:8px; font-size:12px; }
   .chat-starters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:316px; margin-inline:auto; }
@@ -513,4 +519,20 @@ tr[data-run]:hover .row-open { color:var(--accent); }
   .output-dialog header, .output-dialog footer, .output-tabs, .output-actions { padding-block:2px; }
   .output-body { grid-template-columns:32% minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   .output-list button { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
+}
+
+@media (min-width:741px) and (max-width:1200px) {
+  html:lang(en) .masthead-inner { gap:14px; }
+}
+@media (min-width:601px) and (max-width:860px) {
+  html:lang(en) .metric { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:600px) {
+  html:lang(en) .metric-heading { min-height:3em; align-items:flex-start; text-wrap:balance; }
+}
+@media (max-width:420px) {
+  html:lang(en) .chat-compose-bar { gap:4px; }
+}
+@container (max-width:290px) {
+  html:lang(en) .chat-compose-bar :is(.chat-templates-trigger,.chat-policy,.chat-bind) { padding-inline: 2px; }
 }

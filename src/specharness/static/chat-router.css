@@ -38,7 +38,7 @@ chat-route-instrument .ri-choice {
   transform: translateX(-50%);
   touch-action: manipulation;
   color: #49483f;
-  font: 550 12px/1.2 var(--sans,system-ui,sans-serif);
+  font: 550 12px/1.2 var(--serif, Georgia, serif);
   letter-spacing: .015em;
   transition: color .2s, background-color .2s, box-shadow .2s, border-color .2s;
 }
@@ -136,7 +136,7 @@ chat-route-instrument .ri-readout {
   background: color-mix(in srgb,var(--ri-active-color,#a75839) 4%,transparent);
   text-align: left;
   color: #646157;
-  font: 12px/1.6 var(--sans,system-ui,sans-serif);
+  font: 12px/1.6 var(--serif, Georgia, serif);
 }
 chat-route-instrument .ri-readout:empty { display: none; }
 @container (max-width: 465px) {

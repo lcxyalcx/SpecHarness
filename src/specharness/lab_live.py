@@ -205,13 +205,17 @@ class Trial:
 def run_live(config, *, rounds=1, call_limit=16, timeout=30, complete=None):
     """Run matched trials in temporary workspaces and return the canonical report."""
     if not 1 <= rounds <= 5 or not 1 <= call_limit <= 40 or not 1 <= timeout <= 120:
-        raise ValueError("轮数须为 1–5、单试次调用上限须为 1–40、请求超时须为 1–120 秒。")
+        raise ValueError(
+            "Use 1 to 5 rounds, 1 to 40 calls per trial and a timeout of 1 to 120 seconds."
+        )
     scope = "live" if complete is None else "demo"
     if complete is None:
         for role in ("weak", "strong"):
             key_env = config[role]["key_env"]
             if key_env and not os.environ.get(key_env):
-                raise ValueError(f"请先在本进程设置 {role} 模型的环境变量 {key_env}。")
+                raise ValueError(
+                    f"Set {key_env} in this terminal for the {role} model before running the study."
+                )
         complete = provider_client(config, timeout=timeout)
     manifest, trials = {"cases": []}, []
     with tempfile.TemporaryDirectory(prefix="specharness-lab-") as folder:
@@ -259,32 +263,60 @@ def run_live(config, *, rounds=1, call_limit=16, timeout=30, complete=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="specharness lab --live",
-        description="用已配置的端点运行内置只读委派对照。会发送真实 API 请求并可能产生费用。",
+        description="Compare read-only delegation on saved endpoints. API charges may apply.",
     )
-    parser.add_argument("--data-dir", type=Path, default=Path.home() / ".specharness")
-    parser.add_argument("--rounds", type=int, default=1)
-    parser.add_argument("--calls-per-trial", type=int, default=16)
-    parser.add_argument("--timeout", type=int, default=30, help="每个上游请求的超时秒数。")
-    parser.add_argument("--json", action="store_true", dest="as_json")
-    parser.add_argument("--require-lab-targets", action="store_true")
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path.home() / ".specharness",
+        help="Folder containing config.json (default ~/.specharness).",
+    )
+    parser.add_argument(
+        "--rounds", type=int, default=1, help="Rounds per scenario, 1 to 5 (default 1)."
+    )
+    parser.add_argument(
+        "--calls-per-trial",
+        type=int,
+        default=16,
+        help="Model call limit per trial, 1 to 40 (default 16).",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=30,
+        help="Timeout per request in seconds, 1 to 120 (default 30).",
+    )
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json", help="Print the report as JSON."
+    )
+    parser.add_argument(
+        "--require-lab-targets",
+        action="store_true",
+        help="Exit with code 1 unless the live study meets all three targets.",
+    )
     args = parser.parse_args(argv)
     logging.getLogger("specagent.server").setLevel(logging.CRITICAL)
     try:
         if not (args.data_dir / "config.json").is_file():
-            raise ValueError("未找到已保存的模型配置。请先配置端点，或指定 --data-dir。")
+            raise ValueError(
+                "No saved endpoints. Save them in Model settings or specify --data-dir."
+            )
         config = Settings(args.data_dir).read()
         report = run_live(
             config, rounds=args.rounds, call_limit=args.calls_per_trial, timeout=args.timeout
         )
     except (OSError, ValueError) as exc:
-        print(f"评测失败：{exc}", file=sys.stderr)
+        print(f"Live study failed. {exc}", file=sys.stderr)
         return 2
     if args.as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
     else:
         print(render(report))
         attempts = sum(row["provider_attempts"] for row in report["study"]["trials"])
-        print(f"\n只读委派实测　{len(CASES)} 个场景 × {args.rounds} 轮 × 3 组，{attempts} 次请求。")
+        print(
+            f"\nLive read-only study | Scenarios {len(CASES)} | Rounds {args.rounds}"
+            f" | Strategies 3 | Requests {attempts}"
+        )
     return int(args.require_lab_targets and report["lab_targets"]["status"] != "passed")
 
 

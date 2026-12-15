@@ -1,21 +1,22 @@
 (() => {
+  const { t } = window.SpecI18n;
   const tilt = 0.47;
   const ink = "#514b42";
   const routes = [
     {
-      id: "direct", label: "DIRECT", name: "小模型直接执行",
+      id: "direct", label: "DIRECT", name: t("Small model", "小模型直接执行"),
       ink: "#a4573e", tint: "#e7c4ad", trace: "#c1896d", x: 416, y: 54,
       track: [[235,134],[348,80.89],[348,72],[396,49.44],[416,58.84]],
       glyph: '<path d="M2 -8 -6 1 H-1 L-3 8 7 -3 H2 Z" fill="currentColor"/>'
     },
     {
-      id: "review", label: "REVIEW", name: "小模型起草，大模型抽查",
+      id: "review", label: "REVIEW", name: t("Small model drafts, large model reviews", "小模型起草，大模型审核"),
       ink: "#506e57", tint: "#c8d3c1", trace: "#829a81", x: 497, y: 120,
       track: [[244,145],[335,102.23],[386,126.20],[422,109.28],[458,126.20],[497,107.87]],
       glyph: '<g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="-9" y="-7" width="12" height="11" rx="1.5"/><path d="M6 -3 H9 V8 H-3 V6"/></g>'
     },
     {
-      id: "strong", label: "EXPERT", name: "大模型直接执行",
+      id: "strong", label: "EXPERT", name: t("Large model", "大模型直接执行"),
       ink: "#70617d", tint: "#d8cfdc", trace: "#a094aa", x: 417, y: 189,
       track: [[239,145],[343,193.88],[373,179.78],[396,190.59],[417,180.72]],
       glyph: '<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="m0 -10 9 5 v10 l-9 5 -9 -5 V-5 Z M-9 -5 0 0 9 -5 M0 0 V10"/></g>'
@@ -184,7 +185,7 @@
           @container(max-width:400px){text{font-size:13.4px;letter-spacing:.7px}.router-label{font-size:12.4px}}
           @media(prefers-reduced-motion:reduce){.packet{display:none}.lane{transition:none}}
         </style>
-        <svg viewBox="0 0 604 225" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="group" aria-label="步骤调度器的三条模型执行路线">
+        <svg viewBox="0 0 604 225" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="group" aria-label=t("Three model routes", "模型分工的三条路径")>
           <defs>
             <linearGradient id="ceramic" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#fffdf2"/><stop offset=".5" stop-color="#f4efe0"/><stop offset="1" stop-color="#e8dfcb"/></linearGradient>
             <linearGradient id="copper" x2=".7" y2="1"><stop stop-color="#e5b28e"/><stop offset="1" stop-color="#c88a67"/></linearGradient>

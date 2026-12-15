@@ -33,10 +33,12 @@ LIMIT = 16 * 1024 * 1024
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/static/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/static/source-serif-4.woff2": ("source-serif-4.woff2", "font/woff2"),
     "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
 for asset, mime in {
     "mark.svg": "image/svg+xml",
+    "i18n.js": "text/javascript",
     "activity.js": "text/javascript",
     "evaluation.js": "text/javascript",
     "evaluation.css": "text/css",

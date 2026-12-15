@@ -25,7 +25,7 @@
   border-radius: 18px;
   background: var(--shs-bg);
   box-shadow: 0 28px 80px -16px #322b1d45, 0 4px 16px #322b1d0c, inset 0 1px #fff;
-  font: 15px/1.55 var(--sans, "Inter", "PingFang SC", "Microsoft YaHei", sans-serif);
+  font: 15px/1.55 var(--serif, Georgia, serif);
   text-align: left;
 }
 .shs-window[data-active=strong] { --shs-route: var(--shs-plum); --shs-tint: #eee9f3; }
@@ -48,7 +48,7 @@
 .shs-sliders-icon g:last-child { color: var(--shs-plum); }
 .shs-header h2 {
   margin: 0; color: var(--shs-text);
-  font: 600 1.4rem/1.35 var(--display, sans-serif);
+  font: 600 1.4rem/1.35 var(--display, Georgia, serif);
 }
 .shs-header p, .shs-help, .shs-loading { color: var(--shs-muted); font-size: .84rem; line-height: 1.6; }
 .shs-header p { margin: 2px 0 0; }
@@ -198,6 +198,10 @@
   .shs-close, .shs-button { min-height: 44px; }
   .shs-close { min-width: 44px; }
   .shs-field input, .shs-field select, .shs-field textarea { font-size: 16px; min-height: 44px; }
+}
+@media (max-width: 360px) {
+  .shs-control .shs-base_url-icon, .shs-tabs:lang(en) .shs-icon { display: none; }
+  .shs-field .shs-control input[type=url] { padding-inline: 7px; }
 }
 @media (max-height: 500px) {
   .shs-window { max-height: calc(100dvh - 8px); }

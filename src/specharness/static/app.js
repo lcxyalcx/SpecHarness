@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const { t, en, locale, systemText } = window.SpecI18n;
   const glyphs = {
     chat:'<path d="M21 11.6a8.6 8.6 0 0 1-9 8.6 10 10 0 0 1-4.1-.9L3 21l1.6-4.7A8.3 8.3 0 0 1 3 11.6a9 8.6 0 0 1 18 0Z"/><path d="M8 10h8m-8 4h5"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
@@ -30,33 +31,34 @@
   const main = document.getElementById("main");
   const guide = document.getElementById("guide");
   const routeInfo = {
-    weak: {title:"小模型直出", css:"direct", icon:"bolt"},
-    review: {title:"大模型审核", css:"review", icon:"layers"},
-    strong: {title:"大模型接手", css:"strong", icon:"chip"}
+    weak: {title:t("Small model", "小模型直出"), css:"direct", icon:"bolt"},
+    review: {title:t("Review", "大模型审核"), css:"review", icon:"layers"},
+    strong: {title:t("Takeover", "大模型接手"), css:"strong", icon:"chip"}
   };
-  const scopeNames = {live:"实际任务", demo:"离线演示"};
-  const statusNames = {open:"未结项", success:"成功", failed:"失败", completed:"已完成", ok:"完成", invalid:"裁决无效", error:"调用失败", accepted:"原样接受", repaired:"已修复", unchecked:"未送审", strong:"大模型执行"};
-  const phases = {draft:"草稿生成", review:"草稿强审", direct:"直接执行", fallback:"大模型接手", postcheck_repair:"验证后局修"};
+  const scopeNames = {live:t("Live runs", "实际任务"), demo:t("Offline demo", "离线演示")};
+  const statusNames = {open:t("Unrated", "未标记"), success:t("Passed", "成功"), failed:t("Failed", "失败"), completed:t("Completed", "已完成"), ok:t("Done", "完成"), invalid:t("Invalid review", "审核结果无效"), error:t("Call failed", "调用失败"), accepted:t("Accepted", "原样通过"), repaired:t("Revised", "已修复"), unchecked:t("Not reviewed", "未送审"), strong:t("Large model", "大模型执行")};
+  const phases = {draft:t("Draft", "生成草稿"), review:t("Review", "审核草稿"), direct:t("Direct", "直接执行"), fallback:t("Takeover", "大模型接手"), postcheck_repair:t("Follow-up fix", "验证后修复")};
   const reasons = {
-    "explicit strong route":"指定大模型执行", "explicit weak route":"指定小模型执行", "explicit review route":"指定审核",
-    "no review signal":"未命中审核条件", "review boundary":"命中审核边界", "deterministic sample":"命中抽查",
-    "review rejected; strong fallback":"审核无法交付，大模型接手", "invalid draft; strong fallback":"草稿无法交付，大模型接手",
-    "verifier requested strong takeover":"审核建议大模型接手", "delegation required":"需由大模型规划委派",
-    "delegation plan needs verification":"复核子 Agent 的目标与验收条件", "delegated result needs verification":"复核子 Agent 的结果与证据",
-    "delegated task needs recovery":"子任务缺少可用证据，大模型接手", "host requested deliverable verification":"客户端要求审核本步交付",
-    "read-only step":"只读步骤", "host marked step high risk":"客户端标记为高风险", "high-risk tool required":"要求使用高风险工具",
-    "consecutive tool failures":"工具连续失败", "consecutive empty searches":"连续搜索无结果", "contract violation":"输出格式不符合约定",
-    "first edit targets a forwarding method":"首个编辑指向转发方法，大模型重新定位",
-    "preserve recursive serializer formatting":"保留序列化格式，仅传递递归参数",
-    "operation needs review":"操作需要审核", "patch change":"补丁变更", "unsupported test claim":"测试结论缺少执行记录",
-    "completion without successful action":"结束前没有成功的操作", "long final answer":"较长的最终回复",
-    "quality preference":"质量优先，审核全部片段",
-    "write after tool failure":"工具失败后写入", "edit target not read":"编辑前未读取目标", "ambiguous edit":"编辑位置不明确",
-    "edit anchor not unique in observed text":"编辑锚点不唯一", "large edit":"大范围编辑", "placeholder implementation":"可能含有占位实现", "control flow changed":"控制流变更"
+    "explicit strong route":t("Large model requested", "已指定大模型"), "explicit weak route":t("Small model requested", "已指定小模型"), "explicit review route":t("Review requested", "已指定大模型审核"),
+    "no review signal":t("No review needed", "这一步无需审核"), "review boundary":t("This step requires review", "按规则交给大模型审核"), "deterministic sample":t("Selected for a spot check", "这一步被选中抽查"),
+    "review rejected; strong fallback":t("Review failed. The large model took over.", "审核未通过，改由大模型完成"), "invalid draft; strong fallback":t("Invalid draft. The large model took over.", "草稿不符合要求，改由大模型完成"),
+    "verifier requested strong takeover":t("The reviewer requested a takeover.", "审核后改由大模型完成"), "delegation required":t("The large model plans the subtask.", "由大模型安排子任务"),
+    "delegation plan needs verification":t("Check the subtask goal and success criteria", "核对子任务的目标和验收要求"), "delegated result needs verification":t("Check the findings against the evidence", "核对子任务的结论和依据"),
+    "delegated task needs recovery":t("The subagent did not return enough evidence.", "子任务依据不足，由大模型接手"), "host requested deliverable verification":t("The client requested a review of this result.", "客户端要求审核这一步的结果"),
+    "read-only step":t("Read-only step", "这一步只读，不做修改"), "host marked step high risk":t("The client flagged this step as high risk.", "客户端将这一步标为高风险"), "high-risk tool required":t("This step needs a high-risk tool.", "这一步需要调用高风险工具"),
+    "consecutive tool failures":t("Repeated tool failures", "连续几次调用工具都失败了"), "consecutive empty searches":t("Repeated searches found no matches", "多次搜索都没找到结果"), "contract violation":t("The response did not match the required format.", "输出格式不符合约定"),
+    "first edit targets a forwarding method":t("The draft targeted a wrapper. The large model looked for the implementation.", "首次修改只涉及转发方法，由大模型重新定位实现"),
+    "preserve recursive serializer formatting":t("Pass the missing recursive argument without changing the format", "保留原有格式，只补传递归调用的参数"),
+    "operation needs review":t("This action needs review.", "这项操作需要审核"), "patch change":t("The draft includes a patch.", "草稿包含代码补丁"), "unsupported test claim":t("The test claim has no matching run record.", "找不到支持测试结论的运行记录"),
+    "completion without successful action":t("No action succeeded before the final reply.", "准备结束任务，但还没有操作成功"), "long final answer":t("Long final answer", "最终回复较长，需要审核"),
+    "quality preference":t("Quality mode reviews every segment.", "已选质量优先，审核全部片段"),
+    "write after tool failure":t("Write requested after a tool failure", "工具调用失败后又请求写入"), "edit target not read":t("The file was not read before the edit.", "修改前尚未读取目标文件"), "ambiguous edit":t("The edit location is unclear.", "无法确定修改位置"),
+    "edit anchor not unique in observed text":t("The text to replace occurs more than once.", "要替换的原文出现了多次"), "large edit":t("Large edit", "修改范围较大"), "placeholder implementation":t("The code may contain a placeholder.", "代码可能只写了占位内容"), "control flow changed":t("Control flow changed", "代码的执行顺序或分支有变化")
   };
-  const fmt = new Intl.NumberFormat("zh-CN");
-  const fmtDate = new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const fmt = new Intl.NumberFormat(locale);
+  const fmtDate = new Intl.DateTimeFormat(locale,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   const count = n => Number.isFinite(n) ? fmt.format(n) : "—";
+  const quantity = (n, noun, zh) => en ? `${count(n)} ${noun}${n === 1 ? "" : noun.endsWith("x") ? "es" : "s"}` : `${count(n)} ${zh}`;
   const pct = n => Number.isFinite(n) ? (100*n).toFixed(1) : "—";
   const usd = n => !Number.isFinite(n) ? "—" : "$" + n.toFixed(n > 0 && n < .001 ? 6 : 4);
   const when = time => time && Number.isFinite(Date.parse(time)) ? fmtDate.format(new Date(time)) : "—";
@@ -73,7 +75,7 @@
   async function api(path, options) {
     const response = await fetch(path, {cache:"no-store", ...options});
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload?.error?.message || "请求失败（HTTP " + response.status + "）");
+    if (!response.ok) throw new Error(systemText(payload?.error?.message) || t(`Request failed (HTTP ${response.status})`, `请求失败（HTTP ${response.status}）`));
     return payload;
   }
   function url(page = view.page, id = view.id, scope = view.scope) {
@@ -109,21 +111,21 @@
   }
   function status(code) {
     const cls = ["success","ok","completed","accepted"].includes(code) ? "" : ["failed","invalid","error"].includes(code) ? "bad" : "neutral";
-    return `<span class="status ${cls}">${icon(cls === "bad" ? "x" : cls === "" ? "check" : "clock")}${esc(statusNames[code] || code || "未记录")}</span>`;
+    return `<span class="status ${cls}">${icon(cls === "bad" ? "x" : cls === "" ? "check" : "clock")}${esc(statusNames[code] || code || t("Not recorded", "未记录"))}</span>`;
   }
   function routeTag(key) {
     const item = routeInfo[key];
-    return item ? `<span class="route-badge ${item.css}">${icon(item.icon)}${item.title}</span>` : '<span class="tiny">路由未记录</span>';
+    return item ? `<span class="route-badge ${item.css}">${icon(item.icon)}${item.title}</span>` : `<span class="tiny">${t("Unknown route", "路径未知")}</span>`;
   }
   function costHtml(obj) {
     if (Number.isFinite(obj.cost_usd)) return esc(usd(obj.cost_usd));
-    if (obj.known_cost_usd > 0) return `<span title="部分调用缺少价格或用量">≥ ${usd(obj.known_cost_usd)}</span>`;
-    return '<span title="缺少价格或用量">—</span>';
+    if (obj.known_cost_usd > 0) return `<span title="${t("Some calls lack prices or usage. The actual cost may be higher.", "部分调用缺少单价或用量，实际费用可能更高")}">≥ ${usd(obj.known_cost_usd)}</span>`;
+    return `<span title="${t("Missing token prices or usage", "缺少单价或用量，暂时无法估算费用")}">—</span>`;
   }
   function navbar() {
     const chat = view.page === "chat";
-    document.querySelector(".search-shortcut").setAttribute("aria-label",chat ? "搜索会话" : "搜索运行");
-    document.querySelector(".search-shortcut span").textContent = chat ? "搜索会话" : "搜索运行";
+    document.querySelector(".search-shortcut").setAttribute("aria-label",chat ? t("Search chats", "搜索会话") : t("Search runs", "搜索记录"));
+    document.querySelector(".search-shortcut span").textContent = chat ? t("Search chats", "搜索会话") : t("Search runs", "搜索记录");
     document.querySelectorAll("[data-nav]").forEach(el => {
       el.href = url(el.dataset.nav);
       if (el.classList.contains("nav-item")) {
@@ -135,15 +137,15 @@
   }
   function head(title, sub, actions, detail = false) {
     const scope = view.scope;
-    return `<div class="page-head"><div class="page-intro"><div class="project-context"><span class="project-name">${icon("git")}本地工作区</span><span class="context-slash" aria-hidden="true">/</span>${detail ? `<a href="${url("sessions")}">${scopeNames[scope]} · 运行记录</a>` : `<span class="${scope === "demo" ? "demo-label" : ""}">${scopeNames[scope]}</span>`}</div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</div><div class="page-actions">${actions}</div></div>`;
+    return `<div class="page-head"><div class="page-intro"><div class="project-context"><span class="project-name">${icon("git")}${t("Local workspace", "本地工作区")}</span><span class="context-slash" aria-hidden="true">/</span>${detail ? `<a href="${url("sessions")}">${scopeNames[scope]} · ${t("Run history", "运行记录")}</a>` : `<span class="${scope === "demo" ? "demo-label" : ""}">${scopeNames[scope]}</span>`}</div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</div><div class="page-actions">${actions}</div></div>`;
   }
   function scopeControl() {
-    return `<label class="select-wrap with-icon">${icon("box")}<select data-control="scope" aria-label="数据来源"><option value="live" ${view.scope === "live" ? "selected" : ""}>实际任务</option><option value="demo" ${view.scope === "demo" ? "selected" : ""}>离线演示</option></select>${icon("down")}</label>`;
+    return `<label class="select-wrap with-icon">${icon("box")}<select data-control="scope" aria-label="${t("Source", "数据来源")}"><option value="live" ${view.scope === "live" ? "selected" : ""}>${t("Live runs", "实际任务")}</option><option value="demo" ${view.scope === "demo" ? "selected" : ""}>${t("Offline demo", "离线演示")}</option></select>${icon("down")}</label>`;
   }
   function overviewInstrument() {
     return `<section class="overview-instrument" aria-labelledby="fabric-title">
-      <div class="overview-instrument-copy"><h2 id="fabric-title">步骤路由图</h2>
-        <div id="fabric-count" class="overview-tally" aria-live="polite" aria-atomic="true"><span class="tally-label"></span><div><b></b><span>步</span></div></div>
+      <div class="overview-instrument-copy"><h2 id="fabric-title">${t("Model routing", "步骤路由图")}</h2>
+        <div id="fabric-count" class="overview-tally" aria-live="polite" aria-atomic="true"><span class="tally-label"></span><div><b></b><span>${t("steps", "步")}</span></div></div>
         <div class="route-share" hidden></div>
         <p id="overview-route-description"></p></div>
       <div class="overview-instrument-stage"><chat-route-instrument overview></chat-route-instrument></div>
@@ -160,13 +162,15 @@
     if (total) {
       share.innerHTML = Object.entries(routeInfo).map(([key,lane]) => {
         const steps = data.routes[key] || 0;
-        return steps ? `<span class="${lane.css}" style="flex:${steps}" title="${lane.title} · ${count(steps)} 步" ${item && key!==view.route?'data-dim':''}></span>` : "";
+        return steps ? `<span class="${lane.css}" style="flex:${steps}" title="${lane.title} · ${quantity(steps,"step","步")}" ${item && key!==view.route?'data-dim':''}></span>` : "";
       }).join("");
     }
-    main.querySelector("#fabric-count .tally-label").textContent = item?.title || "全部路径";
-    main.querySelector("#fabric-count b").textContent = count(item ? data.routes[view.route] : total);
+    main.querySelector("#fabric-count .tally-label").textContent = item?.title || t("All routes", "全部路径");
+    const selectedSteps = item ? data.routes[view.route] : total;
+    main.querySelector("#fabric-count b").textContent = count(selectedSteps);
+    main.querySelector("#fabric-count b + span").textContent = t(selectedSteps === 1 ? "step" : "steps", "步");
     main.querySelector("#overview-route-description").textContent = description ||
-      (total ? "选择路径可筛选步数和热力图，再选一次可查看全部。" : "运行任务后，这里会显示三条路径各自的步骤占比。");
+      (total ? t("Choose a route to filter the step count and activity chart. Select it again to show all routes.", "点一条路径，只看它的步数和热力图。再点一次显示全部。") : t("Start a task to see how often each route is used.", "任务开始后，这里会显示每条路径占总步数的比例。"));
     window.SpecActivity.mount(main.querySelector("#step-activity"),data.activity,view.route,item?.title || "");
   }
   function metric(title, glyph, value, unit, note) {
@@ -177,30 +181,39 @@
     const priced = m.steps - m.unpriced_steps;
     const success = data.sessions.filter(s => s.status === "success").length;
     const unit = n => Number.isFinite(n) ? "%" : "";
-    return head("调度总览",view.scope === "demo" ? "本地模拟任务的路由与验收记录，费用使用演示单价。" : "查看每一步的模型选择、验收结果与费用。", scopeControl() + btn("配对评测","evaluation","grid") + (view.scope === "demo" ? btn("运行离线演示","demo","play",true) : btn("开始对话","launch","plus",true))) +
-      overviewInstrument() + `<section class="overview-data" aria-label="累计运行数据"><div class="metrics">
-        ${metric("草稿接受率","shield",pct(m.acceptance_rate),unit(m.acceptance_rate),count(m.accepted_segments)+" / "+count(m.reviewed_segments)+" 个送审片段")}
-        ${metric("步均成本","coin",usd(m.avg_step_cost_usd),"",m.unpriced_steps ? count(priced)+" 个已计价步骤 · "+count(m.unpriced_steps)+" 步缺价" : count(priced)+" 个已计价步骤 · USD")}
-        ${metric("任务成功率","checkCircle",pct(m.task_success_rate),unit(m.task_success_rate),count(success)+" / "+count(m.completed_tasks)+" 个已结项任务")}
-        </div><div class="overview-records"><section class="activity-card" id="step-activity" aria-label="调度热力图"></section>
-        <section class="recent"><div class="section-head"><h2>最近运行</h2><a class="panel-link" href="${url("sessions")}">查看全部运行</a></div>${runTable(data.sessions.slice(0,5))}</section></div></section>
+    const reviewNote = m.reviewed_segments === 0 ? t("No segments reviewed yet", "还没有审核过的片段")
+      : !Number.isFinite(m.acceptance_rate) ? t("Some review records are missing", "部分审核记录不完整")
+      : t(`${count(m.accepted_segments)} of ${count(m.reviewed_segments)} reviewed segments`, `审核 ${count(m.reviewed_segments)} 段，原样通过 ${count(m.accepted_segments)} 段`);
+    const costNote = !m.steps ? t("Estimates appear after the first call", "有调用记录后显示估算值")
+      : m.unpriced_steps ? t(`${count(priced)} priced · ${count(m.unpriced_steps)} missing costs`, `已计入 ${count(priced)} 步，另有 ${count(m.unpriced_steps)} 步无法估算`)
+      : t(`Based on ${quantity(priced,"step","步")} · USD`, `按 ${count(priced)} 步估算 · USD`);
+    const taskNote = m.completed_tasks
+      ? t(`${count(success)} of ${count(m.completed_tasks)} rated runs passed`, `已标记 ${count(m.completed_tasks)} 个任务，成功 ${count(success)} 个`)
+      : t("No rated runs yet", "仅统计已标记成功或失败的任务");
+    return head(t("Overview", "调度总览"),view.scope === "demo" ? t("Demo runs use simulated prices. You won’t be charged.", "这里展示离线演示记录。费用按模拟单价估算，不会实际扣费。") : t("See how work is split between models and what each step costs.", "查看模型如何分工，以及任务的成功率和预估费用。"), scopeControl() + btn(t("Compare strategies", "配对评测"),"evaluation","grid") + (view.scope === "demo" ? btn(t("Run offline demo", "运行离线演示"),"demo","play",true) : btn(t("New chat", "开始对话"),"launch","plus",true))) +
+      overviewInstrument() + `<section class="overview-data" aria-label="${t("Run metrics", "累计运行数据")}"><div class="metrics">
+        ${metric(t("Accepted as written", "片段原样通过率"),"shield",pct(m.acceptance_rate),unit(m.acceptance_rate),reviewNote)}
+        ${metric(t("Cost per step", "平均每步费用"),"coin",usd(m.avg_step_cost_usd),"",costNote)}
+        ${metric(t("Task success rate", "任务成功率"),"checkCircle",pct(m.task_success_rate),unit(m.task_success_rate),taskNote)}
+        </div><div class="overview-records"><section class="activity-card" id="step-activity" aria-label="${t("Activity heatmap", "调度热力图")}"></section>
+        <section class="recent"><div class="section-head"><h2>${t("Recent runs", "最近的任务")}</h2><a class="panel-link" href="${url("sessions")}">${t("View all runs", "查看全部记录")}</a></div>${runTable(data.sessions.slice(0,5))}</section></div></section>
         ${footer()}`;
   }
   function emptyRuns() {
-    if (view.scope === "demo") return `<div class="empty state-empty">${icon("list")}<strong>暂无演示记录</strong><p>运行一次离线演示，查看每步调度和审核结果。</p>${btn("运行离线演示","demo","play")}</div>`;
-    return `<div class="empty state-empty">${icon("list")}<strong>暂无实际运行</strong><p>在对话中发送消息后，可以在这里查看运行轨迹。</p><button class="panel-link" data-action="demo">先运行离线演示</button></div>`;
+    if (view.scope === "demo") return `<div class="empty state-empty">${icon("list")}<strong>${t("No demo runs yet", "还没有演示记录")}</strong><p>${t("Try the offline demo to see both models in action.", "试一次离线演示，看看两个模型怎样分工。")}</p>${btn(t("Run offline demo", "运行离线演示"),"demo","play")}</div>`;
+    return `<div class="empty state-empty">${icon("list")}<strong>${t("No runs yet", "还没有任务记录")}</strong><p>${t("Send a message to start tracking progress here.", "发出第一条消息后，就能在这里看到任务进度。")}</p><button class="panel-link" data-action="demo">${t("Try the offline demo", "试试离线演示")}</button></div>`;
   }
   function runTable(rows) {
-    if (!rows.length) return view.overview?.sessions.length ? '<div class="empty">没有匹配的运行记录</div>' : emptyRuns();
-    return `<div class="table-scroll"><table class="run-table"><thead><tr><th scope="col">任务编号</th><th scope="col">最近更新</th><th scope="col">步骤</th><th scope="col">费用</th><th scope="col">状态</th><th scope="col"><span class="sr-only">详情</span></th></tr></thead><tbody>${rows.map(s => `<tr data-run="${esc(s.id)}"><td><a class="task-title" href="${url("detail",s.id)}" title="${esc(s.id)}">${esc(s.id)}</a></td><td class="run-id"><time datetime="${esc(s.updated_at)}">${when(s.updated_at)}</time></td><td class="tiny">${count(s.steps)} 步</td><td class="run-id">${costHtml(s)}</td><td>${status(s.status)}</td><td><a class="row-open" href="${url("detail",s.id)}" aria-label="查看 ${esc(s.id)}">${icon("right")}</a></td></tr>`).join("")}</tbody></table></div>`;
+    if (!rows.length) return view.overview?.sessions.length ? '<div class="empty">'+t("No matching runs", "没有符合条件的记录")+'</div>' : emptyRuns();
+    return `<div class="table-scroll"><table class="run-table"><thead><tr><th scope="col">${t("Run ID", "任务编号")}</th><th scope="col">${t("Last updated", "最近更新")}</th><th scope="col">${t("Steps", "步骤")}</th><th scope="col">${t("Cost", "费用")}</th><th scope="col">${t("Status", "状态")}</th><th scope="col"><span class="sr-only">${t("Details", "详情")}</span></th></tr></thead><tbody>${rows.map(s => `<tr data-run="${esc(s.id)}"><td><a class="task-title" href="${url("detail",s.id)}" title="${esc(s.id)}">${esc(s.id)}</a></td><td class="run-id"><time datetime="${esc(s.updated_at)}">${when(s.updated_at)}</time></td><td class="tiny">${quantity(s.steps, "step", "步")}</td><td class="run-id">${costHtml(s)}</td><td>${status(s.status)}</td><td><a class="row-open" href="${url("detail",s.id)}" aria-label="${t("View run","查看")} ${esc(s.id)}">${icon("right")}</a></td></tr>`).join("")}</tbody></table></div>`;
   }
   function footer() {
     const modelNames = config.models ? [config.models.weak?.model,config.models.strong?.model].filter(Boolean).map(esc).join(" / ") : "";
-    return `<footer class="dashboard-foot"><span class="foot-config">${icon("chip")}${view.scope === "demo" ? "离线演示模型" : modelNames || "本地模型网关"}</span><button class="panel-link" data-action="refresh">${icon("refresh")} 刷新数据</button></footer>`;
+    return `<footer class="dashboard-foot"><span class="foot-config">${icon("chip")}${view.scope === "demo" ? t("Demo models", "离线演示模型") : modelNames || t("Local gateway", "本地模型网关")}</span><button class="panel-link" data-action="refresh">${icon("refresh")} ${t("Refresh", "刷新数据")}</button></footer>`;
   }
   function sessions() {
-    return head("运行记录","按任务编号查找运行，查看路由决定、模型调用与验收结果。",scopeControl()+btn("刷新","refresh","refresh")) +
-      `<div class="filter-bar"><label class="field">${icon("search")}<input type="search" id="session-search" placeholder="搜索任务编号" aria-label="搜索任务编号" value="${esc(view.query)}"></label><label class="select-wrap"><select data-control="status" aria-label="任务状态">${[["all","全部状态"],["open","未结项"],["success","成功"],["failed","失败"]].map(([k,v]) => `<option value="${k}" ${view.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>${icon("down")}</label></div><section id="run-list" aria-label="任务列表"></section>${footer()}`;
+    return head(t("Run history", "运行记录"),t("Search by run ID or open a run to inspect its model calls and reviews.", "按任务编号搜索。打开一条记录，查看每一步的模型调用和审核结果。"),scopeControl()+btn(t("Refresh", "刷新"),"refresh","refresh")) +
+      `<div class="filter-bar"><label class="field">${icon("search")}<input type="search" id="session-search" placeholder="${t("Search by run ID", "搜索任务编号")}" aria-label="${t("Search by run ID", "搜索任务编号")}" value="${esc(view.query)}"></label><label class="select-wrap"><select data-control="status" aria-label="${t("Run status", "任务状态")}">${[["all",t("All statuses", "全部状态")],["open",t("Unrated", "未标记")],["success",t("Passed", "成功")],["failed",t("Failed", "失败")]].map(([k,v]) => `<option value="${k}" ${view.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>${icon("down")}</label></div><section id="run-list" aria-label="${t("Runs", "任务列表")}"></section>${footer()}`;
   }
   function list() {
     const el = main.querySelector("#run-list");
@@ -209,21 +222,21 @@
     const max = Math.max(1,Math.ceil(rows.length/12));
     view.listPage = Math.min(max, Math.max(1,view.listPage));
     el.innerHTML = runTable(rows.slice((view.listPage-1)*12,view.listPage*12)) +
-      (rows.length ? `<div class="page-controls"><span class="tiny">共 ${count(rows.length)} 个运行</span><div class="card-actions"><button class="btn" data-page="-1" aria-label="上一页" ${view.listPage===1 ? "disabled" : ""}>${icon("left")}</button><span class="run-id">${view.listPage} / ${max}</span><button class="btn" data-page="1" aria-label="下一页" ${view.listPage===max ? "disabled" : ""}>${icon("right")}</button></div></div>` : "");
+      (rows.length ? `<div class="page-controls"><span class="tiny">${en ? quantity(rows.length,"run","条记录") : `共 ${count(rows.length)} 条记录`}</span><div class="card-actions"><button class="btn" data-page="-1" aria-label="${t("Previous page","上一页")}" ${view.listPage===1 ? "disabled" : ""}>${icon("left")}</button><span class="run-id">${view.listPage} / ${max}</span><button class="btn" data-page="1" aria-label="${t("Next page","下一页")}" ${view.listPage===max ? "disabled" : ""}>${icon("right")}</button></div></div>` : "");
   }
 
-  const reasonText = reason => reasons[reason] || reason || "未记录";
+  const reasonText = reason => reasons[reason] || reason || t("Not recorded", "未记录");
   function callsTable(calls) {
-    if (!calls.length) return '<p class="tiny">此步骤没有模型调用记录。</p>';
-    return `<div class="table-scroll"><table class="call-table"><thead><tr><th scope="col">阶段 / 模型</th><th scope="col">输入 token</th><th scope="col">输出 token</th><th scope="col">费用</th><th scope="col">状态</th></tr></thead><tbody>${calls.map(c => {
-      const role = c.role === "weak" ? "小模型" : c.role === "strong" ? "大模型" : "模型";
-      return `<tr><td><strong>${esc(phases[c.phase] || c.phase || "未记录")}</strong> <span class="tiny">${role}${c.attempt > 1 ? " · 第 "+count(c.attempt)+" 次" : ""}</span>${c.model ? '<small class="call-model">'+esc(c.model)+'</small>' : ""}${c.invalid_reason ? '<small class="call-error">'+esc(c.invalid_reason)+'</small>' : ""}${c.handoff_reason ? '<small class="call-model">接手理由 · '+esc(c.handoff_reason)+'</small>' : ""}</td><td class="mono">${count(c.input_tokens)}</td><td class="mono">${count(c.output_tokens)}</td><td class="mono">${usd(c.cost_usd)}</td><td>${status(c.status)}</td></tr>`;
+    if (!calls.length) return '<p class="tiny">'+t("No calls recorded for this step.", "这一步没有模型调用记录。")+'</p>';
+    return `<div class="table-scroll"><table class="call-table"><thead><tr><th scope="col">${t("Phase / model", "阶段 / 模型")}</th><th scope="col">${t("Input tokens", "输入 token")}</th><th scope="col">${t("Output tokens", "输出 token")}</th><th scope="col">${t("Cost", "费用")}</th><th scope="col">${t("Status", "状态")}</th></tr></thead><tbody>${calls.map(c => {
+      const role = c.role === "weak" ? t("Small model", "小模型") : c.role === "strong" ? t("Large model", "大模型") : t("Model", "模型");
+      return `<tr><td><strong>${esc(phases[c.phase] || c.phase || t("Not recorded", "未记录"))}</strong> <span class="tiny">${role}${c.attempt > 1 ? t(` · Attempt ${count(c.attempt)}`, ` · 第 ${count(c.attempt)} 次`) : ""}</span>${c.model ? '<small class="call-model">'+esc(c.model)+'</small>' : ""}${c.invalid_reason ? '<small class="call-error">'+esc(systemText(c.invalid_reason))+'</small>' : ""}${c.handoff_reason ? '<small class="call-model">'+t("Takeover reason", "接手原因")+' · '+esc(c.handoff_reason)+'</small>' : ""}</td><td class="mono">${count(c.input_tokens)}</td><td class="mono">${count(c.output_tokens)}</td><td class="mono">${usd(c.cost_usd)}</td><td>${status(c.status)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
   function segmentsView(step) {
     const parts = step.segments || [];
-    if (!parts.length) return '<p class="tiny">此步骤没有已记录的片段裁决。</p>';
-    return `<ul class="segment-list">${parts.map(p => `<li><div><code>${esc(p.id || "—")}</code> ${esc(p.label || p.kind || "")}</div><span class="seg-state seg-${["repaired","accepted"].includes(p.status) ? p.status : "other"}">${esc(statusNames[p.status] || p.status || "未记录")}</span>${p.reason ? '<p>'+esc(p.reason)+'</p>' : ""}</li>`).join("")}</ul>`;
+    if (!parts.length) return '<p class="tiny">'+t("No segment reviews recorded.", "这一步没有片段审核记录。")+'</p>';
+    return `<ul class="segment-list">${parts.map(p => `<li><div><code>${esc(p.id || "—")}</code> ${esc(p.label || p.kind || "")}</div><span class="seg-state seg-${["repaired","accepted"].includes(p.status) ? p.status : "other"}">${esc(statusNames[p.status] || p.status || t("Not recorded", "未记录"))}</span>${p.reason ? '<p>'+esc(systemText(p.reason))+'</p>' : ""}</li>`).join("")}</ul>`;
   }
   function tracePlot(steps, saved) {
     if (!steps.length) return "";
@@ -232,7 +245,7 @@
       {key:"strong", ...routeInfo.strong}
     ];
     const keys = steps.map(step => Object.hasOwn(routeInfo,step.route) ? step.route : "unknown");
-    if (keys.includes("unknown")) routes.push({key:"unknown",title:"路由未记录",css:"unknown"});
+    if (keys.includes("unknown")) routes.push({key:"unknown",title:t("Unknown route", "路径未知"),css:"unknown"});
     const laneFor = key => routes.findIndex(lane => lane.key === key);
     const width = steps.length * 60, height = routes.length * 38;
     const x = i => 60*i + 30, y = i => 38*laneFor(keys[i]) + 19;
@@ -250,22 +263,22 @@
         `M${from} ${y(i-1)} C${middle} ${y(i-1)},${middle} ${y(i)},${to} ${y(i)}`;
       connections += `<path data-trace-edge="${esc(ids[i])}" class="${same ? routes[laneFor(keys[i])].css : "handoff"}" d="${line}"/>`;
     }
-    const controls = steps.length > 10 ? `<label class="trace-picker">定位步骤 <select data-trace-picker>${steps.map((s,i) =>
-      `<option value="${esc(ids[i])}" ${ids[i] === selected ? "selected" : ""}>第 ${esc(ids[i])} 步 · ${routes[laneFor(keys[i])].title}</option>`).join("")}</select></label>` : "";
+    const controls = steps.length > 10 ? `<label class="trace-picker">${t("Jump to step", "定位步骤")} <select data-trace-picker>${steps.map((s,i) =>
+      `<option value="${esc(ids[i])}" ${ids[i] === selected ? "selected" : ""}>${t(`Step ${esc(ids[i])}`, `第 ${esc(ids[i])} 步`)} · ${routes[laneFor(keys[i])].title}</option>`).join("")}</select></label>` : "";
     const nodes = steps.map((s,i) => {
       const lane = routes[laneFor(keys[i])], id = esc(ids[i]);
-      const label = `第 ${id} 步，${lane.title}`;
-      return `<button type="button" class="trace-node ${lane.css}" data-trace-node="${id}" style="left:${(i+.5)/steps.length*100}%;top:${y(i)}px" aria-label="${label}，打开详情" title="${label}" aria-controls="trace-step-${id}" ${ids[i] === selected ? 'aria-current="step"' : ""} tabindex="${ids[i] === cursor ? 0 : -1}"><i aria-hidden="true"></i></button>`;
+      const label = t(`Step ${id}, ${lane.title}`,`第 ${id} 步，${lane.title}`);
+      return `<button type="button" class="trace-node ${lane.css}" data-trace-node="${id}" style="left:${(i+.5)/steps.length*100}%;top:${y(i)}px" aria-label="${label}${t(", open details","，打开详情")}" title="${label}" aria-controls="trace-step-${id}" ${ids[i] === selected ? 'aria-current="step"' : ""} tabindex="${ids[i] === cursor ? 0 : -1}"><i aria-hidden="true"></i></button>`;
     }).join("");
     const guides = routes.map((r,i) =>
       `<line x1="0" y1="${38*i+19}" x2="${width}" y2="${38*i+19}"/>`).join("");
     return `<section class="route-timeline" aria-labelledby="timeline-title">
-      <header class="timeline-head"><div><h2 id="timeline-title">路由时序</h2><p>选择节点，查看这一步的调用和审核结果。</p></div>
-      <div class="timeline-tools">${controls}<span class="timeline-total">${icon("route")}<strong>${count(switches)}</strong> ${routes.length > 3 ? "次已知路由切换" : "次路由切换"}</span><button class="chat-preview" data-action="replay">${icon("play")}回放步骤</button></div></header>
+      <header class="timeline-head"><div><h2 id="timeline-title">${t("Routing timeline", "模型切换记录")}</h2><p>${t("Select a step to see the calls and review decisions.", "点选图上的步骤，查看模型调用和审核结果。")}</p></div>
+      <div class="timeline-tools">${controls}<span class="timeline-total">${icon("route")}<strong>${count(switches)}</strong> ${routes.length > 3 ? t("known route changes","次可确认的路径切换") : t(switches === 1 ? "route change" : "route changes","次路径切换")}</span><button class="chat-preview" data-action="replay">${icon("play")}${t("Replay steps", "回放步骤")}</button></div></header>
       <div class="timeline-frame"><div class="timeline-rail" aria-hidden="true">${routes.map(r =>
-        `<div class="${r.css}"><i></i>${r.title}</div>`).join("")}<span>步骤</span></div>
+        `<div class="${r.css}"><i></i>${r.title}</div>`).join("")}<span>${t("Steps", "步骤")}</span></div>
       <div class="timeline-scroll"><div class="timeline-canvas" style="--columns:${steps.length};--plot-height:${height}px;min-width:${steps.length*46}px">
-        <div class="timeline-graph" role="group" aria-label="各步骤的模型路由，可用左右方向键选择并按回车展开">
+        <div class="timeline-graph" role="group" aria-label="${t("Select a step with the arrow keys and press Enter for details", "用左右方向键选择步骤，按回车查看详情")}">
           <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g class="timeline-guides">${guides}</g><g class="timeline-lines">${connections}</g><path class="timeline-marker" pathLength="1"/></svg>${nodes}
         </div><div class="timeline-indices" aria-hidden="true">${ids.map(id => `<span>${esc(id)}</span>`).join("")}</div>
       </div></div></div><route-replay hidden></route-replay></section>`;
@@ -322,16 +335,16 @@
 
   // Summarize recorded steps only. Playback never re-runs a tool or calls a model.
   function stepCaption(step) {
-    const labels = {read_file:"读取文件",write_file:"写入文件",edit:"编辑文件",run_tests:"运行测试",
-      glob:"查找文件",grep:"检索内容",delegate_readonly:"委派调查"};
+    const labels = {read_file:t("Read file", "读取文件"),write_file:t("Write file", "写入文件"),edit:t("Edit file", "编辑文件"),run_tests:t("Run tests", "运行测试"),
+      glob:t("Find files", "查找文件"),grep:t("Search files", "检索内容"),delegate_readonly:t("Ask a subagent", "交给子 Agent 调查")};
     const tools = [...new Set((step.segments || []).filter(s=>s.kind==="tool_call")
       .map(s=>Object.hasOwn(labels,s.label) ? labels[s.label] : s.label))];
     const fix = step.segments?.find(s=>s.status==="repaired")?.reason;
-    const verdict = step.status==="failed" ? "本步失败" : step.repaired_segments ?
-      "已修复 "+step.repaired_segments+" 个片段" : step.accepted_segments ?
-      "接受 "+step.accepted_segments+" 个片段" : "";
+    const verdict = step.status==="failed" ? t("Step failed", "这一步失败了") : step.repaired_segments ?
+      t(`Revised ${quantity(step.repaired_segments,"segment","段")}`,`已修复 ${step.repaired_segments} 个片段`) : step.accepted_segments ?
+      t(`Accepted ${quantity(step.accepted_segments,"segment","段")} as written`,`${step.accepted_segments} 个片段原样通过`) : "";
     const reason = verdict && step.reason==="review boundary" ? "" : reasonText(step.reason);
-    return [step.worker==="delegate" ? "子 Agent" : "",tools.join("、"),reason,verdict,fix].filter(Boolean).join(" · ");
+    return [step.worker==="delegate" ? t("Subagent", "子 Agent") : "",tools.join(en ? ", " : "、"),reason,verdict,systemText(fix)].filter(Boolean).join(" · ");
   }
 
   // Only fetch telemetry for the open conversation when it records a new step.
@@ -340,10 +353,10 @@
       this.trigger = trigger;
       trigger.setAttribute("aria-expanded","true");
       this.hidden = false;
-      this.innerHTML = `<header><h2>运行轨迹</h2><button class="chat-quiet" aria-label="关闭轨迹">${icon("x")}</button></header>
-        <div class="drawer-totals" role="status">正在读取步骤…</div>
+      this.innerHTML = `<header><h2>${t("Run trace", "运行轨迹")}</h2><button class="chat-quiet" aria-label="${t("Close trace", "关闭轨迹")}">${icon("x")}</button></header>
+        <div class="drawer-totals" role="status">${t("Loading steps…", "正在读取步骤…")}</div>
         <div class="drawer-steps"></div>
-        <a href="${url("detail",chat.id,"live")}">查看完整记录${icon("right")}</a>`;
+        <a href="${url("detail",chat.id,"live")}">${t("View full run", "查看完整记录")}${icon("right")}</a>`;
       const close = this.querySelector("button");
       close.onclick = ()=>this.close();
       close.focus({preventScroll:true});
@@ -360,7 +373,7 @@
       this.last = key;
       const totals = this.querySelector(".drawer-totals");
       if (!routes.length) {
-        totals.textContent = "等待首个调度步骤";
+        totals.textContent = t("Waiting for the first step", "等待第一步执行");
         return;
       }
       this.req?.abort();
@@ -369,24 +382,24 @@
         const data = await api("/api/sessions/"+encodeURIComponent(chat.id),{signal:req.signal});
         if (req.signal.aborted) return;
         const calls = data.steps.flatMap(s=>s.calls || []);
-        totals.innerHTML = `<span>${count(data.steps.length)} 步 · ${count(calls.length)} 次调用</span><span>预估 ${costHtml(data)}</span>`;
+        totals.innerHTML = `<span>${quantity(data.steps.length,"step","步")} · ${quantity(calls.length,"call","次调用")}</span><span>${t("Est.", "预估")} ${costHtml(data)}</span>`;
         const list = this.querySelector(".drawer-steps");
         const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
         // Append completed steps; preserve expansions, keyboard focus and scroll position.
         for (const s of data.steps.slice(list.childElementCount)) {
           const lane = routeInfo[s.route];
           list.insertAdjacentHTML("beforeend",`<details class="drawer-step ${lane?.css || ""}">
-            <summary><strong>${String(s.index).padStart(2,"0")} · ${lane?.title || "未记录路径"}</strong>
+            <summary><strong>${String(s.index).padStart(2,"0")} · ${lane?.title || t("Unknown route", "路径未知")}</strong>
             <span>${ms(s.duration_ms)} ${icon("down")}</span><p>${esc(stepCaption(s))}</p></summary>
             ${(s.calls || []).map(call=>`<div class="drawer-call">
               <div>${esc(phases[call.phase] || call.phase)} · ${esc(statusNames[call.status] || call.status)}</div>
-              <b>${esc(call.model)}</b><small>输入 ${count(call.input_tokens)} · 输出 ${count(call.output_tokens)} token · ${costHtml(call)}</small>
+              <b>${esc(call.model)}</b><small>${t("In", "输入")} ${count(call.input_tokens)} · ${t("Out", "输出")} ${count(call.output_tokens)} token · ${costHtml(call)}</small>
             </div>`).join("")}</details>`);
         }
         if (follow) list.scrollTop = list.scrollHeight;
       } catch(error) {
         if (!req.signal.aborted) {
-          totals.textContent = "无法读取轨迹 · "+error.message;
+          totals.textContent = t("Couldn’t load the trace · ", "未能加载运行轨迹 · ")+error.message;
           this.last = null;
         }
       }
@@ -416,14 +429,14 @@
         const data = await api("/api/sessions/"+encodeURIComponent(demo.session_id)+"?scope=demo");
         if (this.isConnected && trigger.isConnected && !this.closest("[hidden].chat-empty-view")) this.start(data,trigger);
       } catch (error) {
-        if (this.isConnected) info("离线演示未完成 · "+error.message);
+        if (this.isConnected) info(t("The offline demo did not finish · ", "离线演示未完成 · ")+error.message);
       } finally {
         trigger.disabled = false;
         trigger.removeAttribute("aria-busy");
       }
     }
     start(data,trigger) {
-      if (!data?.steps?.length) return info("还没有可回放的步骤");
+      if (!data?.steps?.length) return info(t("No steps to replay yet", "还没有可回放的步骤"));
       this.trigger = trigger;
       trigger.setAttribute("aria-expanded","true");
       this.steps = data.steps;
@@ -431,15 +444,15 @@
       this.hidden = false;
       this.innerHTML = `<div class="replay-bar">
         <div class="replay-controls">
-          <button data-move="prev" aria-label="上一步">${icon("left")}</button>
+          <button data-move="prev" aria-label="${t("Previous step", "上一步")}">${icon("left")}</button>
           <button data-move="play"></button>
-          <button data-move="next" aria-label="下一步">${icon("right")}</button>
+          <button data-move="next" aria-label="${t("Next step", "下一步")}">${icon("right")}</button>
         </div>
         <div class="replay-summary" role="status" aria-atomic="true"></div>
-        ${this.diagram ? `<a href="${url("detail",data.id,"demo")}">查看记录${icon("right")}</a>` : ""}
-        <button data-move="close" aria-label="关闭回放">${icon("x")}</button>
+        ${this.diagram ? `<a href="${url("detail",data.id,"demo")}">${t("View run", "查看记录")}${icon("right")}</a>` : ""}
+        <button data-move="close" aria-label="${t("Close replay", "关闭回放")}">${icon("x")}</button>
       </div>
-      <input type="range" min="1" max="${this.steps.length}" step="1" aria-label="定位回放步骤">`;
+      <input type="range" min="1" max="${this.steps.length}" step="1" aria-label="${t("Jump to step", "定位回放步骤")}">`;
       this.life = new AbortController();
       const options = {signal:this.life.signal};
       this.diagram?.addEventListener("instrument-select",()=>this.close(true),options);
@@ -463,7 +476,7 @@
     }
     setPlayButton() {
       const play = this.querySelector("[data-move=play]");
-      const label = this.timer ? "暂停回放" : this.pos===this.steps.length-1 ? "重新回放" : "播放步骤";
+      const label = this.timer ? t("Pause", "暂停回放") : this.pos===this.steps.length-1 ? t("Replay", "重新回放") : t("Play", "播放步骤");
       play.setAttribute("aria-label",label);
       play.title = label;
       play.innerHTML = icon(this.timer ? "pause" : "play");
@@ -480,8 +493,8 @@
       if (!step) return;
       const lane = routeInfo[step.route];
       const last = pos===this.steps.length-1;
-      const progress = "第 "+(pos+1)+" / "+this.steps.length+" 步";
-      const title = (this.diagram ? "离线演示 · " : "")+progress+" · "+(lane?.title || "未记录路径");
+      const progress = t(`Step ${pos+1} of ${this.steps.length}`, `第 ${pos+1} / ${this.steps.length} 步`);
+      const title = (this.diagram ? t("Offline demo · ", "离线演示 · ") : "")+progress+" · "+(lane?.title || t("Unknown route", "路径未知"));
       const caption = stepCaption(step);
       this.className = lane?.css || "unknown";
       this.querySelector(".replay-summary").innerHTML = `<strong>${esc(title)}</strong><span title="${esc(caption)}">${esc(caption)}</span>`;
@@ -523,31 +536,31 @@
     const calls = step.calls || [];
     const repairs = calls.filter(c => c.phase === "postcheck_repair").length;
     const invalid = calls.filter(c => c.phase === "review" && c.status === "invalid").length;
-    const summary = [step.reviewed_segments > 0 ? "审核 "+count(step.reviewed_segments)+" 段" : "", step.repaired_segments > 0 ? "审中修复 "+count(step.repaired_segments)+" 段" : "", repairs ? "验证后局修 "+count(repairs)+" 次" : "", invalid ? "无效裁决 "+count(invalid)+" 次" : ""].filter(Boolean).join(" · ");
+    const summary = [step.reviewed_segments > 0 ? t(`${count(step.reviewed_segments)} reviewed`, `审核 ${count(step.reviewed_segments)} 段`) : "", step.repaired_segments > 0 ? t(`${count(step.repaired_segments)} revised`, `审核时修复 ${count(step.repaired_segments)} 段`) : "", repairs ? t(quantity(repairs,"follow-up fix","次"), `验证后修复 ${count(repairs)} 次`) : "", invalid ? t(quantity(invalid,"invalid review","次"), `审核结果无效 ${count(invalid)} 次`) : ""].filter(Boolean).join(" · ");
     return `<details class="trace-step" id="trace-step-${esc(step.index)}" data-step="${esc(step.index)}" ${open ? "open" : ""}><summary>
       <span class="step-index">${String(step.index).padStart(2,"0")}</span><span class="step-name">${routeTag(step.route)}<span class="step-reason">${esc(reasonText(step.reason))}</span></span>
       <span class="step-meta">${step.status === "failed" ? status("failed") : ""} <span class="mono">${ms(step.duration_ms)}</span><span class="mono">${costHtml(step)}</span></span>${icon("down")}</summary>
-      <div class="step-body"><div class="step-context"><time datetime="${esc(step.created_at)}">${when(step.created_at)}</time>${step.worker === "delegate" ? '<span>子 Agent</span>' : ""}<span>${count(calls.length)} 次模型调用</span>${summary ? '<span>'+summary+'</span>' : ""}<button type="button" class="trace-return" data-trace-return="${esc(step.index)}">返回图中此步</button></div>
-      <h3>模型调用</h3>${callsTable(calls)}<h3>片段与审核结果</h3>${segmentsView(step)}</div></details>`;
+      <div class="step-body"><div class="step-context"><time datetime="${esc(step.created_at)}">${when(step.created_at)}</time>${step.worker === "delegate" ? `<span>${t("Subagent","子 Agent")}</span>` : ""}<span>${quantity(calls.length,"model call","次模型调用")}</span>${summary ? '<span>'+summary+'</span>' : ""}<button type="button" class="trace-return" data-trace-return="${esc(step.index)}">${t("Show on timeline", "在图中定位")}</button></div>
+      <h3>${t("Model calls", "模型调用")}</h3>${callsTable(calls)}<h3>${t("Segment reviews", "片段审核结果")}</h3>${segmentsView(step)}</div></details>`;
   }
   function detail(data, opened, plotState) {
     const steps = data.steps;
     const calls = steps.flatMap(s => s.calls || []);
     const reviews = calls.filter(c => c.phase === "review").length;
     const repairs = calls.filter(c => c.phase === "postcheck_repair").length;
-    const partial = data.unpriced_steps ? count(data.unpriced_steps)+" 步未完整计价" : view.scope==="demo" ? "按演示单价估算 · USD" : "按已记录用量估算 · USD";
-    return head("运行详情",esc(data.id),btn("刷新","refresh","refresh"),true) +
-      `<div class="trace-info"><div>${status(data.status)}<span>创建于 <time>${when(data.created_at)}</time></span><span>更新于 <time>${when(data.updated_at)}</time></span>${data.elapsed_ms == null ? "" : "<span>端到端 " + ms(data.elapsed_ms) + "</span>"}</div>
-        <label class="select-wrap"><select data-control="outcome" aria-label="标记任务结果">${[["open","标记为未结项"],["success","标记为成功"],["failed","标记为失败"]].map(([k,v]) => `<option value="${k}" ${k === data.status ? "selected" : ""}>${v}</option>`).join("")}</select>${icon("down")}</label></div>
-      <section class="metrics detail-metrics" aria-label="运行统计">${metric("调度步骤","route",count(steps.length),"步",count(calls.length)+" 次模型调用")}
-      ${metric("审核与局修","layers",count(reviews),"次审核",count(repairs)+" 次验证后修复")}
-      ${metric("任务费用","coin",costHtml(data),"",partial)}</section>
+    const partial = data.unpriced_steps ? t(`Missing costs for ${quantity(data.unpriced_steps,"step","步")}`, `${count(data.unpriced_steps)} 步的费用不完整`) : view.scope==="demo" ? t("Simulated prices · USD", "按演示单价估算 · USD") : t("Based on recorded usage · USD", "按已记录用量估算 · USD");
+    return head(t("Run details", "运行详情"),esc(data.id),btn(t("Refresh", "刷新"),"refresh","refresh"),true) +
+      `<div class="trace-info"><div>${status(data.status)}<span>${t("Created", "创建于")} <time>${when(data.created_at)}</time></span><span>${t("Updated", "更新于")} <time>${when(data.updated_at)}</time></span>${data.elapsed_ms == null ? "" : "<span>" + t("Elapsed ", "总耗时 ") + ms(data.elapsed_ms) + "</span>"}</div>
+        <label class="select-wrap"><select data-control="outcome" aria-label="${t("Set outcome", "标记任务结果")}">${[["open",t("Unrated", "未标记")],["success",t("Mark as passed", "标记为成功")],["failed",t("Mark as failed", "标记为失败")]].map(([k,v]) => `<option value="${k}" ${k === data.status ? "selected" : ""}>${v}</option>`).join("")}</select>${icon("down")}</label></div>
+      <section class="metrics detail-metrics" aria-label="${t("Run metrics", "运行统计")}">${metric(t("Steps", "调度步骤"),"route",count(steps.length),t("","步"),quantity(calls.length,"model call","次模型调用"))}
+      ${metric(t("Reviews and fixes", "审核与修复"),"layers",count(reviews),t(reviews === 1 ? "review" : "reviews","次审核"),t(quantity(repairs,"follow-up fix","次"), `验证后修复 ${count(repairs)} 次`))}
+      ${metric(t("Estimated cost", "预估费用"),"coin",costHtml(data),"",partial)}</section>
       ${tracePlot(steps,plotState)}
-      <section class="trace-panel"><div class="section-head"><h2>步骤轨迹</h2><span class="tiny">按执行顺序</span></div>
+      <section class="trace-panel"><div class="section-head"><h2>${t("Step details", "步骤轨迹")}</h2><span class="tiny">${t("In order", "按执行顺序")}</span></div>
         ${steps.length ? '<trace-filter></trace-filter>' : ""}
         ${steps.length ? steps.map((s,i) => stepView(s,opened ? opened.has(String(s.index)) : i === 0)).join("") :
-        '<div class="state-empty empty">'+icon("clock")+'<strong>等待首个调度步骤</strong><p>收到客户端请求后会自动更新。</p></div>'}</section>
-      <footer class="dashboard-foot"><a class="panel-link" href="${url("sessions")}">返回运行记录</a><span>${scopeNames[view.scope]}</span></footer>`;
+        '<div class="state-empty empty">'+icon("clock")+'<strong>'+t("Waiting for the first step", "等待第一步执行")+'</strong><p>'+t("This page updates as calls come in.", "有新的调用记录时，页面会自动更新。")+'</p></div>'}</section>
+      <footer class="dashboard-foot"><a class="panel-link" href="${url("sessions")}">${t("Back to run history", "返回运行记录")}</a><span>${scopeNames[view.scope]}</span></footer>`;
   }
   function paint(restore = false) {
     const opened = restore && view.page === "detail" ? new Set([...main.querySelectorAll("details[open]")].map(d => d.dataset.step)) : null;
@@ -592,7 +605,7 @@
     }
     const filter = main.querySelector("trace-filter");
     if (filter) filter.steps = view.detail.steps;
-    document.title = ({overview:"调度总览",sessions:"运行记录",detail:"运行详情"})[view.page] + " · SpecHarness";
+    document.title = ({overview:t("Overview", "调度总览"),sessions:t("Run history", "运行记录"),detail:t("Run details", "运行详情")})[view.page] + " · SpecHarness";
     navbar();
     document.querySelectorAll('[data-action="demo"]').forEach(b => b.disabled = demoPending);
     if (focusSearch || search) {
@@ -624,12 +637,12 @@
     if (target.page === "chat") {
       ++pending;
       navbar();
-      document.title = "对话 · SpecHarness";
+      document.title = t("Chat · SpecHarness", "对话 · SpecHarness");
       await window.SpecHarnessChat.mount(main,target.id);
       return;
     }
     if (changed || !signature) main.setAttribute("aria-busy","true");
-    if (changed) main.innerHTML = '<div class="initial-loading" role="status">正在读取运行数据…</div>';
+    if (changed) main.innerHTML = '<div class="initial-loading" role="status">'+t("Loading runs…","正在读取运行数据…")+'</div>';
     const rev = ++pending;
     try {
       const suffix = "?scope="+view.scope;
@@ -647,9 +660,9 @@
     } catch(error) {
       if (rev !== pending) return;
       main.setAttribute("aria-busy","false");
-      if (quiet && signature) { info("自动刷新未完成 · "+error.message); return; }
+      if (quiet && signature) { info(t("Couldn’t refresh · ", "自动刷新失败 · ")+error.message); return; }
       signature = "";
-      main.innerHTML = head("无法读取运行数据",esc(error.message),btn("重试","refresh","refresh")) + '<a class="panel-link" href="'+url("overview")+'">返回调度总览</a>';
+      main.innerHTML = head(t("Couldn’t load run history", "无法加载运行记录"),esc(error.message),btn(t("Retry", "重试"),"refresh","refresh")) + '<a class="panel-link" href="'+url("overview")+'">'+t("Back to overview","返回调度总览")+'</a>';
     }
   }
   async function runDemo() {
@@ -657,13 +670,13 @@
     guide.close();
     demoPending = true;
     document.querySelectorAll('[data-action="demo"]').forEach(b => b.disabled = true);
-    info("正在本地执行离线演示…");
+    info(t("Running the offline demo…", "正在运行离线演示…"));
     try {
       const result = await api("/api/demo",{method:"POST"});
-      if (!result.session_id) throw new Error("服务未返回演示任务编号。");
+      if (!result.session_id) throw new Error(t("The demo didn’t return a run ID.", "没有收到演示任务编号。"));
       openSession(result.session_id,"demo");
-      info("离线演示已完成");
-    } catch(e) { info("演示未完成 · "+e.message); }
+      info(t("Offline demo complete", "离线演示已完成"));
+    } catch(e) { info(t("Demo stopped · ", "演示未完成 · ")+e.message); }
     finally {
       demoPending = false;
       document.querySelectorAll('[data-action="demo"]').forEach(b => b.disabled = false);
@@ -679,7 +692,7 @@
     if (guide.open) guide.close();
     closeMenu();
     if (typeof window.SpecHarnessSetup?.open === "function") window.SpecHarnessSetup.open(target);
-    else info("配置面板暂时无法载入，请刷新页面。");
+    else info(t("Couldn’t open model settings. Refresh the page and try again.", "无法打开模型配置，请刷新页面后重试。"));
   }
   function closeMenu() {
     document.body.classList.remove("nav-open");
@@ -749,7 +762,7 @@
       el.disabled = true;
       try {
         await api("/api/sessions/"+encodeURIComponent(id)+"/outcome?scope="+scope,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:el.value})});
-        info("任务结果已更新");
+        info(t("Run outcome updated", "任务结果已更新"));
       } catch(error) {info(error.message);}
       finally {if (view.id === id && view.scope === scope) await load();}
     }

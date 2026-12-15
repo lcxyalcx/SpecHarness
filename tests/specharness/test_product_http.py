@@ -291,6 +291,8 @@ def test_demo_is_isolated_and_uses_real_tools(tmp_path):
         parser.close()
         assert {
             "/static/style.css",
+            "/static/i18n.js",
+            "/static/source-serif-4.woff2",
             "/static/app.js",
             "/static/workbench.css",
             "/static/trace-filter.js",
@@ -300,7 +302,12 @@ def test_demo_is_isolated_and_uses_real_tools(tmp_path):
             "/static/evaluation.js",
             "/static/evaluation.css",
         } <= assets
-        types = {"css": "text/css", "js": "text/javascript", "svg": "image/svg+xml"}
+        types = {
+            "css": "text/css",
+            "js": "text/javascript",
+            "svg": "image/svg+xml",
+            "woff2": "font/woff2",
+        }
         for path in sorted(assets):
             status, headers, body = http(base, path)
             assert status == 200 and body, path

@@ -68,8 +68,8 @@ def test_exact_pairs_only_for_success_and_cost():
     assert diff["cost_case_ids"] == ["both"]
     assert diff["cost_savings_usd"] == 1 and diff["cost_savings_rate"] == 0.25
     assert diff["avg_step_cost_delta_usd"] == -1
-    assert "找不到 session" in compare.render(report)
-    assert "任务尚未标记结果" in compare.render(report)
+    assert "Session not found." in compare.render(report)
+    assert "No outcome recorded yet." in compare.render(report)
 
 
 def test_zero_price_unknown_cost_and_missing_counts_remain_distinct():
@@ -184,6 +184,9 @@ def test_classify_actual_policy_for_old_new_and_failed_sessions():
     sessions["old-adaptive"]["steps"][0]["reason"] = "explicit review route"
     report = compare.compare(manifest, sessions.get)
     assert "显式强制" in report["cases"][0]["arms"]["adaptive"]["issue"]
+    display = compare.render(report)
+    assert "forced a route" in display and "verifiable route" in display
+    assert display.isascii()
     assert "核验" in report["cases"][1]["arms"]["weak_only"]["issue"]
     sessions["failed-weak_only"]["steps"].extend(sessions["old-weak_only"]["steps"])
     mixed = compare.compare(manifest, sessions.get)
@@ -194,7 +197,7 @@ def test_case_duplicate_or_reused_session_rejected_before_fetch():
     a, b = case("a"), case("b")
     b["adaptive"] = a["weak_only"]
     for rows in ([a, a], [a, b]):
-        with pytest.raises(ValueError, match="重复"):
+        with pytest.raises(ValueError, match="Duplicate"):
             compare.compare({"cases": rows}, lambda _: pytest.fail("requested invalid manifest"))
 
 

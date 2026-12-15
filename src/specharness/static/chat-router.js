@@ -1,17 +1,18 @@
 (() => {
   "use strict";
+  const { t } = window.SpecI18n;
 
   const lanes = [
-    {id:"weak", label:"小模型直出", face:"DIRECT", color:"#aa502b", pale:"#f7d4a0",
-      info:"由小模型完成当前步骤，适用于读取文件等低风险操作。",
+    {id:"weak", label:t("Small model", "小模型直出"), face:"DIRECT", color:"#aa502b", pale:"#f7d4a0",
+      info:t("The small model handles routine work like reading files.", "读取文件等简单操作，可以直接交给小模型。"),
       socket:[112,108], route:"M272 147 237 164H210L153 135H133L112 124",
       point:-151, glyph:"M2 -9 -7 1h5l-1 8 10-12H1z"},
-    {id:"review", label:"大模型审核", face:"REVIEW", color:"#387557", pale:"#c2e3b4",
-      info:"小模型起草，大模型检查选中的片段，并在需要时局部修复。",
+    {id:"review", label:t("Review", "大模型审核"), face:t("VERIFY", "REVIEW"), color:"#387557", pale:"#c2e3b4",
+      info:t("The small model drafts a response. The large model checks selected parts and fixes errors.", "小模型先起草，大模型复核选中的片段，只修改有问题的地方。"),
       socket:[535,56], route:"M374 136 407 117H437L485 89H508L535 74",
       point:-35, glyph:"M-6 -5h10v9H-6z M-1 -8h9v8"},
-    {id:"strong", label:"大模型接手", face:"EXPERT", color:"#75568c", pale:"#e4c9f4",
-      info:"当步骤需要升级时，大模型接手当前步骤并直接生成结果。",
+    {id:"strong", label:t("Takeover", "大模型接手"), face:"EXPERT", color:"#75568c", pale:"#e4c9f4",
+      info:t("The large model takes over for high-risk steps or after repeated tool failures.", "遇到高风险操作，或工具连续出错时，由大模型接手。"),
       socket:[540,165], route:"M389 158 414 172H438L471 191H509L540 181",
       point:33, glyph:"m0 -8 8 4v8l-8 4-8-4v-8z M-8 -4 0 0l8-4 M0 0v8"}
   ];
@@ -186,7 +187,7 @@
       if(!this.hasChildNodes()){
         const id="ri-"+(++serial)+"-";
         const art=scene().replaceAll("@",id);
-        this.innerHTML='<div class="ri-frame" role="group" aria-label="三路调度示意，选择路由查看工作方式">'+art+'<div class="ri-choices">'+lanes.map(button).join("")+'</div></div><div class="ri-readout" aria-live="polite" aria-atomic="true"></div>';
+        this.innerHTML='<div class="ri-frame" role="group" aria-label=t("Select a route to see how the models work together", "选择一条路径，了解模型如何分工")>'+art+'<div class="ri-choices">'+lanes.map(button).join("")+'</div></div><div class="ri-readout" aria-live="polite" aria-atomic="true"></div>';
       }
       this.configureMode();
       this.life?.abort();
@@ -233,7 +234,7 @@
     }
     configureMode(){
       const overview=this.hasAttribute("overview");
-      this.querySelector(".ri-frame").setAttribute("aria-label",overview?"按执行路线筛选调度数据":"三路调度示意，选择路由查看工作方式");
+      this.querySelector(".ri-frame").setAttribute("aria-label",overview?t("Filter activity by route", "按模型分工筛选调度数据"):t("Select a route to see how the models work together", "选择一条路径，了解模型如何分工"));
       const readout=this.querySelector(".ri-readout");
       if(overview)readout?.remove();
       else if(!readout){
@@ -262,8 +263,8 @@
         const lane=lanes[index];
         const percent=this.distribution?.[lane.id] || "—";
         button.querySelector(".ri-eng").textContent=percent;
-        const action=this.dataset.selected===lane.id?"取消筛选，显示全部路线":"筛选此路线";
-        button.setAttribute("aria-label",lane.label+"，占比"+(percent==="—"?"暂无数据":percent)+"，"+action);
+        const action=this.dataset.selected===lane.id?t("Clear filter", "取消筛选，查看全部路径"):t("Show this route only", "只看这条路径");
+        button.setAttribute("aria-label",lane.label+(percent==="—"?t(", no data", "，暂无数据"):t(", share ", "，占比 ")+percent)+t(", ", "，")+action);
       });
     }
     activate(key,toggle=true){

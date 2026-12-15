@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f6">
-  <title>对话 · SpecHarness</title>
+  <title>Chat · SpecHarness</title>
   <link rel="icon" type="image/svg+xml" href="/static/mark.svg">
+  <link rel="preload" href="/static/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/chat.css">
   <link rel="stylesheet" href="/static/chat-router.css">
@@ -14,6 +15,7 @@
   <link rel="stylesheet" href="/static/evaluation.css">
   <link rel="stylesheet" href="/static/workbench.css">
   <link rel="stylesheet" href="/static/templates.css">
+  <script src="/static/i18n.js" defer></script>
   <script src="/static/trace-filter.js" defer></script>
   <script src="/static/activity.js" defer></script>
   <script src="/static/evaluation.js" defer></script>
@@ -25,39 +27,40 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#main">跳至主要内容</a>
+  <a class="skip" href="#main" data-zh="跳至主要内容">Skip to content</a>
   <header class="masthead">
     <div class="masthead-inner">
-      <a class="brand" href="#chat" data-nav="chat" aria-label="SpecHarness 对话首页">
+      <a class="brand" href="#chat" data-nav="chat" aria-label="SpecHarness home" data-zh-label="SpecHarness 对话首页">
         <img src="/static/mark.svg" width="33" height="33" alt=""><span lang="en">SpecHarness</span>
       </a>
-      <nav class="site-nav" id="site-nav" aria-label="主导航">
-        <a class="nav-item" href="#chat" data-nav="chat"><i data-glyph="chat"></i>对话</a>
-        <a class="nav-item" href="#overview" data-nav="overview"><i data-glyph="route"></i>调度总览</a>
-        <a class="nav-item" href="#sessions" data-nav="sessions"><i data-glyph="activity"></i>运行记录</a>
-        <button type="button" class="nav-item" data-setup="models"><i data-glyph="slides"></i>模型配置</button>
+      <nav class="site-nav" id="site-nav" aria-label="Main navigation" data-zh-label="主导航">
+        <a class="nav-item" href="#chat" data-nav="chat"><i data-glyph="chat"></i><span data-zh="对话">Chat</span></a>
+        <a class="nav-item" href="#overview" data-nav="overview"><i data-glyph="route"></i><span data-zh="调度总览">Overview</span></a>
+        <a class="nav-item" href="#sessions" data-nav="sessions"><i data-glyph="activity"></i><span data-zh="运行记录">Run history</span></a>
+        <button type="button" class="nav-item" data-setup="models"><i data-glyph="slides"></i><span data-zh="模型配置">Model settings</span></button>
+        <button type="button" class="nav-item language-switch" id="language-switch" lang="zh-CN" aria-label="Switch to Simplified Chinese">中文</button>
       </nav>
       <div class="top-actions">
-        <button type="button" class="search-shortcut" data-action="search" aria-label="搜索运行">
-          <i data-glyph="search"></i><span>搜索运行</span><kbd>Ctrl K</kbd>
+        <button type="button" class="search-shortcut" data-action="search" aria-label="Search runs" data-zh-label="搜索记录">
+          <i data-glyph="search"></i><span data-zh="搜索记录">Search runs</span><kbd>Ctrl K</kbd>
         </button>
-        <button type="button" class="help-button" data-action="help" aria-label="使用说明" title="使用说明"><i data-glyph="help"></i></button>
-        <button type="button" class="mobile-menu" data-action="menu" aria-controls="site-nav" aria-expanded="false" aria-label="切换导航"><i data-glyph="menu"></i></button>
+        <button type="button" class="help-button" data-action="help" aria-label="Help" data-zh-label="使用说明" title="Help" data-zh-title="使用说明"><i data-glyph="help"></i></button>
+        <button type="button" class="mobile-menu" data-action="menu" aria-controls="site-nav" aria-expanded="false" aria-label="Toggle navigation" data-zh-label="切换导航"><i data-glyph="menu"></i></button>
       </div>
     </div>
   </header>
-  <button type="button" class="mobile-shade" data-action="menu" aria-label="关闭导航"></button>
-  <main id="main" tabindex="-1" aria-busy="true"><div class="initial-loading" role="status">正在打开工作区…</div></main>
+  <button type="button" class="mobile-shade" data-action="menu" aria-label="Close navigation" data-zh-label="关闭导航"></button>
+  <main id="main" tabindex="-1" aria-busy="true"><div class="initial-loading" role="status" data-zh="正在加载工作区…">Loading workspace…</div></main>
   <dialog class="guide-dialog" id="guide" aria-labelledby="guide-heading">
-    <div class="guide-head"><h2 id="guide-heading">使用 SpecHarness</h2><button class="icon-btn" data-action="close-help" aria-label="关闭使用说明"><i data-glyph="x"></i></button></div>
+    <div class="guide-head"><h2 id="guide-heading" data-zh="快速上手">Getting started</h2><button class="icon-btn" data-action="close-help" aria-label="Close help" data-zh-label="关闭使用说明"><i data-glyph="x"></i></button></div>
     <ol class="guide-steps">
-      <li><strong>配置模型</strong><p>在模型配置中填写大小模型的服务地址和模型 ID。填写单价后，控制台会按调用用量估算费用。</p><button class="panel-link" data-setup="models">打开模型配置</button></li>
-      <li><strong>开始对话或编码</strong><p>直接输入问题即可对话。需要处理文件时，先绑定本机项目的绝对路径。待确认的工具操作会出现在对话中。</p><a class="panel-link" data-action="open-chat" href="#chat">打开对话</a></li>
-      <li><strong>跟进任务</strong><p>在会话历史按运行中、待确认或已结束筛选。打开会话的「产出」查看代码、变更和工具记录，可跳回原消息处理授权。</p></li>
-      <li><strong>查看运行轨迹</strong><p>点开运行记录可查看每步的执行模型、送审片段、局部修复和费用。离线演示单独保存在演示视图。</p><button class="panel-link" data-action="demo">运行离线演示</button></li>
+      <li><strong data-zh="配置模型">Connect your models</strong><p data-zh="分别填入小模型和大模型的服务地址、模型 ID。填好单价后，就能看到每次调用的预估费用。">Enter the URL and model ID for each model. Add token prices to see estimated costs.</p><button class="panel-link" data-setup="models" data-zh="打开模型配置">Open model settings</button></li>
+      <li><strong data-zh="提问或修改代码">Ask a question or work on code</strong><p data-zh="可以直接提问。要读写代码，先点「绑定项目」选择本机目录。修改文件或运行测试前，请在对话里确认操作。">Start a chat, or choose Attach project to work with local files. Review requests to edit files or run tests in the chat.</p><a class="panel-link" data-action="open-chat" href="#chat" data-zh="打开对话">Open chat</a></li>
+      <li><strong data-zh="处理待确认的操作">Review pending requests</strong><p data-zh="在会话历史里选「待确认」，打开对话查看操作请求。也可以从「产出」查看改动，再回到原消息允许或拒绝。">Filter your chats to find requests waiting for approval. Open Outputs to inspect a change, then return to the request to approve or decline it.</p></li>
+      <li><strong data-zh="看模型如何分工">See how the models work together</strong><p data-zh="在「运行记录」里查看每一步用了哪个模型、改了什么、花了多少钱。也可以先试试离线演示，无需配置模型。">Run history shows which model handled each step, what changed and the estimated cost. Try the offline demo without connecting a model.</p><button class="panel-link" data-action="demo" data-zh="运行离线演示">Run offline demo</button></li>
     </ol>
   </dialog>
   <div id="notice" role="status" aria-live="polite"></div>
-  <noscript><p>请启用 JavaScript 以使用 SpecHarness 控制台。</p></noscript>
+  <noscript><p>Enable JavaScript to open SpecHarness.</p></noscript>
 </body>
 </html>

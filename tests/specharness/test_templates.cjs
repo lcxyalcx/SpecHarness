@@ -33,8 +33,78 @@ const {chromium} = require("playwright");
   const markdown = "## 待检查\n\n" + hostile + "\n";
   const storage = "specharness.taskTemplates.v1";
 
+  async function checkSettings(english) {
+    await page.evaluate(() => window.SpecHarnessSetup.open());
+    const settings = loc(".shs-window");
+    await settings.locator("#shs-model-form").waitFor();
+    await matches(settings.locator("h2"), english ? "Model settings" : "模型配置");
+    const tabs = settings.getByRole("tab");
+    assert.deepEqual(await tabs.allTextContents(), english
+      ? ["Small model", "Large model", "Routing"] : ["小模型", "大模型", "调度策略"]);
+    await matches(settings.locator('[data-shs="test-weak"]'), english ? "Test connection" : "测试连接");
+    await matches(settings.locator('[type="submit"]'), english ? "Save settings" : "保存配置");
+    for (const width of [1260, 320]) {
+      await page.setViewportSize({width, height: 740});
+      for (const name of ["weak", "strong", "policy"]) {
+        await settings.locator(`[data-tab="${name}"]`).click();
+        await fits(settings);
+        await fits(settings.locator(".shs-scroll"));
+        await fits(settings.locator(`[data-panel="${name}"]`));
+      }
+    }
+    await settings.locator(".shs-close").click();
+    await page.setViewportSize({width: 1260, height: 800});
+  }
+
   try {
+    // A fresh browser should open in English without any preference.
     await page.goto(origin + "/#chat");
+    await trigger.waitFor();
+    await matches(trigger, "Templates");
+    await checkSettings(true);
+    await trigger.click();
+    await matches(action("insert"), "Insert into draft");
+    const builtIns = loc('[data-template-list="built-in"] button');
+    assert.deepEqual(await builtIns.allTextContents(), [
+      "Explain code", "Diagnose an error", "Review changes", "Plan tests",
+    ]);
+    for (const button of await builtIns.all()) {
+      await button.click();
+      assert.doesNotMatch(await preview.innerText(), /\p{Script=Han}/u);
+    }
+    const [englishFile] = await Promise.all([page.waitForEvent("download"), action("export").click()]);
+    assert.equal(englishFile.suggestedFilename(), "spec-template-Plan tests.md");
+    assert.equal(await readFile(await englishFile.path(), "utf-8"), await preview.textContent());
+    await picker.setInputFiles({name: "bad.md", mimeType: "text/markdown", buffer: Buffer.from([0xff])});
+    await status.getByText(/Save it as UTF-8/).waitFor();
+    await action("new").click();
+    await selectTitle.fill("自定义 — My work");
+    await templateBody.fill(markdown);
+    await dialog.getByRole("button", {name: "Save template"}).click();
+    await matches(preview, markdown);
+    await fits(dialog);
+    await page.setViewportSize({width: 320, height: 640});
+    await fits(dialog);
+    await fits(loc(".chat-template-actions:visible"));
+    await fits(loc(".chat-compose-bar"));
+    await action("insert").click();
+    assert.equal(await input.inputValue(), markdown);
+    await input.fill("");
+    await page.setViewportSize({width: 1260, height: 800});
+
+    // The language switch changes built-ins but leaves personal templates untouched.
+    await page.addInitScript(() => localStorage.setItem("specharness.lang", "zh-CN"));
+    await page.reload();
+    await trigger.waitFor();
+    await matches(trigger, "任务模板");
+    await checkSettings(false);
+    await trigger.click();
+    await matches(builtIns.first(), "解释代码");
+    await personal("自定义 — My work").click();
+    await matches(preview, markdown);
+    page.once("dialog", confirmation => confirmation.accept());
+    await action("delete").click();
+    await action("close").click();
     await input.fill("已有消息\n");
     await trigger.click();
     await loc('[data-template-list="built-in"] button').nth(3).waitFor();

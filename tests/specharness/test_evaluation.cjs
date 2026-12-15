@@ -5,6 +5,7 @@ const fs = require("node:fs");
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
   const page = await browser.newPage({viewport:{width:1340,height:930}});
+  await page.addInitScript(() => localStorage.setItem("specharness.lang","zh-CN"));
   const origin = process.argv[2], errors = [], writes = [];
   page.setDefaultTimeout(5500);
   const loc = s => page.locator(s);
@@ -13,11 +14,14 @@ const fs = require("node:fs");
   const upload = text => loc(".evaluation input").setInputFiles({
     name:"report.json",mimeType:"application/json",buffer:Buffer.from(text)
   });
-  page.on("pageerror",err => errors.push(err.message));
-  page.on("request",req => {
-    if (!req.url().startsWith(origin+"/")) errors.push(req.url());
-    if (req.method() !== "GET") writes.push(req.url());
-  });
+  function observe(target) {
+    target.on("pageerror",err => errors.push(err.message));
+    target.on("request",req => {
+      if (!req.url().startsWith(origin+"/")) errors.push(req.url());
+      if (req.method() !== "GET") writes.push(req.url());
+    });
+  }
+  observe(page);
   try {
     await page.goto(origin+"/#overview");
     await click("[data-action=evaluation]");
@@ -67,8 +71,8 @@ const fs = require("node:fs");
     await upload(fs.readFileSync(process.argv[3],"utf8"));
     await loc(".ev-info").getByText(/达到研究预算上限/).waitFor();
     const originText = await loc(".ev-info").innerText();
-    assert.match(originText,/收录\s+2 \/ 96 个试次/);
-    assert.match(originText,/12 道题 × 2 轮 · 24 个配对试次/);
+    assert.match(originText,/已记录\s+2 \/ 96 次评测/);
+    assert.match(originText,/12 道题 × 2 轮 · 共 24 对/);
     assert.match(originText,/OpenAI Chat Completions/);
     assert.equal(await loc(".ev-baseline").inputValue(),"fixed_agent");
     assert.match(await loc(".ev-plots").innerText(),/子 Agent 固定选模/);
@@ -76,7 +80,7 @@ const fs = require("node:fs");
     assert.equal(await loc(".ev-cases summary").first().locator("span").count(),5);
     await loc(".ev-cases summary").first().click();
     assert.match(await loc(".ev-extra").first().innerText(),/回复格式无效|会话执行错误/);
-    assert.match(await loc(".ev-receipts").first().innerText(),/主代理.*请求自动.*实际/);
+    assert.match(await loc(".ev-receipts").first().innerText(),/主 Agent.*请求自动.*实际/);
     await loc("[data-filter=diagnosis]").selectOption("invalid_reply");
     assert.equal(await loc(".ev-cases details").count(),1);
     await loc("[data-filter=strategy]").selectOption("weak_only");
@@ -93,6 +97,32 @@ const fs = require("node:fs");
     await fits(".page-actions");
     assert.deepEqual(errors,[]);
     assert.deepEqual(writes,[origin+"/api/lab/offline"]);
+
+    // A fresh browser context has no saved preference and starts in English.
+    const english = await browser.newPage({viewport:{width:320,height:760}});
+    observe(english);
+    english.setDefaultTimeout(5500);
+    await english.goto(origin+"/#overview");
+    await english.locator("[data-action=evaluation]").click();
+    await english.getByRole("button",{name:"Run offline demo",exact:true}).click();
+    const panel = english.locator(".evaluation");
+    await panel.locator(".ev-plots").waitFor();
+    assert.match(await panel.locator(".ev-info").innerText(),/Offline demo.*Demo data/s);
+    assert.equal(await panel.locator(".ev-cases details").count(),5);
+    await panel.locator("[data-arm=weak_only]").click();
+    assert.match(await panel.locator(".ev-plots").innerText(),/60\.0 percentage points/);
+    assert.doesNotMatch(await panel.textContent(),/\p{Script=Han}/u);
+    await panel.locator("input").setInputFiles({
+      name:"bad.json",mimeType:"application/json",buffer:Buffer.from("{")
+    });
+    await panel.locator(".ev-alert").getByText(/invalid JSON/).waitFor();
+    await panel.locator("input").setInputFiles(process.argv[3]);
+    await panel.locator(".ev-info").getByText(/unverified.*budget limit/s).waitFor();
+    assert.match(await panel.locator(".ev-info").innerText(),/2 \/ 96 trials recorded/);
+    assert.doesNotMatch(await panel.textContent(),/\p{Script=Han}/u);
+    assert(await panel.locator(".ev-scroll").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(writes,[origin+"/api/lab/offline",origin+"/api/lab/offline"]);
   } finally {
     await browser.close();
   }

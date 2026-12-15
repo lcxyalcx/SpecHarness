@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/static/source-serif-4.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --bg: #faf9f6;
@@ -11,8 +19,8 @@
   --accent: #a24e36;
   --teal: #47765e;
   --red: #9d4039;
-  --sans: Inter, "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --display: Inter, "Segoe UI Variable Display", "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --serif: "Source Serif 4", Georgia, "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+  --display: var(--serif);
   --data-font: Bahnschrift, "Inter", "Segoe UI", Arial, sans-serif;
   --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
   --page-width: 1176px;
@@ -21,7 +29,7 @@
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--bg); scrollbar-gutter: stable; }
-body { margin: 0; color: var(--text); font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+body { margin: 0; color: var(--text); font: 15px/1.55 var(--serif); -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; }
 button { color: inherit; cursor: pointer; border: 0; background: transparent; padding: 0; }
 button, a, select { touch-action: manipulation; }
@@ -109,7 +117,7 @@ h2 { font: 600 21px/1.4 var(--display); letter-spacing: -.025em; }
   display: flex;
   align-items: center;
   gap: 6px;
-  font: 500 14px/1.5 var(--sans);
+  font: 500 14px/1.5 var(--serif);
   letter-spacing: 0;
   color: #55574f;
 }
@@ -375,7 +383,7 @@ tbody tr[data-run]:hover, tbody tr[data-local]:hover { background: #efeee8; }
 .heat-scope { color: var(--route); font-size: .75rem; }
 .activity-head h2 {
   margin: 0;
-  font: 600 1.125rem/1.45 var(--sans);
+  font: 600 1.125rem/1.45 var(--serif);
   letter-spacing: -.025em;
 }
 .heat-meta, .heat-foot {
@@ -619,7 +627,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .timeline-rail { padding-right: 10px; border-right: 1px solid var(--edge); }
 .timeline-rail > div { height: 38px; display: flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; font-size: 12px; }
 .timeline-rail > span, .timeline-indices { color: var(--dim); font: 11px/24px var(--mono); }
-.timeline-rail > span { display: block; padding-left: 17px; font-family: var(--sans); }
+.timeline-rail > span { display: block; padding-left: 17px; font-family: var(--serif); }
 .timeline-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .timeline-canvas { width: 100%; }
 .timeline-graph { position: relative; height: var(--plot-height); }
