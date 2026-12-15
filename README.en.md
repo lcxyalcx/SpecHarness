@@ -4,11 +4,13 @@
 
 **A local workspace for coding agents.** Attach a project, ask for a fix and review the diff before the agent writes it. SpecHarness chooses a model at each step. You can replay a run to see why the model changed, what the tools returned and how much each call was estimated to cost.
 
-[Quick start](#quick-start) · [User guide](docs/guide.md) · [Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Downloads](#downloads)
+[🚀 Quick start](#quick-start) · [📖 User guide](docs/guide.md) · [📊 Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [📦 Downloads](#downloads)
 
 ![A new chat with a project picker, task templates and routing preferences](assets/specharness-workbench.png)
 
-## Quick start
+<a name="quick-start"></a>
+
+## 🚀 Quick start
 
 Run the current workspace from source with [uv](https://docs.astral.sh/uv/). The published v0.3.1 packages predate the interface shown here.
 
@@ -21,11 +23,11 @@ uv run --locked specharness
 
 Open [the workspace](http://127.0.0.1:18765/) and choose **Chat → Offline demo**. The seven-step demo uses scripted responses, simulated prices and a temporary project. You can try it without an API key. English is the default. Select **中文** in the navigation bar to switch languages.
 
-**Pause at step 2.** The small model drafts two functions. Both multiply by two. The reviewer leaves `double(n)` alone and changes `triple(n)` to return `n * 3` before the file is written. This is how Draft-Verifier handles a local error.
+🎬 **Pause at step 2.** The small model drafts two functions. Both multiply by two. The reviewer leaves `double(n)` alone and changes `triple(n)` to return `n * 3` before the file is written. This is how Draft-Verifier handles a local error.
 
 ![The replay shows the reviewer correcting one section of the draft at step 2](assets/specharness-replay.png)
 
-## Work on your own project
+## 🗂️ Work on your own project
 
 1. **Connect two models.** In **Model settings**, enter the base URL and model ID for each Chat Completions endpoint. Set credentials as needed, then choose **Save settings** and **Test connection**. Enter token prices to see cost estimates.
 2. **Give the agent a task.** In **New chat**, choose **Attach project** and select a trusted folder. Pick **Balanced**, **Quality** or **Economy** before sending the first message. You can start from **Templates** or write your own request.
@@ -38,7 +40,7 @@ Try giving the agent a testable request.
 
 The workspace runs on your machine. Live providers may receive prompts, file contents and tool results. Connection tests and live chats can incur charges. Approved tests run project code locally. [Model setup and permissions](docs/guide.md#connect-your-models)
 
-## How a step gets routed
+## 🧭 How a step gets routed
 
 Reading a file and editing it can require different levels of review. SpecHarness applies routing rules at each step, including inside a delegated task.
 
@@ -50,7 +52,7 @@ Reading a file and editing it can require different levels of review. SpecHarnes
 
 **Balanced** follows the saved routing settings. **Quality** sends every draft section for review. **Economy** skips some optional reviews. All three keep the same approval requirements. [Routing overview](assets/specharness-routing.png) · [Preference details](docs/guide.md#make-and-verify-a-change)
 
-## When does switching models help?
+## 📊 When does switching models help?
 
 Open **Overview → Compare strategies → View study**. The viewer opens on **Six steps**. Choose **Extra summary** to see the results below. Both versions are bundled with the workspace and cost nothing to inspect.
 
@@ -77,7 +79,7 @@ A separate OpenCode study ran 40 synthetic Python tasks across eight categories.
 
 [Study design and results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Paired changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Coding results by task type](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failed checks](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
 
-## Terminal and API
+## 💻 Terminal and API
 
 To try [five scripted tasks under three strategies](assets/specharness-evaluation.png), select **Run offline demo** in **Compare strategies** or run the command below. This checks routing behavior with simulated usage. The timings reflect your local machine.
 
@@ -99,7 +101,9 @@ uv run --locked specharness run --headless --project . "Find the CLI entry point
 
 The gateway accepts `POST /v1/chat/completions` with model `specharness`. Your client maintains history, checks permissions and runs approved tools. [Client setup](docs/guide.md#use-a-terminal-or-api-client) · [Running a live comparison](docs/guide.md#compare-strategies)
 
-## Downloads
+<a name="downloads"></a>
+
+## 📦 Downloads
 
 The [v0.3.1 release][release] is available for the platforms below. For the latest workspace, follow the [source instructions](#quick-start).
 
@@ -111,7 +115,7 @@ The [v0.3.1 release][release] is available for the platforms below. For the late
 
 [Python 3.10+ wheel][wheel] · [Source package][sdist] · [Source ZIP][source] · [SHA-256 checksums][checksums]
 
-## Development
+## 🛠️ Development
 
 After setup, run `uv run --offline --locked pytest -q`. Optional integrations require their own dependencies. To build a portable archive, run `.\packaging\windows\build.ps1` in PowerShell or `bash packaging/unix/build.sh` on macOS or Linux. Both write to `outputs/product/` by default.
 
