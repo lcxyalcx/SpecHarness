@@ -297,11 +297,36 @@ def _path(args):
     return posixpath.normpath(path) if path else ""
 
 
+def _contradicts_pass(text):
+    """A runner may exit successfully without running a single passing test."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    if re.search(
+        r"\b[1-9]\d* (?:failed|errors?)\b|^Ran 0 tests?\b|^FAILED\b|验证未完成|"
+        r"\b0 passed\b|\bno tests (?:ran|collected)\b",
+        text,
+        re.I | re.M,
+    ):
+        return True
+    for match in re.finditer(r"^Ran (\d{1,12}) tests?\b[^\n]*\n\s*OK \(([^)\n]*)\)", text, re.M):
+        excluded = re.findall(r"(?:skipped|expected failures)=(\d{1,12})\b", match[2])
+        if sum(map(int, excluded)) >= int(match[1]):
+            return True
+    return bool(re.search(r"\b[1-9]\d* (?:skipped|xfailed)\b", text)) and not re.search(
+        r"\b[1-9]\d* passed\b", text
+    )
+
+
 def _confirmed(output, kind, *, test=False):
     try:
         obj = json.loads(output)
     except ValueError:
         obj = None
+    if test and isinstance(obj, dict):
+        output = "\n".join(
+            _text(obj.get(key)) for key in ("text", "content", "output", "stdout", "stderr")
+        )
+    if test and _contradicts_pass(output):
+        return False
     if isinstance(obj, dict):
         if test:
             if obj.get("outcome") in ("failed", "no_pass", "empty", "unconfirmed"):
@@ -309,6 +334,11 @@ def _confirmed(output, kind, *, test=False):
             for key in ("tests_passed", "tests_run"):
                 if key in obj and (type(obj[key]) is not int or obj[key] <= 0):
                     return False
+            if any(obj.get(key) for key in ("tests_failed", "failed", "failures", "errors")):
+                return False
+            skipped = obj.get("skipped", obj.get("tests_skipped"))
+            if type(skipped) is int and "tests_run" in obj and skipped >= obj["tests_run"]:
+                return False
         elif obj.get("changed") is False:
             return False
         return (
@@ -316,12 +346,6 @@ def _confirmed(output, kind, *, test=False):
             or obj.get("success") is True
             or (type(obj.get("exit_code")) is int and obj["exit_code"] == 0)
         )
-    if test and re.search(
-        r"\b[1-9]\d* (?:failed|errors?)\b|^Ran 0 tests?\b|^FAILED\b|验证未完成",
-        output,
-        re.I | re.M,
-    ):
-        return False
     return bool(re.search(kind, output, re.I | re.M))
 
 

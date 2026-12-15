@@ -91,6 +91,16 @@ def test_duplicate_delivery_is_not_a_failed_retry():
         "1 failed, 2 passed in 0.1s",
         "0 passed",
         "Ran 0 tests in 0.1s\nOK",
+        "Ran 2 tests in 0.001s\n\nOK (skipped=2)",
+        "Ran 2 tests in 0.001s\r\n\r\nOK (skipped=1, expected failures=1)",
+        {"ok": True, "tests_run": 2, "skipped": 2},
+        '{"exit_code":0,"output":"Ran 0 tests in 0.000s\\nOK"}',
+        {"exit_code": 0, "output": "0 passed, 3 skipped in 0.1s"},
+        {"exit_code": 0, "output": "2 skipped in 0.1s"},
+        {"exit_code": 0, "output": "1 failed, 1 passed in 0.1s"},
+        {"ok": True, "tests_passed": 1, "tests_failed": 1},
+        {"ok": True, "failed": 1},
+        {"exit_code": 0, "stderr": "Ran 1 test in 0.2s\n\nOK (skipped=1)"},
         '{"ok":true,"exit_code":0,"tests_passed":0}',
         '{"exit_code":false}',
     ],
@@ -98,6 +108,20 @@ def test_duplicate_delivery_is_not_a_failed_retry():
 def test_false_positive_test_receipts_do_not_support_delivery(output):
     decision = step([TASK, *observed(TEST, output)], reply(text="Tests passed."))
     assert decision["reason"] == "unsupported test claim"
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "Ran 3 tests in 0.1s\n\nOK (skipped=2)",
+        '{"exit_code":0}',
+        {"ok": True, "tests_run": 3, "skipped": 2},
+        {"exit_code": 0, "output": "1 passed, 1 skipped in 0.1s"},
+    ],
+)
+def test_compatible_passes_still_bypass_review(output):
+    decision = step([TASK, *observed(TEST, output)], reply(text="Tests passed."))
+    assert decision["route"] == "weak"
 
 
 def test_readonly_child_does_not_pay_for_parent_edit_but_claims_still_review():
@@ -257,6 +281,56 @@ def test_each_failing_runner_must_pass_after_last_edit(application, tmp_path, mo
     )
     assert events[-1][0] == "error" and "验证未完成" in events[-1][1]
     assert all("Done." not in text for _, text in events)
+
+
+@pytest.mark.parametrize("mode", ["retest", "stale", "unchanged", "declined"])
+def test_first_pass_then_edit_requires_fresh_evidence_only_for_changes(
+    application, tmp_path, monkeypatch, mode
+):
+    source = tmp_path / "src" / "main.py"
+    source.parent.mkdir()
+    source.write_text("old")
+    edit = (
+        EDIT
+        if mode != "unchanged"
+        else reply("edit", {"path": "src/main.py", "oldString": "old", "newString": "old"})
+    )
+    final = reply(text="Tests passed.")
+    script = iter([TEST, edit, TEST if mode == "retest" else final, final])
+    events, approvals, hints = [], [], []
+
+    def run_tests(root, runner, ask, stopped, config):
+        assert ask(runner)
+        return native_chat._test_receipt(runner, 0, "1 passed in 0.1s")
+
+    def model(app, req, sid, stopped):
+        hints.append(req.get("spec_harness", {}).get("risk"))
+        return next(script)
+
+    def approve(prompt):
+        approvals.append(prompt)
+        return mode != "declined" or prompt == "pytest"
+
+    monkeypatch.setattr(native_chat, "model_step", model)
+    monkeypatch.setattr(native_chat, "run_tests", run_tests)
+    run_turn(
+        application,
+        chat(tmp_path),
+        lambda *e: events.append(e),
+        approve,
+        threading.Event(),
+        incomplete_kind="error",
+    )
+    changed = mode in ("retest", "stale")
+    assert source.read_text() == ("new" if changed else "old")
+    assert approvals.count("pytest") == (2 if mode == "retest" else 1)
+    assert hints[2] == ("high" if changed else None)
+    if mode == "stale":
+        assert events[-1][0] == "error" and "验证未完成" in events[-1][1]
+        assert all("Tests passed." not in text for _, text in events)
+    else:
+        assert hints[-1] is None
+        assert events[-1] == ("text", "Tests passed.")
 
 
 @pytest.mark.parametrize("stop, attempts", [("declined", 1), ("timeout", 1), ("repeat", 2)])

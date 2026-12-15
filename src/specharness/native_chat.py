@@ -471,7 +471,7 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
         if e["kind"] in ("user", "assistant"):
             messages.append({"role": e["kind"], "content": e["text"]})
     pending_tests = {}
-    recovered = set()
+    verified_runners = set()
     last_failed_runner = None
     recovery_steps = 0
     delegations = 0
@@ -579,16 +579,16 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
                 if name == "edit" and result.get("changed"):
                     edited_paths.append(args["path"][:180])
                     # A pass before a later edit no longer certifies the delivered files.
-                    for runner in sorted(recovered):
+                    for runner in sorted(verified_runners):
                         pending_tests[runner] = {"runner": runner, "outcome": "edited_since_retest"}
-                    recovered.clear()
+                    verified_runners.clear()
                 elif name == "run_tests" and "ok" in result:
                     runner = args["runner"]
-                    if result["ok"] and runner in pending_tests:
-                        del pending_tests[runner]
-                        recovered.add(runner)
-                    elif not result["ok"]:
-                        recovered.discard(runner)
+                    if result["ok"]:
+                        pending_tests.pop(runner, None)
+                        verified_runners.add(runner)
+                    else:
+                        verified_runners.discard(runner)
                         last_failed_runner = runner
                         previous_count = (
                             pending_tests[runner]["consecutive_failures"]
