@@ -16,6 +16,7 @@
   <script src="/static/activity.js" defer></script>
   <script src="/static/setup.js" defer></script>
   <script src="/static/chat-router.js" defer></script>
+  <script src="/static/outputs.js" defer></script>
   <script src="/static/chat.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
@@ -48,6 +49,7 @@
     <ol class="guide-steps">
       <li><strong>配置模型</strong><p>在模型配置中填写大小模型的服务地址和模型 ID。填写单价后，控制台会按调用用量估算费用。</p><button class="panel-link" data-setup="models">打开模型配置</button></li>
       <li><strong>开始对话或编码</strong><p>直接输入问题即可对话。需要处理文件时，先绑定本机项目的绝对路径。待确认的工具操作会出现在对话中。</p><a class="panel-link" data-action="open-chat" href="#chat">打开对话</a></li>
+      <li><strong>跟进任务</strong><p>在会话历史按运行中、待确认或已结束筛选。打开会话的「产出」查看代码、变更和工具记录，可跳回原消息处理授权。</p></li>
       <li><strong>查看运行轨迹</strong><p>点开运行记录可查看每步的执行模型、送审片段、局部修复和费用。离线演示单独保存在演示视图。</p><button class="panel-link" data-action="demo">运行离线演示</button></li>
     </ol>
   </dialog>

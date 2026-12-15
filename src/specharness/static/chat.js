@@ -19,7 +19,10 @@
   };
   const icon = key => '<svg class="chat-icon" viewBox="0 0 24 24" aria-hidden="true">'+(paths[key] || "")+'</svg>';
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-  const labels = {idle:"就绪",running:"正在处理",waiting:"等待确认"};
+  const labels = {running:"运行中",waiting:"待确认",idle:"已结束"};
+  const stageOf = c => c.status==="idle" && c.last_kind===null ? "empty" : c.status;
+  const seenUpdates = new Map();
+  let stageFilter = "", outputs, templates;
   const routeNames = {weak:"小模型直出", review:"大模型审核", strong:"大模型接手"};
   const active = value => value === "running" || value === "waiting";
   const link = id => "#chat/" + encodeURIComponent(id);
@@ -50,7 +53,10 @@
       <aside class="chat-side" id="chat-side" aria-label="会话工作区">
         <div class="chat-side-head"><div class="chat-workspace-title">${icon("bubble")}会话</div><button class="chat-quiet close-chat-side" data-chat-action="close-side" aria-label="收起会话列表">${icon("close")}</button></div>
         <button class="chat-new" data-chat-action="new">${icon("pen")}新对话 <span aria-hidden="true">${icon("plus")}</span></button>
-        <div class="chat-history-head"><h2>会话历史</h2><button class="chat-quiet" data-chat-action="search" title="搜索会话" aria-label="搜索会话历史">${icon("search")}</button></div>
+        <div class="chat-history-head"><h2>会话历史</h2><button class="chat-text-btn clear-filter" data-chat-action="reset" hidden>清除筛选</button><button class="chat-quiet" data-chat-action="search" title="搜索会话" aria-label="搜索会话历史">${icon("search")}</button></div>
+        <div class="chat-stages" role="group" aria-label="按会话状态筛选">
+          ${Object.entries(labels).map(([key,title])=>`<button data-stage-filter="${key}" aria-pressed="false">${title} <b>0</b></button>`).join("")}
+        </div>
         <label class="chat-filter" hidden>${icon("search")}<input type="search" autocomplete="off" aria-label="筛选会话" placeholder="搜索标题或项目"></label>
         <div class="chat-history" aria-label="历史会话"></div>
         <button class="chat-models" data-setup="models" aria-label="查看或修改模型配置">
@@ -60,11 +66,11 @@
         </button>
       </aside>
       <section class="chat-room" aria-label="当前对话">
-        <header class="chat-room-head"><button class="chat-quiet open-chat-side" data-chat-action="open-side" aria-label="展开会话列表" aria-controls="chat-side">${icon("panel")}</button><div class="chat-context"><strong id="chat-name">新对话</strong><span id="chat-project"></span></div><div id="chat-trace"></div></header>
+        <header class="chat-room-head"><button class="chat-quiet open-chat-side" data-chat-action="open-side" aria-label="展开会话列表" aria-controls="chat-side">${icon("panel")}<b class="waiting-count" hidden></b></button><div class="chat-context"><strong id="chat-name">新对话</strong><span id="chat-project"></span></div><button class="chat-outputs" data-chat-action="outputs" aria-haspopup="dialog" hidden>${icon("code")}产出</button><div id="chat-trace"></div></header>
         <div class="chat-scroll" tabindex="-1"><div class="chat-thread">
           <div class="chat-empty-view"></div><div class="chat-stream" role="log" aria-label="对话消息" aria-live="off"></div><div class="chat-progress" role="status" aria-live="polite" hidden><span class="chat-signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="chat-progress-label"></span></div>
         </div></div>
-        <div class="chat-compose-wrap"><div class="chat-notice" role="status" aria-live="polite"></div>
+        <div class="chat-compose-wrap"><button class="chat-pending" data-chat-action="pending" hidden>${icon("shield")}有操作待确认<span>查看并处理 ↑</span></button><div class="chat-notice" role="status" aria-live="polite"></div>
           <form class="chat-compose"><label class="sr-only" for="chat-input">消息</label><textarea id="chat-input" rows="2" maxlength="12000" placeholder="输入消息，或描述想完成的任务…" autocomplete="off"></textarea>
           <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>绑定项目</span></button><div class="chat-send-tools"><span class="chat-enter-hint">Enter 发送 · Shift + Enter 换行</span><button class="chat-send" type="submit" title="发送消息" aria-label="发送消息">${icon("arrow")}</button><button class="chat-stop" type="button" data-chat-action="stop" title="停止生成" aria-label="停止生成" hidden>${icon("stop")}</button></div></div></form>
           <div class="chat-starters" hidden>
@@ -116,27 +122,72 @@
   function renderHistory() {
     const target = find(".chat-history");
     if (!target) return;
-    const signature = JSON.stringify([chats,currentId,listError,query,[...collapsed]]);
-    if (signature === listSignature) return;
-    listSignature = signature;
-    const groups = new Map();
-    for (const c of chats) {
+    const counts = {running:0, waiting:0, idle:0};
+    const rows = [];
+    for (const summary of chats) {
+      // List and detail are independent snapshots. Keep newer state and only mark seen details.
+      const open=summary.id===current?.id;
+      const c=open && current.updated_at>summary.updated_at
+        ? {...summary,status:current.status,last_kind:current.events.at(-1)?.kind ?? null,updated_at:current.updated_at,title:current.title}
+        : summary;
+      if (open) seenUpdates.set(c.id,current.updated_at);
+      else if (!seenUpdates.has(c.id)) seenUpdates.set(c.id,c.updated_at);
+      const stage = stageOf(c);
+      if (Object.hasOwn(counts,stage)) ++counts[stage];
+      if (stageFilter && stageFilter!==stage) continue;
       if (query && ![c.title,c.project,c.id].join(" ").toLowerCase().includes(query.toLowerCase())) continue;
-      const key = c.project || "";
+      const label = stage==="empty" ? "未发送" : stage==="idle" && c.last_kind==="error" ? "出错" :
+        stage==="idle" && c.last_kind==="status" ? "中断" : labels[stage];
+      rows.push({id:c.id,title:c.title,project:c.project,stage,label,changed:c.updated_at>seenUpdates.get(c.id)});
+    }
+    const signature = JSON.stringify([rows,counts,currentId,listError,query,stageFilter,[...collapsed]]);
+    if (signature===listSignature) return;
+    listSignature=signature;
+    for (const button of area.querySelectorAll("[data-stage-filter]")) {
+      const stage=button.dataset.stageFilter;
+      button.setAttribute("aria-pressed",String(stageFilter===stage));
+      button.querySelector("b").textContent=counts[stage];
+    }
+    find(".clear-filter").hidden=!query && !stageFilter;
+    const badge=find(".waiting-count");
+    badge.hidden=!counts.waiting;
+    badge.textContent=counts.waiting;
+    find(".open-chat-side").setAttribute("aria-label","展开会话列表"+(counts.waiting?"，"+counts.waiting+" 个待确认":""));
+    const groups = new Map();
+    for (const row of rows) {
+      const key=row.project || "";
       if (!groups.has(key)) groups.set(key,[]);
-      groups.get(key).push(c);
+      groups.get(key).push(row);
     }
     let content = "";
-    for (const [project,rows] of groups) {
+    for (const [project,items] of groups) {
       const name = project ? basename(project) : "普通对话";
-      const opened = !!query || !collapsed.has(project);
+      const opened = !collapsed.has(project);
       content += `<section class="chat-group"><button class="chat-group-toggle" data-group="${esc(project)}" aria-expanded="${opened}" title="${esc(project || name)}">${icon(project ? "folder" : "bubble")}<span>${esc(name)}</span>${icon("down")}</button>`;
-      if (opened) content += rows.map(c => `<a href="${link(c.id)}" class="chat-history-item ${c.id===currentId?"selected":""}" ${c.id===currentId?'aria-current="page"':""} title="${esc(c.title || "新对话")}"><span>${esc(c.title || "新对话")}</span>${active(c.status)?'<i class="chat-history-state" title="'+labels[c.status]+'"></i>':""}</a>`).join("");
+      if (opened) content += items.map(c => {
+        const title=esc(c.title || "新对话");
+        const state=esc(c.label);
+        return `<a href="${link(c.id)}" class="chat-history-item ${c.id===currentId?"selected":""}" ${c.id===currentId?'aria-current="page"':""} title="${title} · ${state}" data-state="${esc(c.stage)}">
+          <span>${title}</span>${c.changed?'<i class="chat-history-state" title="有新动态"><span class="sr-only">有新动态</span></i>':""}<small>${state}</small></a>`;
+      }).join("");
       content += "</section>";
     }
     if (listError) content += `<div class="chat-list-empty">${esc(listError)} <button class="chat-text-btn" data-chat-action="refresh">重试</button></div>`;
-    else if (!content) content = '<div class="chat-list-empty">'+icon("history")+(query ? "未找到匹配的会话" : "会话开始后会显示在这里")+"</div>";
+    else if (!content) content = '<div class="chat-list-empty">'+icon("history")+(query ? "未找到匹配的会话" : stageFilter ? "暂无"+labels[stageFilter]+"的会话" : "会话开始后会显示在这里")+"</div>";
+    const focus = document.activeElement;
+    const restore = target.contains(focus) && focus.matches("a,[data-group]");
     target.innerHTML = content;
+    if (restore) {
+      const next=[...target.querySelectorAll("a,[data-group]")].find(n=>focus.href ? n.href===focus.href : n.dataset.group===focus.dataset.group);
+      (next || find('[data-stage-filter][aria-pressed="true"]') || find(".chat-new")).focus({preventScroll:true});
+    }
+  }
+  function filterHistory(stage, text) {
+    stageFilter=stage;
+    query=text.trim();
+    collapsed.clear();
+    find(".chat-history").scrollTop=0;
+    renderHistory();
   }
   function newChat() {
     setSide(false);
@@ -185,6 +236,7 @@
     context.title = project || "普通对话";
     const trace=find("#chat-trace");
     const href = current?.events?.length ? "#sessions/"+encodeURIComponent(current.id) : "";
+    find(".chat-outputs").hidden=!current?.events?.some(e=>e.kind!=="user");
     trace.hidden = !!currentId && !current;
     if (trace.dataset.href !== href) {
       trace.innerHTML = href ? '<a class="chat-trace-link" href="'+href+'">'+icon("trace")+'<span class="chat-route-strip" aria-hidden="true" hidden></span><span class="chat-last-route"></span><span>运行轨迹</span></a>' : '<button class="chat-preview" data-chat-action="preview" title="用脚本化模型在临时项目中演示，不调用模型 API">'+icon("play")+'离线演示</button>';
@@ -266,8 +318,8 @@
     let list="",fence="",lang="",code=[];
     function flushPara() { if (para.length) {out.push("<p>"+para.map(inline).join("<br>")+"</p>");para.length=0;} }
     function flushList() { if(items.length){out.push("<"+list+">"+items.map(item=>"<li>"+inline(item)+"</li>").join("")+"</"+list+">");items.length=0;} }
-    function codeBlock() {
-      out.push('<div class="chat-code"><div class="chat-code-head"><span>'+esc(lang || "代码")+'</span><button type="button" data-chat-action="copy" aria-label="复制代码">'+icon("copy")+'<span>复制</span></button></div><pre><code>'+esc(code.join("\n"))+'</code></pre></div>');
+    function codeBlock(incomplete=false) {
+      out.push('<div class="chat-code" data-incomplete="'+incomplete+'"><div class="chat-code-head"><span>'+esc(lang || "代码")+'</span><button type="button" data-chat-action="copy" aria-label="复制代码">'+icon("copy")+'<span>复制</span></button></div><pre><code>'+esc(code.join("\n"))+'</code></pre></div>');
       code=[];fence="";lang="";
     }
     for (const line of lines) {
@@ -281,7 +333,7 @@
       if(bullet){flushPara();const next=/^\d/.test(bullet[1])?"ol":"ul";if(list!==next)flushList();list=next;items.push(bullet[2]);continue;}
       flushList();para.push(line);
     }
-    if(fence)codeBlock();flushPara();flushList();
+    if(fence)codeBlock(true);flushPara();flushList();
     return out.join("");
   }
   function eventHTML(e,expanded) {
@@ -343,11 +395,24 @@
     const stage=current?.status || "idle";
     area.dataset.stage=stage;
     const progressText=stage==="running"?"正在处理…":stage==="waiting"?"正在等待操作确认":"";
+    find(".chat-pending").hidden=!events.some(e=>e.permission_id && !e.decision);
+    outputs.sync(events);
+    progress.classList.toggle("sr-only",stage==="waiting");
     progress.hidden=!progressText;
     const label=progress.querySelector(".chat-progress-label");
     if(label.textContent!==progressText)label.textContent=progressText;
     if(nearBottom)scroll.scrollTop=scroll.scrollHeight;
     if(current) historyLoaded=true;
+  }
+  function locate(id,block) {
+    const event=nodeCache.get(String(id))?.node;
+    if (!event) return;
+    const details=event.querySelector("details");
+    if (details) details.open=true;
+    const target=(block!=null && event.querySelectorAll(".chat-code")[block]) || event;
+    target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:"start",behavior:"instant"});
   }
   function grow() {
     const input=find("#chat-input");
@@ -385,7 +450,8 @@
   function schedule() {
     clearTimeout(timer);
     if(!area || document.hidden)return;
-    timer=setTimeout(()=>refresh(),active(current?.status)?850:4000);
+    const delay=active(current?.status)?850:chats.some(c=>c.status==="running")?1800:4000;
+    timer=setTimeout(()=>refresh(),delay);
   }
   async function refresh() {
     if(!area)return;
@@ -401,9 +467,9 @@
       if(gen!==generation || !area)return;
       if(list.status==="fulfilled"){chats=Array.isArray(list.value.chats)?list.value.chats:[];listError="";}
       else listError="会话列表载入失败 · "+list.reason.message;
-      renderHistory();
       if(detail.status==="fulfilled" && revId && atMutation===mutation)showDetail(detail.value);
       else if(detail.status==="rejected" && atMutation===mutation){detailError=detail.reason.message;renderMessages();renderComposer();renderHeader();}
+      renderHistory();
       area.setAttribute("aria-busy","false");
     } finally {
       if(controller===ctl)controller=null;
@@ -470,6 +536,10 @@
       return;
     }
     if(b.classList.contains("chat-history-item")){setSide(false);return;}
+    if(b.hasAttribute("data-stage-filter")){
+      filterHistory(stageFilter===b.dataset.stageFilter?"":b.dataset.stageFilter,query);
+      return;
+    }
     if(b.hasAttribute("data-folder")){browse(b.dataset.folder);return;}
     if(b.hasAttribute("data-group")){
       const key=b.dataset.group;
@@ -493,6 +563,14 @@
         else reel?.close();
         break;
       }
+      case "outputs":outputs.open(current);break;
+      case "pending":locate(current.events.find(e=>e.permission_id && !e.decision)?.id);break;
+      case "reset":
+        find(".chat-filter input").value="";
+        find(".chat-filter").hidden=true;
+        filterHistory("","");
+        find('[data-chat-action="search"]').focus();
+        break;
       case "new":newChat();break;
       case "search":search();break;
       case "open-side":setSide(true);break;
@@ -522,7 +600,7 @@
       d.text=e.target.value;
       if(d.error){d.error="";}grow();renderComposer();
     }
-    if(e.target.matches(".chat-filter input")){query=e.target.value.trim();renderHistory();}
+    if(e.target.matches(".chat-filter input")){filterHistory(stageFilter,e.target.value);}
   }
   function onSubmit(e){
     if(e.target.matches(".chat-compose")){e.preventDefault();send();}
@@ -550,14 +628,22 @@
     area.removeEventListener("submit",onSubmit); area.removeEventListener("keydown",onKey);
     area.classList.remove("chat-side-open","native-chat","chat-start");
     delete area.dataset.stage;
+    templates?.();templates=null;
+    outputs=null;
     area=null;current=null;currentId="";nodeCache=new Map();refreshOnce=false;
   }
   async function mount(root,id) {
     if(area===root && currentId===id){return refresh();}
     unmount();++generation;
     area=root;currentId=id;current=null;detailError="";actionError="";nodeCache=new Map();permissionBusy=new Set();
-    listSignature="";detailSignature="";query="";historyLoaded=false;
+    listSignature="";detailSignature="";historyLoaded=false;
     area.classList.add("native-chat");area.setAttribute("aria-busy","true");area.innerHTML=shell();
+    outputs=window.SpecHarnessOutputs(area,{icon,esc,locate,nodeCache});
+    templates=window.SpecHarnessTemplates?.(find(".chat-compose"),icon);
+    if (query) {
+      find(".chat-filter").hidden=false;
+      find(".chat-filter input").value=query;
+    }
     area.addEventListener("click",onClick);area.addEventListener("input",onInput);area.addEventListener("submit",onSubmit);area.addEventListener("keydown",onKey);
     area.querySelector(".chat-project-dialog").addEventListener("click",e=>{
       if(e.target!==e.currentTarget)return;
