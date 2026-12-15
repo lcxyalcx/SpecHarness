@@ -219,10 +219,9 @@ def test_published_delegation_receipts(name, snapshot):
 
 def test_published_coding_receipts(monkeypatch):
     folder = RECORDED / "coding"
-    if not folder.is_dir():
-        pytest.skip("no published coding study")
     monkeypatch.syspath_prepend(str(BENCH))
     from report_task_types import markdown, summarize
+    from task_types import CASES
 
     plan = _json(folder / "plan.json")
     rows = _jsonl(folder / "runs.jsonl")
@@ -234,6 +233,19 @@ def test_published_coding_receipts(monkeypatch):
         coding=True,
     )
     report = summarize(folder)
+    diagnostics = _json(folder / "failed-checks.json")
+    failed = Counter()
+    for check in diagnostics:
+        assert set(check) == {"case", "arm", "outcome", "test"}
+        assert check["outcome"] in {"FAIL", "ERROR"}
+        assert check["test"].isidentifier() and check["test"].startswith("test_")
+        assert f"def {check['test']}(" in CASES[check["case"]]["tests"]
+        failed[check["case"], check["arm"]] += 1
+    assert failed == {
+        (row["case"], row["arm"]): row["tests_run"] - row["tests_passed"]
+        for row in rows
+        if not row["success"]
+    }
     counts = Counter((row["task_type"], row["arm"], row["success"]) for row in rows)
     for task_type, block in report["by_type"].items():
         for arm, summary in block["arms"].items():

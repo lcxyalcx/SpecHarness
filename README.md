@@ -98,6 +98,10 @@ Lab 的目标是任务成功率达到 **86%**，平均端到端耗时降低 **27
 
 用保存的试次记录在本机生成报告，到 **调度总览 → 配对评测 → 导入 JSON** 打开。报告在浏览器本地解析，可查看每项指标的配对覆盖、任务类型和路由分布，并按逐题诊断筛选。[生成与阅读四组报告](docs/study-report.md)
 
+### 八类编码任务
+
+使用 OpenCode 和真实模型处理 40 道合成 Python 题，每题分别由仅小模型、按步路由和仅大模型处理。五类任务三组均通过全部隐藏测试，跨模块对齐任务则分别通过 3/5、4/5 和 4/5。三组在同一道题上都漏过了空值处理要求。[查看 120 次编码实测](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [失败检查与分析](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [复跑说明](docs/coding-study.md)
+
 ## 从源码启动
 
 使用当前仓库的代码。在 `pyproject.toml` 所在目录执行以下命令。下载区的源码 ZIP 固定在 v0.3.1。
