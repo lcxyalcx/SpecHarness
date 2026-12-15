@@ -24,8 +24,8 @@ def _provider(model):
 
 
 DEFAULT = {
-    "weak": _provider("gpt-4.1-mini"),
-    "strong": _provider("gpt-4.1"),
+    "weak": _provider("gpt-5.4-mini"),
+    "strong": _provider("gpt-5.4"),
     "review_mode": "selective",
     "fallback_on_invalid": True,
     "sample_rate": 0.10,
