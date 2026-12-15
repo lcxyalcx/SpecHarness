@@ -155,7 +155,8 @@
         const detail = typeof entry.issue === "string" ? esc(entry.issue)
           : `${count(entry.steps)} 步 · ${full ? money(entry.known_cost_usd) : "缺少完整计价"} · ${ms(entry.elapsed_ms)}`;
         if (isStudy()) {
-          const evidence = entry.diagnosis === "missing_trial" ? "" : ` · ${entry.delegate_evidence ? "委派证据齐全" : "缺少完整委派证据"}`;
+          const evidence = entry.diagnosis === "missing_trial" ? "" : ` · ${entry.delegate_evidence
+            ? (entry.issue ? "记录声称委派证据齐全" : "委派证据齐全") : "缺少完整委派证据"}`;
           const receipts = Array.isArray(steps) ? steps.map(s => {
             const calls = Array.isArray(s?.calls) ? s.calls.map(c =>
               `${routes.get(c?.role) || "—"} ${callStatuses.get(c?.status) || "—"}`).join("、") : "";

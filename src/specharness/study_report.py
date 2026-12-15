@@ -186,7 +186,7 @@ def _expected_route(arm, step):
 
 
 def _policy_matches(arm, steps):
-    locked = {}
+    complexities = {}
     for step in steps:
         expected = _expected_route(arm, step)
         if (
@@ -200,15 +200,66 @@ def _policy_matches(arm, steps):
             step["route"] != expected or any(call["role"] != expected for call in step["calls"])
         ):
             return False
-        if arm == "fixed_agent" and step["worker"] == "delegate":
-            child = step["delegate_id"]
-            if (
-                type(child) is not int
-                or child < 1
-                or locked.setdefault(child, expected) != expected
-            ):
+        child, complexity = step["delegate_id"], step["delegate_complexity"]
+        if step["worker"] == "parent":
+            if child is not None or complexity is not None:
                 return False
+        elif (
+            type(child) is not int
+            or child < 1
+            or complexity not in ("routine", "critical")
+            or complexities.setdefault(child, complexity) != complexity
+        ):
+            return False
     return True
+
+
+def _generated(step):
+    return step["status"] == "completed" and any(
+        call["status"] == "ok" and call["phase"] in ("draft", "direct", "fallback")
+        for call in step["calls"]
+    )
+
+
+def _evidence_issue(row, steps):
+    verdict = row["verdict"]
+    exact, valid, delegate = (
+        row.get(key) for key in ("exact_answer", "answer_valid", "delegate_evidence")
+    )
+    if not all(type(flag) is bool for flag in (exact, valid, delegate)):
+        return "答案与委派证据标记须为布尔值。"
+    if (
+        (exact and not valid)
+        or (verdict == "passed" and not (exact and delegate))
+        or (verdict == "incorrect_answer" and (exact or not delegate))
+        or (verdict == "missing_delegate_evidence" and delegate)
+    ):
+        return "试次判定与答案或委派证据标记不一致。"
+    if (valid or delegate) and any(
+        type(step["index"]) is not int or step["index"] != index
+        for index, step in enumerate(steps, start=1)
+    ):
+        return "答案或委派证据声明对应的步骤序号重复或不完整。"
+    if (valid or delegate) and not (
+        steps
+        and steps[0]["worker"] == steps[-1]["worker"] == "parent"
+        and _generated(steps[0])
+        and _generated(steps[-1])
+    ):
+        return "答案或委派证据声明缺少主 Agent 的生成调用收据。"
+    if delegate:
+        complexity = row.get("delegate_complexity")
+        calls_by_child = Counter(
+            step["delegate_id"]
+            for step in steps
+            if step["worker"] == "delegate"
+            and step["delegate_complexity"] == complexity
+            and _generated(step)
+        )
+        # At least one child step must read a file and a later one return the evidence.
+        if not any(count >= 2 for count in calls_by_child.values()):
+            return "委派证据声明缺少同一子 Agent 的完整生成调用收据。"
+    return None
 
 
 def _diagnosis(row, steps):
@@ -234,10 +285,6 @@ def _measure(row, arm):
         raise ValueError(f"未知试次判定：{verdict}")
     if verdict != "budget_exhausted" and status != ("success" if verdict == "passed" else "failed"):
         raise ValueError("试次状态与评判结果不符。")
-    if verdict == "passed" and not (
-        row.get("delegate_evidence") is True and row.get("exact_answer") is True
-    ):
-        raise ValueError("成功试次须同时有精确答案和完整委派证据。")
     steps = _select_receipts(row)
     actual_calls = [call for step in steps for call in step["calls"]]
     attempts = row.get("provider_attempts")
@@ -277,8 +324,10 @@ def _measure(row, arm):
     }
     if verdict == "budget_exhausted":
         entry["issue"] = DIAGNOSES[diagnosis]
-    elif not _policy_matches(arm, steps) or (status == "success" and not steps):
+    elif not _policy_matches(arm, steps):
         entry.update(diagnosis="route_mismatch", issue=DIAGNOSES["route_mismatch"])
+    elif issue := _evidence_issue(row, steps):
+        entry.update(diagnosis="incomplete_evidence", issue=issue)
     return entry, {"steps": steps}
 
 

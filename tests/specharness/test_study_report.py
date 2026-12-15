@@ -40,7 +40,35 @@ def trial(
         "strong_only": "strong",
         "adaptive": "auto",
     }[arm]
-    actual = request if request != "auto" else "weak"
+    call_cost = cost / 4 if cost is not None else None
+    steps = []
+    for index, worker in enumerate(("parent", "delegate", "delegate", "parent"), start=1):
+        child = worker == "delegate"
+        requested = "auto" if arm == "fixed_agent" and not child else request
+        actual = requested if requested != "auto" else "weak"
+        result = call_status if index == 4 else "ok"
+        steps.append(
+            {
+                "index": index,
+                "worker": worker,
+                "delegate_id": 1 if child else None,
+                "delegate_complexity": complexity if child else None,
+                "route": actual,
+                "requested_route": requested,
+                "status": "completed" if result == "ok" else "failed",
+                "calls": [
+                    {
+                        "role": actual,
+                        "phase": "direct" if actual == "strong" else "draft",
+                        "attempt": 1,
+                        "status": result,
+                        "input_tokens": 1000,
+                        "output_tokens": 20,
+                        "cost_usd": call_cost,
+                    }
+                ],
+            }
+        )
     return {
         "arm": arm,
         "case_id": case_id,
@@ -52,33 +80,12 @@ def trial(
         "verdict": verdict,
         "exact_answer": verdict == "passed",
         "delegate_evidence": evidence,
+        "delegate_complexity": complexity if evidence else None,
         "answer_valid": reply,
         "elapsed_ms": elapsed,
         "cost_usd": cost,
-        "provider_attempts": 1,
-        "steps": [
-            {
-                "index": 1,
-                "worker": "delegate",
-                "delegate_id": 1,
-                "delegate_complexity": complexity,
-                "route": actual,
-                "requested_route": request,
-                "cost_usd": cost,
-                "status": "completed" if call_status == "ok" else "failed",
-                "calls": [
-                    {
-                        "role": actual,
-                        "phase": "test",
-                        "attempt": 1,
-                        "status": call_status,
-                        "input_tokens": 1000,
-                        "output_tokens": 20,
-                        "cost_usd": cost,
-                    }
-                ],
-            }
-        ],
+        "provider_attempts": len(steps),
+        "steps": steps,
     }
 
 
@@ -123,8 +130,14 @@ def test_withheld_rows_and_pair_subsets():
         ({"verdict": "missing_delegate_evidence", "evidence": False}, "incomplete_evidence"),
         ({"verdict": "incorrect_answer", "reply": False}, "invalid_reply"),
         ({"verdict": "incorrect_answer"}, "answer_mismatch"),
-        ({"verdict": "turn_error", "call_status": "error"}, "service_failure"),
-        ({"verdict": "turn_error", "call_status": "invalid"}, "invalid_reply"),
+        (
+            {"verdict": "turn_error", "call_status": "error", "reply": False, "evidence": False},
+            "service_failure",
+        ),
+        (
+            {"verdict": "turn_error", "call_status": "invalid", "reply": False, "evidence": False},
+            "invalid_reply",
+        ),
         ({"verdict": "turn_error"}, "turn_error"),
         ({"verdict": "call_limit"}, "call_limit"),
         ({"verdict": "budget_exhausted"}, "budget_exhausted"),
@@ -151,6 +164,71 @@ def test_costs_require_all_provider_calls_and_policy_receipts():
     assert report["paired_vs_fixed"]["adaptive"]["cost_pairs"] == 0
     assert report["paired_vs_fixed"]["weak_only"]["success_pairs"] == 0
     assert report["cases"][0]["arms"]["weak_only"]["diagnosis"] == "route_mismatch"
+
+
+@pytest.mark.parametrize(
+    "steps_kept",
+    [
+        (0, 3),  # No evidence from a child.
+        (1, 2, 3),  # No parent dispatch.
+        (0, 1, 2),  # No parent answer.
+        (0, 1, 3),  # No complete evidence-bearing child turn.
+    ],
+)
+def test_success_requires_parent_and_delegate_receipts(steps_kept):
+    fixed = trial("fixed_agent")
+    fixed["steps"] = [fixed["steps"][index] for index in steps_kept]
+    for index, step in enumerate(fixed["steps"], start=1):
+        step["index"] = index
+    calls = [call for step in fixed["steps"] for call in step["calls"]]
+    fixed.update(provider_attempts=len(calls), cost_usd=sum(call["cost_usd"] for call in calls))
+    report = study_report.build_report(manifest(), [trial("adaptive"), fixed])
+    measured = report["cases"][0]["arms"]["fixed_agent"]
+    assert measured["diagnosis"] == "incomplete_evidence" and measured["issue"]
+    comparison = report["paired_vs_fixed"]["adaptive"]
+    assert comparison["success_pairs"] == 0
+    assert comparison["outcome_counts"]["both_success"] == 0
+
+
+@pytest.mark.parametrize("tampered_receipt", ["review_only", "another_child", "repeated_index"])
+def test_child_generation_receipts_must_form_one_complete_turn(tampered_receipt):
+    fixed = trial("fixed_agent")
+    first, last = fixed["steps"][1:3]
+    if tampered_receipt == "review_only":
+        first["calls"][0]["phase"] = "review"
+    elif tampered_receipt == "another_child":
+        last["delegate_id"] = 2
+    else:
+        last["index"] = first["index"]
+    report = study_report.build_report(manifest(), [trial("adaptive"), fixed])
+    assert report["paired_vs_fixed"]["adaptive"]["success_pairs"] == 0
+
+
+def test_fixed_child_cannot_change_complexity_and_requested_route():
+    fixed = trial("fixed_agent")
+    last_child = fixed["steps"][2]
+    last_child.update(delegate_complexity="critical", requested_route="strong", route="strong")
+    last_child["calls"][0].update(role="strong", phase="direct")
+    report = study_report.build_report(manifest(), [trial("adaptive"), fixed])
+    assert report["cases"][0]["arms"]["fixed_agent"]["diagnosis"] == "route_mismatch"
+    assert report["paired_vs_fixed"]["adaptive"]["success_pairs"] == 0
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"answer_valid": False},
+        {"delegate_evidence": False},
+        {"exact_answer": False},
+        {"delegate_complexity": "critical"},
+        {"verdict": "missing_delegate_evidence", "status": "failed"},
+    ],
+)
+def test_claims_must_agree_with_verdict_and_receipts(fields):
+    fixed = {**trial("fixed_agent"), **fields}
+    report = study_report.build_report(manifest(), [trial("adaptive"), fixed])
+    assert report["cases"][0]["arms"]["fixed_agent"]["issue"]
+    assert report["paired_vs_fixed"]["adaptive"]["success_pairs"] == 0
 
 
 def test_duplicate_unmatched_and_inconsistent_rows():
