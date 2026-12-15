@@ -38,6 +38,8 @@ STATIC = {
 for asset, mime in {
     "mark.svg": "image/svg+xml",
     "activity.js": "text/javascript",
+    "evaluation.js": "text/javascript",
+    "evaluation.css": "text/css",
     "trace-filter.js": "text/javascript",
     "workbench.css": "text/css",
     "outputs.js": "text/javascript",
@@ -534,6 +536,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise Problem(404, "任务不存在。")
                 self.reply(200, detail)
                 return
+        if method == "POST" and path == "/api/lab/offline":
+            from .lab import run
+
+            if parts.query or self.body():
+                raise Problem(400, "离线评测只接受空 JSON 对象，不接受参数。")
+            self.reply(200, run())
+            return
         if method == "POST" and path == "/api/demo":
             from .demo import run_demo
 

@@ -176,7 +176,7 @@
     const priced = m.steps - m.unpriced_steps;
     const success = data.sessions.filter(s => s.status === "success").length;
     const unit = n => Number.isFinite(n) ? "%" : "";
-    return head("调度总览",view.scope === "demo" ? "本地模拟任务的路由与验收记录，费用使用演示单价。" : "查看每一步的模型选择、验收结果与费用。", scopeControl() + (view.scope === "demo" ? btn("运行离线演示","demo","play",true) : btn("开始对话","launch","plus",true))) +
+    return head("调度总览",view.scope === "demo" ? "本地模拟任务的路由与验收记录，费用使用演示单价。" : "查看每一步的模型选择、验收结果与费用。", scopeControl() + btn("配对评测","evaluation","grid") + (view.scope === "demo" ? btn("运行离线演示","demo","play",true) : btn("开始对话","launch","plus",true))) +
       overviewInstrument() + `<section class="overview-data" aria-label="累计运行数据"><div class="metrics">
         ${metric("草稿接受率","shield",pct(m.acceptance_rate),unit(m.acceptance_rate),count(m.accepted_segments)+" / "+count(m.reviewed_segments)+" 个送审片段")}
         ${metric("步均成本","coin",usd(m.avg_step_cost_usd),"",m.unpriced_steps ? count(priced)+" 个已计价步骤 · "+count(m.unpriced_steps)+" 步缺价" : count(priced)+" 个已计价步骤 · USD")}
@@ -714,6 +714,7 @@
         break;
       }
       case "demo": runDemo(); break;
+      case "evaluation": window.SpecEvaluation.open({api,icon,esc}); break;
       case "launch":
       case "open-chat":
         if (guide.open) guide.close();
