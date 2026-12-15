@@ -246,11 +246,13 @@ def run_tests(root, runner, ask, stopped, config):
         else {"start_new_session": True}
     )
     with (
+        # Disabling writes alone still permits stale reads after a same-second, same-size edit.
+        tempfile.TemporaryDirectory(prefix="specharness-pyc-") as cache,
         tempfile.TemporaryFile() as output,
         subprocess.Popen(
             cmd,
             cwd=root,
-            env=env,
+            env={**env, "PYTHONPYCACHEPREFIX": cache, "PYTHONDONTWRITEBYTECODE": "1"},
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=subprocess.STDOUT,
