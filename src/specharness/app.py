@@ -11,7 +11,7 @@ import re
 import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -600,9 +600,10 @@ class Handler(BaseHTTPRequestHandler):
             request_id = self.headers.get("Idempotency-Key") or None
             if request_id and len(request_id) > 256:
                 raise Problem(400, "Idempotency-Key is too long.")
-            response, decision = app.step(
-                request, identity(request, self.headers), request_id=request_id
-            )
+            sid = identity(request, self.headers)
+            chats = getattr(app, "chats", None)
+            with chats.track_step(sid) if chats is not None else nullcontext():
+                response, decision = app.step(request, sid, request_id=request_id)
             headers = {
                 "X-SpecHarness-Route": decision["route"],
                 "X-SpecHarness-Step": decision["index"],

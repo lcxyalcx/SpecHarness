@@ -4,6 +4,7 @@ import math
 import sqlite3
 import threading
 import time
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +43,7 @@ class Chats:
         self.app = app
         self.lock = threading.RLock()
         self.active = {}
+        self.pending_steps = Counter()
         with self.db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS chats (
@@ -121,6 +123,20 @@ class Chats:
             row = db.execute("SELECT policy FROM chats WHERE id=?", (sid,)).fetchone()
         return (row and row["policy"]) or "balanced"
 
+    @contextmanager
+    def track_step(self, sid):
+        # A stopped turn can become idle before its provider usage reaches the store.
+        # Count overlapping calls without holding the chat lock during model execution.
+        with self.lock:
+            self.pending_steps[sid] += 1
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.pending_steps[sid] -= 1
+                if not self.pending_steps[sid]:
+                    del self.pending_steps[sid]
+
     def list(self):
         with self.db() as db:
             return [
@@ -176,9 +192,12 @@ class Chats:
         result = dict(chat)
         outcome = result.pop("user_outcome")
         reason = result.pop("user_reason")
+        with self.lock:
+            accounting_pending = sid in self.pending_steps
         return {
             **result,
             "policy": chat["policy"] or "balanced",
+            "accounting_pending": accounting_pending,
             "feedback": {"outcome": outcome, "reason": reason} if outcome else None,
             "interventions": interventions,
             "events": events,
@@ -220,7 +239,7 @@ class Chats:
         policy = chat["policy"]
         stats = chat["interventions"]
         steps = session["steps"] if session else []
-        cost = session["cost_usd"] if steps else None
+        cost = session["cost_usd"] if steps and not chat["accounting_pending"] else None
         if type(cost) not in (float, int) or not math.isfinite(cost) or cost < 0:
             cost = None
         return {
@@ -234,6 +253,7 @@ class Chats:
             if stats
             else None,
             "steps": len(steps),
+            "accounting_pending": chat["accounting_pending"],
             "cost_usd": cost,
             "priced_steps": sum(type(step.get("cost_usd")) in (float, int) for step in steps),
         }

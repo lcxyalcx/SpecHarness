@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from .processes import external_environment
@@ -326,10 +327,14 @@ def model_step(app, request, sid, stopped):
 
     def complete():
         try:
-            if stopped.is_set():
-                result.put(None)
-                return
-            response, _ = app.step(request, sid)
+            # Register before checking stop so an idle chat cannot miss a late request.
+            # Standalone lab trials have no chat history.
+            chats = getattr(app, "chats", None)
+            with chats.track_step(sid) if chats is not None else nullcontext():
+                if stopped.is_set():
+                    result.put(None)
+                    return
+                response, _ = app.step(request, sid)
             result.put(response)
         except Exception as exc:
             result.put(exc)

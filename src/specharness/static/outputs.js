@@ -101,6 +101,7 @@
       <label>主要原因（可选）<select name="reason"><option value="">不填写</option>${options(reasons)}</select></label>
       <div class="feedback-actions"><button type="button" class="btn" data-clear>清除评价</button><button class="btn primary" type="submit">保存评价</button></div>
       <p role="status"></p>
+      <p data-accounting hidden>后台请求尚未结算。当前摘要仅含已记录的步数，费用暂为空。请稍后重新下载。</p>
       <a download="chat-feedback.json">下载去身份摘要 · JSON</a>
       <p>仅含已保存的评价、路由偏好、介入统计、步数和估算费用。不含消息、路径或会话编号，不会上传。</p>
     </form>`;
@@ -111,6 +112,7 @@
     let current, version;
     function syncFeedback(chat) {
       current=chat;
+      form.querySelector("[data-accounting]").hidden=!chat.accounting_pending;
       trigger.disabled=chat.status!=="idle";
       trigger.title=trigger.disabled?"对话结束后可评价和下载":"评价与导出";
       trigger.textContent=chat.feedback ? outcomes[chat.feedback.outcome]+" · 导出" : "评价与导出";

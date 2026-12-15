@@ -205,6 +205,7 @@ def test_feedback_lifecycle_and_export_allowlist(app, tmp_path, monkeypatch):
         },
         "steps": 1,
         "priced_steps": 0,
+        "accounting_pending": False,
         "cost_usd": None,
     }
     revised = feedback(rated, "unresolved", "cost")
@@ -214,6 +215,60 @@ def test_feedback_lifecycle_and_export_allowlist(app, tmp_path, monkeypatch):
     assert chats.send(sid, "private title", "once", 0)["feedback"] == rated["feedback"]
     chats.send(sid, "next", "twice", 0)
     assert wait_for(chats, sid, "idle")["feedback"] is None
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_feedback_after_stop_waits_for_accounting_without_blocking(app, monkeypatch, failed):
+    entered, release = threading.Event(), threading.Event()
+    config = app.settings.read()
+    config["weak"].update(input_price=10, output_price=10)
+    app.settings.save(config)
+
+    def complete(role, request):
+        if request["messages"][-1]["content"] == "second":
+            entered.set()
+            assert release.wait(8)
+            if failed:
+                raise RuntimeError("provider unavailable")
+        return {
+            **provider()(role, request),
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5},
+        }
+
+    monkeypatch.setattr("specharness.app.provider_client", lambda *_: complete)
+    chats = app.chats
+    sid = chats.create("")["id"]
+    other = chats.create("")["id"]
+    chats.send(sid, "first", "one", 0)
+    wait_for(chats, sid, "idle")
+    assert chats.feedback_report(sid)["cost_usd"] == pytest.approx(0.00105)
+    chats.send(sid, "second", "two", 0)
+    try:
+        assert entered.wait(2)
+        chats.stop(sid)
+        done = wait_for(chats, sid, "idle")
+        assert done["accounting_pending"] is True
+        assert chats.detail(other)["accounting_pending"] is False
+        chats.feedback(sid, {"updated_at": done["updated_at"], "outcome": "partial"})
+        pending = chats.feedback_report(sid)
+        assert pending["accounting_pending"] is True
+        assert pending["cost_usd"] is None
+        assert pending["steps"] == pending["priced_steps"] == 1
+    finally:
+        release.set()
+    end = time.monotonic() + 3
+    while chats.detail(sid)["accounting_pending"] and time.monotonic() < end:
+        time.sleep(0.01)
+    settled = chats.feedback_report(sid)
+    assert settled["accounting_pending"] is False
+    assert settled["steps"] == 2
+    assert settled["user_outcome"] == "partial"
+    if failed:
+        assert settled["cost_usd"] is None
+        assert settled["priced_steps"] == 1
+    else:
+        assert settled["cost_usd"] == pytest.approx(0.0021)
+        assert settled["priced_steps"] == 2
 
 
 def test_migration_does_not_infer_denial_or_wait_time(app, tmp_path):
@@ -250,8 +305,15 @@ def server(app, monkeypatch):
             thread.join()
 
 
-def test_gateway_respects_opencode_session_header(app, server):
+def test_gateway_respects_opencode_session_header(app, server, monkeypatch):
     sid = app.chats.create("", "quality")["id"]
+    observed = []
+
+    def complete(role, request):
+        observed.append(app.chats.detail(sid)["accounting_pending"])
+        return provider()(role, request)
+
+    monkeypatch.setattr("specharness.app.provider_client", lambda *_: complete)
     req = Request(
         server + "/v1/chat/completions",
         data=json.dumps(REQUEST).encode(),
@@ -259,9 +321,28 @@ def test_gateway_respects_opencode_session_header(app, server):
     )
     with urlopen(req, timeout=5) as res:
         assert res.headers["X-SpecHarness-Route"] == "review"
+    assert observed == [True, True]
+    assert app.chats.detail(sid)["accounting_pending"] is False
     req.add_header("X-SpecHarness-Route", "weak")
-    with urlopen(req, timeout=5) as res:
-        assert res.headers["X-SpecHarness-Route"] == "weak"
+    # Completing one step must not clear another outstanding request in the same chat.
+    with app.chats.track_step(sid):
+        with urlopen(req, timeout=5) as res:
+            assert res.headers["X-SpecHarness-Route"] == "weak"
+        assert app.chats.detail(sid)["accounting_pending"] is True
+    assert app.chats.detail(sid)["accounting_pending"] is False
+
+
+def test_gateway_supports_standalone_endpoint_without_chats(app, server, monkeypatch):
+    # The OpenCode benchmark uses the HTTP handler without a workbench chat database.
+    req = Request(
+        server + "/v1/chat/completions",
+        data=json.dumps(REQUEST).encode(),
+        headers={"Content-Type": "application/json", "X-SpecHarness-Session-Id": "fixture"},
+    )
+    with monkeypatch.context() as patch:
+        patch.delattr(app, "chats")
+        with urlopen(req, timeout=5) as res:
+            assert res.headers["X-SpecHarness-Route"] == "weak"
 
 
 @pytest.mark.skipif(os.environ.get("SPECHARNESS_BROWSER") != "1", reason="requires Playwright")
