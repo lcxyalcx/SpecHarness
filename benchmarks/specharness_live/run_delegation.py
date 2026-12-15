@@ -74,6 +74,8 @@ def _http_failure(response):
 
 
 class Run:
+    payload_fields = ("messages", "tools", "tool_choice", "response_format", "parallel_tool_calls")
+
     def __init__(self, folder, cap, http):
         self.folder = folder
         self.cap = cap
@@ -99,11 +101,7 @@ class Run:
         # Reserve the full model window at uncached rates, plus the entire completion.
         # This overestimates each possible call even if a client changes its tokenizer.
         reserve = WINDOW * RATES[role][0] + COMPLETION_TOKENS * RATES[role][2]
-        payload = {
-            k: req[k]
-            for k in ("messages", "tools", "tool_choice", "response_format", "parallel_tool_calls")
-            if k in req
-        }
+        payload = {k: req[k] for k in self.payload_fields if k in req}
         payload.update(
             model=MODELS[role],
             temperature=0,
