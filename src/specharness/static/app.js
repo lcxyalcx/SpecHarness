@@ -50,6 +50,7 @@
     "preserve recursive serializer formatting":"保留序列化格式，仅传递递归参数",
     "operation needs review":"操作需要审核", "patch change":"补丁变更", "unsupported test claim":"测试结论缺少执行记录",
     "completion without successful action":"结束前没有成功的操作", "long final answer":"较长的最终回复",
+    "quality preference":"质量优先，审核全部片段",
     "write after tool failure":"工具失败后写入", "edit target not read":"编辑前未读取目标", "ambiguous edit":"编辑位置不明确",
     "edit anchor not unique in observed text":"编辑锚点不唯一", "large edit":"大范围编辑", "placeholder implementation":"可能含有占位实现", "control flow changed":"控制流变更"
   };

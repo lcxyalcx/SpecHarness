@@ -529,7 +529,16 @@ def _edit_reason(args, history, failures, location):
 
 
 def select(
-    parts, message, request, history, readonly, failures, *, location=None, readonly_worker=False
+    parts,
+    message,
+    request,
+    history,
+    readonly,
+    failures,
+    *,
+    location=None,
+    readonly_worker=False,
+    review_long_answers=True,
 ):
     signals = {}
     paths = Counter(
@@ -565,7 +574,7 @@ def select(
                 reason = "unsupported test claim"
             elif failures or (not history.edited and (edit_intent or _CLAIM.search(seg.value))):
                 reason = "completion without successful action"
-            elif len(message.get("content") or "") > 850:
+            elif review_long_answers and len(message.get("content") or "") > 850:
                 reason = "long final answer"
         if reason:
             signals[seg.id] = reason

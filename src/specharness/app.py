@@ -200,15 +200,21 @@ class Application:
     ):
         store = self.stores[scope]
         session_keys = {}
+        hints = request.get("spec_harness", {})
+        requested_route = hints.get("route", "auto")
         if config is None:
             config, session_keys = self.settings.runtime()
+            if scope == "live" and requested_route == "auto" and session.startswith("sh_"):
+                preference = self.chats.policy(session)
+                if preference == "quality":
+                    config = {**config, "review_all": True}
+                elif preference == "cost":
+                    config = {**config, "sample_rate": 0, "review_long_answers": False}
         prices = {
             r: {"input": config[r]["input_price"], "output": config[r]["output_price"]}
             for r in ("weak", "strong")
         }
         request_hash = digest(request)
-        hints = request.get("spec_harness", {})
-        requested_route = hints.get("route", "auto")
         worker = hints.get("worker")
         with self.locks[hash((scope, session)) % len(self.locks)]:
             if scope == "live":
@@ -414,7 +420,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, {"chats": app.chats.list()})
                     return
                 if method == "POST":
-                    self.reply(201, app.chats.create(self.body().get("project", "")))
+                    body = self.body()
+                    self.reply(
+                        201,
+                        app.chats.create(body.get("project", ""), body.get("policy", "balanced")),
+                    )
                     return
             match = re.fullmatch(
                 r"/api/chats/(sh_[0-9a-f]{32})(?:/(messages|stop|permissions/([0-9a-f]{32})))?",

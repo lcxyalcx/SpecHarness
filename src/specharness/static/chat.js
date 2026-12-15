@@ -28,7 +28,12 @@
   const link = id => "#chat/" + encodeURIComponent(id);
   const basename = path => String(path || "").replace(/[\\/]+$/,"").split(/[\\/]/).pop() || path;
   const drafts = new Map();
-  const fresh = () => ({text:"",project:"",request:null,sending:false,error:""});
+  const policies = {
+    quality:["质量优先","小模型起草后，大模型审核全部片段。适合重要交付，可能增加费用和等待时间。"],
+    balanced:["均衡","沿用模型配置。默认按工具风险、执行证据和回复长度选择审核片段。"],
+    cost:["成本优先","选择性审核时，回复超过 850 字符不会单独触发审核。常规审核时，关闭额外抽查。"]
+  };
+  const fresh = () => ({text:"",project:"",policy:"balanced",request:null,sending:false,error:""});
   function draftFor(id) {
     if (!drafts.has(id)) drafts.set(id,fresh());
     return drafts.get(id);
@@ -72,13 +77,21 @@
         </div></div>
         <div class="chat-compose-wrap"><button class="chat-pending" data-chat-action="pending" hidden>${icon("shield")}有操作待确认<span>查看并处理 ↑</span></button><div class="chat-notice" role="status" aria-live="polite"></div>
           <form class="chat-compose"><label class="sr-only" for="chat-input">消息</label><textarea id="chat-input" rows="2" maxlength="12000" placeholder="输入消息，或描述想完成的任务…" autocomplete="off"></textarea>
-          <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>绑定项目</span></button><div class="chat-send-tools"><span class="chat-enter-hint">Enter 发送 · Shift + Enter 换行</span><button class="chat-send" type="submit" title="发送消息" aria-label="发送消息">${icon("arrow")}</button><button class="chat-stop" type="button" data-chat-action="stop" title="停止生成" aria-label="停止生成" hidden>${icon("stop")}</button></div></div></form>
+          <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>绑定项目</span></button>
+            <button class="chat-policy" type="button" data-chat-action="policy" aria-haspopup="dialog"><span></span>${icon("down")}</button>
+            <div class="chat-send-tools"><span class="chat-enter-hint">Enter 发送 · Shift + Enter 换行</span><button class="chat-send" type="submit" title="发送消息" aria-label="发送消息">${icon("arrow")}</button><button class="chat-stop" type="button" data-chat-action="stop" title="停止生成" aria-label="停止生成" hidden>${icon("stop")}</button></div></div></form>
           <div class="chat-starters" hidden>
             ${starters.map(([glyph,title],i)=>`<button data-prompt="${i}">${icon(glyph)}${title}</button>`).join("")}
           </div>
         </div>
       </section>
       <trace-drawer hidden id="trace-drawer" role="complementary" aria-label="会话运行轨迹"></trace-drawer>
+      <dialog class="chat-policy-dialog" aria-labelledby="policy-title">
+        <div class="chat-dialog-head"><h2 id="policy-title">路由偏好</h2><button class="chat-quiet" data-chat-action="close-policy" aria-label="关闭路由偏好">${icon("close")}</button></div>
+        <p class="chat-policy-note"></p>
+        ${Object.entries(policies).map(([key,[title,detail]])=>`<button data-policy="${key}"><strong>${title}${icon("check")}</strong><span>${detail}</span></button>`).join("")}
+        <p>三种偏好都保留高风险接手、工具授权和已有验证要求。实际质量和费用取决于模型和任务。</p>
+      </dialog>
       <dialog class="chat-project-dialog" aria-labelledby="bind-title"><form class="chat-bind-form">
         <div class="chat-dialog-head"><h2 id="bind-title">绑定本机项目</h2><button type="button" class="chat-quiet" data-chat-action="close-project" aria-label="关闭">${icon("close")}</button></div>
         <label for="chat-project-path">项目文件夹路径</label><input id="chat-project-path" autocomplete="off" spellcheck="false" placeholder="例如 C:\\Projects\\my-app 或 ~/Projects/my-app">
@@ -348,7 +361,7 @@
       return more ? '<details class="chat-tool" '+(expanded?"open":"")+'><summary>'+summary+icon("down")+'</summary><pre>'+esc(more)+'</pre></details>' : '<div class="chat-tool compact">'+summary+'</div>';
     }
     if(e.kind==="permission"){
-      const key=e.permission_id, decision=e.decision==="allowed"?"已允许":e.decision==="denied"?"已拒绝":"";
+      const key=e.permission_id, decision=e.decision==="allowed"?"已允许":e.decision==="denied"?(e.intervention==="denied"?"已拒绝":"未授权"):"";
       const loading=key && permissionBusy.has(String(key));
       return `<section class="chat-permission" data-decision="${e.decision==="allowed"?"allowed":e.decision==="denied"?"denied":"pending"}"><h3>${icon(decision?(e.decision==="allowed"?"check":"close"):"shield")}${decision?"操作授权":"需要你的确认"}</h3><pre>${esc(text)}</pre>
         ${key&&!decision ? `<div class="chat-approval"><button class="btn" data-permission="${esc(key)}" data-answer="no" ${loading?"disabled":""}>拒绝</button><button class="btn primary" data-permission="${esc(key)}" data-answer="yes" ${loading?"disabled":""}>允许此操作</button></div>` : '<div class="chat-permission-result">'+esc(decision || "确认已结束")+'</div>'}</section>`;
@@ -396,7 +409,7 @@
     area.dataset.stage=stage;
     const progressText=stage==="running"?"正在处理…":stage==="waiting"?"正在等待操作确认":"";
     find(".chat-pending").hidden=!events.some(e=>e.permission_id && !e.decision);
-    outputs.sync(events);
+    outputs.sync(current);
     progress.classList.toggle("sr-only",stage==="waiting");
     progress.hidden=!progressText;
     const label=progress.querySelector(".chat-progress-label");
@@ -435,6 +448,17 @@
     bind.disabled=!!currentId || d.sending;
     bind.title=path || (currentId?"普通对话":"为新会话绑定本机项目");
     bind.querySelector("span").textContent=path?basename(path):currentId?"普通对话":"绑定项目";
+    const policy=currentId ? current?.policy || "balanced" : d.policy;
+    const trigger=find(".chat-policy");
+    trigger.disabled=d.sending || unavailable;
+    trigger.querySelector("span").textContent=unavailable?"…":policies[policy][0];
+    trigger.title=(currentId?"查看":"选择")+"路由偏好 · "+policies[policy][0];
+    trigger.setAttribute("aria-label",trigger.title);
+    for(const option of area.querySelectorAll("button[data-policy]")){
+      option.setAttribute("aria-pressed",String(policy===option.dataset.policy));
+      option.disabled=!!currentId || d.sending;
+    }
+    find(".chat-policy-note").textContent=currentId?"本对话的偏好已固定。新建对话可以重新选择。":"首次发送后，本对话将沿用所选偏好。";
     const message=d.error || actionError || (current && detailError ? "刷新失败 · "+detailError : "");
     const notice=find(".chat-notice");
     if(notice.textContent!==message)notice.textContent=message;
@@ -490,7 +514,7 @@
     let id=from;
     try {
       if(!id){
-        const created=await request("/api/chats",d.project?{project:d.project}:{});
+        const created=await request("/api/chats",{project:d.project,policy:d.policy});
         id=created.id;
         if(!id)throw new Error("服务未返回会话编号。");
         drafts.set(id,d);
@@ -536,6 +560,13 @@
       return;
     }
     if(b.classList.contains("chat-history-item")){setSide(false);return;}
+    if (b.dataset.policy && !currentId && !draftFor("").sending) {
+      draftFor("").policy=b.dataset.policy;
+      find(".chat-policy-dialog").close();
+      renderComposer();
+      find("#chat-input").focus();
+      return;
+    }
     if(b.hasAttribute("data-stage-filter")){
       filterHistory(stageFilter===b.dataset.stageFilter?"":b.dataset.stageFilter,query);
       return;
@@ -576,6 +607,8 @@
       case "open-side":setSide(true);break;
       case "close-side":setSide(false);find(".open-chat-side")?.focus();break;
       case "project":projectDialog();break;
+      case "policy":find(".chat-policy-dialog").showModal();break;
+      case "close-policy":find(".chat-policy-dialog").close();break;
       case "close-project":find(".chat-project-dialog").close();break;
       case "clear-project":setProject("");break;
       case "browse":{

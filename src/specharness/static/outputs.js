@@ -3,6 +3,15 @@
   "use strict";
   const categories = {all:"全部",change:"变更",code:"代码",permission:"授权",tool:"工具",assistant:"回复"};
   const firstLine = text => text.split(/\r?\n/,1)[0];
+  const duration = ms => ms<1000 ? ms+" 毫秒" : (ms/1000).toFixed(1)+" 秒";
+
+  function interventions(stats) {
+    if (!stats) return "早期会话未记录人工介入数据";
+    const {allowed,denied,interrupted,confirmation_ms}=stats;
+    const time=confirmation_ms==null ? "" : " · 确认共等待 "+duration(confirmation_ms);
+    const scope=stats.complete?"":"（仅升级后）";
+    return `人工介入${scope} ${allowed+denied+interrupted} 次 · 允许 ${allowed} · 拒绝 ${denied} · 停止 ${interrupted}${time}`;
+  }
 
   function entries(events, nodeCache) {
     const items=[];
@@ -30,8 +39,9 @@
       } else if (kind==="permission") {
         const change=/^(?:修改 |(?:修改|移动|删除)文件(?: · |\n|$))/.test(text);
         const pending=Boolean(permission_id && !decision);
-        const state=pending?"待确认":decision==="allowed"?"已允许":decision==="denied"?"已拒绝":"已结束";
-        add(change?["permission","change"]:["permission"],state+(change?" · 变更请求":" · 授权"),firstLine(text),{pending,diff:change});
+        const state=pending?"待确认":decision==="allowed"?"已允许":event.intervention==="denied"?"已拒绝":"未授权";
+        const time=event.confirmation_ms==null?"":" · "+duration(event.confirmation_ms);
+        add(change?["permission","change"]:["permission"],state+(change?" · 变更请求":" · 授权")+time,firstLine(text),{pending,diff:change});
       } else if (kind==="tool") {
         const path=/^已写入 ([^\r\n]+)。$/.exec(text)?.[1];
         const previous=events[index-1];
@@ -56,6 +66,7 @@
     dialog.setAttribute("aria-labelledby","output-heading");
     dialog.innerHTML=`<header><h2 id="output-heading">会话产出</h2><span></span>
       <button class="chat-quiet" data-close aria-label="关闭会话产出">${icon("close")}</button></header>
+      <div class="output-interventions" title="从服务发出请求到收到允许或拒绝为止。停止和过期不计入等待时长。"></div>
       <div role="group" class="output-tabs" aria-label="按产出内容筛选">
         ${Object.entries(categories).map(([key,label])=>`<button data-category="${key}">${label}<small></small></button>`).join("")}
       </div>
@@ -176,15 +187,17 @@
     return {
       open(chat) {
         find("header span").textContent=chat.title;
+        find(".output-interventions").textContent=interventions(chat.interventions);
         category="all";
         records=entries(chat.events,nodeCache);
         render();
         dialog.showModal();
         list.scrollTop=0;
       },
-      sync(events) {
-        if (!dialog.open) return;
-        records=entries(events,nodeCache);
+      sync(chat) {
+        if (!dialog.open || !chat) return;
+        find(".output-interventions").textContent=interventions(chat.interventions);
+        records=entries(chat.events,nodeCache);
         render();
       }
     };

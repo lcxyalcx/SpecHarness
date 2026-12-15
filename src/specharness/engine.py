@@ -532,6 +532,7 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
                 failed,
                 location=location,
                 readonly_worker=readonly_worker,
+                review_long_answers=policy.get("review_long_answers", True),
             )
             targets = {s.id for s in parts} if hint == "review" else set(signals)
             reason = next(iter(signals.values()), "no review signal")
@@ -565,6 +566,12 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
                 reason = "host requested deliverable verification"
             targets = {s.id for s in parts}
             signals = {s.id: reason for s in parts}
+        elif hint == "auto" and policy.get("review_all"):
+            reason = "quality preference"
+            targets = {s.id for s in parts}
+            if use_selective_review:
+                for target in targets:
+                    signals.setdefault(target, reason)
         if not targets:
             reason = calls[-1].get("route_reason", reason)
             return response, _audit("weak", reason, parts, set(), {}, calls)

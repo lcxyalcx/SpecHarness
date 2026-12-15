@@ -220,6 +220,8 @@
       publishDraft(text);
       input.setSelectionRange(text.length, text.length);
       dialog.close();
+      // The close event is queued. Resume typing immediately after inserting a template.
+      input.focus({preventScroll: true});
     }
 
     function latest() {
