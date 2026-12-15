@@ -41,6 +41,7 @@ for asset, mime in {
     "evaluation.js": "text/javascript",
     "evaluation.css": "text/css",
     "delegated-study.json": "application/json",
+    "delegated-study-v3.json": "application/json",
     "trace-filter.js": "text/javascript",
     "workbench.css": "text/css",
     "outputs.js": "text/javascript",

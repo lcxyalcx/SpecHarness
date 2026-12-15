@@ -196,8 +196,6 @@ def _audit(folder, plan, rows, expected, *, coding=False):
 )
 def test_published_delegation_receipts(name, snapshot):
     folder = RECORDED / name
-    if name != "delegated" and not folder.is_dir():
-        pytest.skip("no published v3 study")
     plan = _json(folder / "manifest.json")
     rows = _jsonl(folder / "rows.jsonl")
     expected = {

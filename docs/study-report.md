@@ -32,3 +32,15 @@ uv run --offline --locked python -m specharness.study_report manifest.json rows.
 ## JSON 结构
 
 `study` 给出来源辅助信息和已记录试次覆盖，`cases` 按题和轮次列出四组结果，`trajectories` 保留各步与调用收据的摘要。`groups` 提供各组诊断计数。主要配对指标见 `paired_vs_fixed.adaptive`，两个模型对照组也可相对固定代理比较。`paired_vs_strong` 沿用三组报告的字段命名。`categories` 给出按类型汇总的四组结果和自适应对固定代理的配对，`route_breakdown` 给出各组按执行者汇总的步骤数。
+
+## 离线复算已发布的两批数据
+
+下列命令只读取随仓库提供的历史记录。第一条命令验证请求、计费和导出报告，第二条命令比较改动前后的同题试次。
+
+```powershell
+$study = "benchmarks/specharness_live/recorded/2026-12-15"
+uv run --offline --locked python -m pytest -q tests/specharness/test_recorded_receipts.py
+uv run --offline --locked python benchmarks/specharness_live/compare_delegation.py "$study/delegated" "$study/delegated-v3"
+```
+
+比较脚本只适用于这套冻结题库和实验设计。它会检查题目哈希、模型快照、并发、调用上限、定价与完整试次数。每成功一次费用包含该策略全部失败试次的开销。时间包括模型与工具用时，取各组全部配对的均值。

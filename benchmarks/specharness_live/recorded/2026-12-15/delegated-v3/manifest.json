@@ -1,0 +1,120 @@
+{
+  "suite": "delegated-readonly-v3",
+  "rounds": 2,
+  "arms": [
+    "weak_only",
+    "adaptive",
+    "strong_only",
+    "fixed_agent"
+  ],
+  "max_completion_tokens": 1024,
+  "cases": [
+    {
+      "id": "catalog-lookup",
+      "category": "lookup",
+      "complexity": "routine",
+      "sha256": "737a72e7c2b0feae72b554c9fd3a929073889b11aa7fe88b9380ba37def90b43"
+    },
+    {
+      "id": "inventory-sum",
+      "category": "aggregation",
+      "complexity": "routine",
+      "sha256": "5938f3f15ff2dd4f46be627160084400007d56e5247891e3a7b1c12ab7154045"
+    },
+    {
+      "id": "release-precedence",
+      "category": "policy",
+      "complexity": "critical",
+      "sha256": "cd06513d7deacaa92ae0d08799eebc818da1822198d94cb04daf7bd4dd8a3f11"
+    },
+    {
+      "id": "translation-key",
+      "category": "lookup",
+      "complexity": "routine",
+      "sha256": "3918827ba6af19bbc25fa613200b803cd198b8624b849acacd9f27c12ce1ca5a"
+    },
+    {
+      "id": "pack-adjustment",
+      "category": "aggregation",
+      "complexity": "routine",
+      "sha256": "19221e0d45b9f5bddaefa17ba3320426516e55de0e82e62d8f945a45914e0786"
+    },
+    {
+      "id": "window-boundary",
+      "category": "policy",
+      "complexity": "critical",
+      "sha256": "01c91dec6e6aa21d6dad3e5c4f419545b6e432dbee3df80cbf1e94da59cb0716"
+    },
+    {
+      "id": "event-replay",
+      "category": "state",
+      "complexity": "critical",
+      "sha256": "650dd6d4392ff31431ea40f510719b73db23ac792ae9a8015338ddec6ce7e0c1"
+    },
+    {
+      "id": "toggle-trace",
+      "category": "state",
+      "complexity": "routine",
+      "sha256": "13675380c0271a4d90ea22b956a42a04e0be6c3d7b2baa96959744bd9df1d285"
+    },
+    {
+      "id": "build-dependencies",
+      "category": "dependencies",
+      "complexity": "critical",
+      "sha256": "112588269f32594efc35f63a5574fae373deea9c399d963cc5fd5c0479bf0b91"
+    },
+    {
+      "id": "rename-chain",
+      "category": "dependencies",
+      "complexity": "routine",
+      "sha256": "a178c0e5703f7118c433a9b79325c27cea0cfa2b502c6a9e665056830ffd97d9"
+    },
+    {
+      "id": "stable-rank",
+      "category": "selection",
+      "complexity": "critical",
+      "sha256": "96d83de7d717db639f5d262504d71715cfa615762a0b7ecec7e10c995e3bea45"
+    },
+    {
+      "id": "compatible-pair",
+      "category": "selection",
+      "complexity": "critical",
+      "sha256": "9569b299a3ba6332a20c0b696394a975b7c475bbce408eb5cb080a0563b57125"
+    }
+  ],
+  "source": "openai_chat_completions",
+  "scope": "live",
+  "started_utc": "2026-12-15T07:25:26.044998+00:00",
+  "models": {
+    "weak": "gpt-4.1-mini-2025-04-14",
+    "strong": "gpt-4.1-2025-04-14"
+  },
+  "price_per_million": {
+    "weak": {
+      "input": 0.4,
+      "cached": 0.1,
+      "output": 1.6
+    },
+    "strong": {
+      "input": 2.0,
+      "cached": 0.5,
+      "output": 8.0
+    }
+  },
+  "limit_usd": 16.0,
+  "max_calls_per_trial": 12,
+  "temperature": 0,
+  "workers": 4,
+  "review_mode": "selective",
+  "sample_rate": 0,
+  "fallback_on_invalid": true,
+  "attempts": 765,
+  "http_posts": 765,
+  "rate_limited_posts": 0,
+  "estimate_usd": 0.6575864,
+  "standard_usd": 0.6575864,
+  "unresolved_upper_usd": 0.0,
+  "stop_reason": null,
+  "completed_trials": 96,
+  "wall_seconds": 291.657
+}

@@ -98,6 +98,8 @@ Open **调度总览 → 配对评测 → 查看实测结果** to explore the bun
 
 To examine your own results, generate a report offline from saved trial records, then open **调度总览 → 配对评测 → 导入 JSON**. The browser reads the file locally. Review matched-pair coverage for each metric, examine routes by worker, and filter outcomes by task type and diagnosis. [Generate and read a four-arm report](docs/study-report.md)
 
+Select **允许收尾** for a second run with the same call limit and one optional tool-free summary after the last evidence-gathering step. Across the four arms, 90/96 trials passed versus 79/96 previously. Adaptive routing still passed one fewer trial than the fixed subagent baseline. These repeated fixtures are diagnostic. Changes in model behavior between runs can also affect the results. [Matched changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Workbench screenshot](assets/specharness-measured.png)
+
 ### Eight types of coding tasks
 
 OpenCode ran 40 synthetic Python tasks under three strategies. All three passed every hidden test in five categories. For cross-module consistency, the small model, adaptive router and large model passed 3/5, 4/5 and 4/5 respectively. All three missed the same check for handling `None`. [Results by category](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failure analysis](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Run the study](docs/coding-study.md)

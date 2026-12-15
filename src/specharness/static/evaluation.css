@@ -27,7 +27,12 @@
 .ev-foot .icon { color:var(--sage); width:15px; }
 .ev-info,.ev-alert,.ev-note,.ev-method p { font-size:13px; overflow-wrap:anywhere; }
 .ev-info:not(:empty),.ev-alert:not(:empty) { margin-top:10px; }
-.evaluation[data-source=recorded] .ev-info { color:#465d50; text-wrap:pretty; }
+.evaluation[data-source=recorded] .ev-info { color:#465d50; text-wrap:pretty; white-space:pre-line; }
+.ev-versions { display:flex; align-items:center; gap:5px; margin-top:13px; font-size:13px; }
+.ev-versions span { color:var(--muted); margin-right:4px; }
+.ev-versions button { padding:5px 10px; border:1px solid var(--edge); border-radius:7px; }
+.ev-versions button[aria-pressed=true] { color:var(--teal); background:#eef4ef; border-color:#b5c9bb; font-weight:600; }
+.ev-versions button:hover:not(:disabled) { border-color:var(--teal); }
 .ev-alert,.ev-gap { color:var(--ember); }
 .ev-landing {
   display:grid; grid-template-columns:1.3fr 1fr; gap:32px; align-items:center;

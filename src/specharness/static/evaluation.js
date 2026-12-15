@@ -5,6 +5,10 @@
   const legacyArms = ["weak_only","adaptive","strong_only"];
   const studyArms = ["fixed_agent","adaptive","strong_only","weak_only"];
   const studySchema = "specharness.study-report.v1";
+  const recordings = {
+    v2: {file:"/static/delegated-study.json", label:"六步版", rule:"每次委派最多 6 步，含总结"},
+    v3: {file:"/static/delegated-study-v3.json", label:"允许收尾", rule:"每次委派最多 6 步取证，另可用 1 步无工具总结"}
+  };
   const shortName = key => key === "fixed_agent" ? "固定选模" : arms[key];
   const categories = new Map([
     ["lookup","查找"],["aggregation","汇总"],["policy","规则"],
@@ -100,6 +104,11 @@
           <button type="button" class="btn" data-ev="export" hidden>导出 JSON</button>
           <input type="file" accept=".json,application/json" hidden aria-label="选择评测报告">
         </div>
+        <div class="ev-versions" role="group" aria-label="实测版本" hidden>
+          <span>实测版本</span>
+          ${Object.entries(recordings).map(([key,value]) =>
+            `<button type="button" data-version="${key}" aria-pressed="false">${value.label}</button>`).join("")}
+        </div>
         <p class="ev-info" role="status"></p>
         <p class="ev-alert" role="alert"></p>
         <section class="ev-report">
@@ -121,6 +130,8 @@
     const find = selector => dialog.querySelector(selector);
     const action = key => find('[data-ev="' + key + '"]');
     const input = find("input");
+    const versions = find(".ev-versions");
+    const versionButtons = [...versions.querySelectorAll("button")];
     const info = find(".ev-info");
     const alert = find(".ev-alert");
     const report = find(".ev-report");
@@ -188,7 +199,7 @@
         }
         return `<div class="${key}"><b>${arms[key]}</b><span>${detail}</span><span>${path}</span></div>`;
       };
-      const name = data.study?.suite === "delegated-readonly-v2" && fixtures.get(item.fixture_id);
+      const name = ["delegated-readonly-v2","delegated-readonly-v3"].includes(data.study?.suite) && fixtures.get(item.fixture_id);
       const title = isStudy() ? `<span class="ev-case-title">${name ? `${name} · 第 ${count(item.round)} 轮` : label(item.id)}
         <small>${name ? label(item.id) : esc(item.category)}</small></span>` : label(item.id);
       const order = isStudy() ? [arm,baseline,...groupKeys().filter(k=>k!==arm && k!==baseline)] : groupKeys();
@@ -315,23 +326,24 @@
       report.querySelectorAll(".ev-method,.ev-breakdown").forEach((el,i) => { el.open = Boolean(expanded[i]); });
     }
 
-    async function load(file, recorded = false) {
+    async function load(file, version) {
       if (pending) return;
+      const recorded = recordings[version];
       pending = true;
       alert.textContent = "";
       const previous = info.textContent;
       info.textContent = recorded ? "正在读取历史实测记录…" : file ? "正在本机读取…" : "正在运行 15 个离线试次…";
-      const buttons = [action("recorded"),action("run"),action("import"),action("export")];
+      const buttons = [action("recorded"),action("run"),action("import"),action("export"),...versionButtons];
       buttons.forEach(button => button.disabled = true);
       try {
         if (file?.size > 8 * 1024 * 1024) throw new Error("请选择不超过 8 MiB 的 JSON 报告。");
         const text = file ? await readReport(file) : null;
-        const next = recorded ? await api("/static/delegated-study.json") : file ? JSON.parse(text) : await api("/api/lab/offline",{
+        const next = recorded ? await api(recorded.file) : file ? JSON.parse(text) : await api("/api/lab/offline",{
           method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
         });
         if (!validate(next)) throw new Error("无法识别配对报告。请选择委派研究、compare 或 lab 的 JSON 输出。");
         if (recorded && (next.schema !== studySchema || next.scope !== "live" ||
-            next.source !== "openai_chat_completions" || next.study.suite !== "delegated-readonly-v2" ||
+            next.source !== "openai_chat_completions" || next.study.suite !== "delegated-readonly-" + version ||
             next.study.models?.weak !== "gpt-4.1-mini-2025-04-14" || next.study.models?.strong !== "gpt-4.1-2025-04-14")) {
           throw new Error("内置报告与历史实测的模型或题库不符。");
         }
@@ -345,6 +357,8 @@
         render();
         scroller.scrollTop = 0;
         dialog.dataset.source = recorded ? "recorded" : file ? "import" : "run";
+        versions.hidden = !recorded;
+        versionButtons.forEach(button => button.setAttribute("aria-pressed",String(button.dataset.version === version)));
         action("export").hidden = false;
         const demo = data.scope === "demo" || ["scripted_local_fixtures","injected_completions"].includes(data.source);
         const origin = file ? "本地导入（未核验） · " + file.name : "本机运行 · 离线脚本";
@@ -354,7 +368,7 @@
         const source = data.source === "openai_chat_completions" ? "OpenAI Chat Completions"
           : typeof data.source === "string" ? data.source : "未知";
         info.textContent = recorded
-          ? `历史实测 · 2026-12-15 · OpenAI GPT-4.1 mini 与 GPT-4.1 · 只读任务 v2 · 每次委派最多 6 步 · ${size} · 收录 ${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)} 个试次`
+          ? `历史实测 · 2026-12-15 · OpenAI GPT-4.1 mini 与 GPT-4.1 · 只读任务 ${version} · ${recorded.rule} · 两版每试次均最多调用 12 次。\n${size} · 收录 ${count(data.study.recorded_trials)} / ${count(data.study.expected_trials)} 个试次`
           : origin + " · " + size + " · " +
           (demo ? "演示数据，模拟费用及本机耗时仅供参考。" : "结果来自文件，未在此页面运行模型。") +
           (isStudy() ? ` 数据源 ${source} · ${data.study.suite || "未知题库"} ·
@@ -370,7 +384,8 @@
         }
       } catch (err) {
         info.textContent = previous;
-        alert.textContent = err instanceof SyntaxError ? "JSON 格式有误，请检查文件。" : err.message;
+        alert.textContent = recorded ? `未能加载「${recorded.label}」实测记录，请稍后重试。`
+          : err instanceof SyntaxError ? "JSON 格式有误，请检查文件。" : err.message;
       } finally {
         pending = false;
         buttons.forEach(button => button.disabled = false);
@@ -383,7 +398,17 @@
       scroller.scrollTop = 0;
       action(dialog.dataset.source || "recorded").focus({preventScroll:true});
     };
-    action("recorded").onclick = () => load(null,true);
+    action("recorded").onclick = () => load(null,"v2");
+    for (const button of versionButtons) {
+      button.onclick = async () => {
+        if (button.getAttribute("aria-pressed") === "true") {
+          alert.textContent = "";
+          return;
+        }
+        await load(null,button.dataset.version);
+        if (dialog.open) button.focus({preventScroll:true});
+      };
+    }
     action("run").onclick = () => load();
     action("import").onclick = () => input.click();
     input.onchange = () => {
