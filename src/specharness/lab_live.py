@@ -252,6 +252,7 @@ def run_live(config, *, rounds=1, call_limit=16, timeout=30, complete=None):
         },
         "trials": trials,
     }
+    report["source"] = "configured_model_endpoints" if scope == "live" else "injected_completions"
     return report
 
 

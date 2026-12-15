@@ -4,7 +4,9 @@ import argparse
 import json
 import math
 import sys
+from itertools import accumulate
 from pathlib import Path
+from statistics import median
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
@@ -12,6 +14,12 @@ from urllib.request import urlopen
 ARMS = ("weak_only", "adaptive", "strong_only")
 ARM_NAMES = {"weak_only": "仅小模型", "adaptive": "自适应", "strong_only": "仅大模型"}
 OUTCOMES = {"success", "failed"}
+PAIR_OUTCOMES = {
+    ("success", "failed"): "arm_only_success",
+    ("failed", "success"): "strong_only_success",
+    ("success", "success"): "both_success",
+    ("failed", "failed"): "both_failed",
+}
 FORCED = {"explicit weak route", "explicit strong route", "explicit review route"}
 LAB_TARGETS = {
     "task_success_rate": 0.86,
@@ -179,66 +187,170 @@ def _summary(rows):
     }
 
 
+def _paired_outcomes(pairs, case_count):
+    by_outcome = {outcome: [] for outcome in PAIR_OUTCOMES.values()}
+    for case_id, row, strong in pairs:
+        by_outcome[PAIR_OUTCOMES[row["status"], strong["status"]]].append(case_id)
+    counts = {outcome: len(ids) for outcome, ids in by_outcome.items()}
+    wins = counts["arm_only_success"]
+    losses = counts["strong_only_success"]
+    both = counts["both_success"]
+    return {
+        "success_case_ids": [case_id for case_id, _, _ in pairs],
+        "success_pairs": len(pairs),
+        "arm_success_rate": _ratio(wins + both, len(pairs)),
+        "strong_success_rate": _ratio(losses + both, len(pairs)),
+        "success_rate_delta": _ratio(wins - losses, len(pairs)),
+        "success_rate_preserved": wins >= losses if len(pairs) == case_count else None,
+        "outcome_counts": counts,
+        "outcome_case_ids": by_outcome,
+    }
+
+
+def _pricing_coverage(rows):
+    def coverage(entries):
+        steps = sum(row["steps"] for row in entries)
+        priced = sum(row["priced_steps"] for row in entries)
+        complete = sum(row["steps"] == row["priced_steps"] for row in entries)
+        return {
+            "tasks": len(entries),
+            "fully_priced_tasks": complete,
+            "steps": steps,
+            "priced_steps": priced,
+            "price_coverage": _ratio(priced, steps),
+        }
+
+    return {
+        **coverage(rows),
+        "failed": coverage([row for row in rows if row["status"] == "failed"]),
+    }
+
+
+def _priced_arm(rows):
+    failed = [row["known_cost_usd"] for row in rows if row["status"] == "failed"]
+    total = math.fsum(row["known_cost_usd"] for row in rows)
+    failed_total = math.fsum(failed)
+    steps = sum(row["steps"] for row in rows)
+    successes = len(rows) - len(failed)
+    return {
+        "total": total,
+        "average_step": _ratio(total, steps),
+        "successes": successes,
+        "per_success": _ratio(total, successes),
+        "failure_cost": {
+            "failed_trials": len(failed),
+            "total_usd": failed_total if rows else None,
+            "mean_per_failed_trial_usd": _ratio(failed_total, len(failed)),
+            "share_of_total_cost": _ratio(failed_total, total),
+        },
+    }
+
+
+def _paired_cost(pairs):
+    priced = [
+        (case_id, row, strong)
+        for case_id, row, strong in pairs
+        if row["steps"] == row["priced_steps"] and strong["steps"] == strong["priced_steps"]
+    ]
+    arm = _priced_arm([row for _, row, _ in priced])
+    strong = _priced_arm([row for _, _, row in priced])
+    savings = strong["total"] - arm["total"]
+    return {
+        "cost_case_ids": [case_id for case_id, _, _ in priced],
+        "cost_pairs": len(priced),
+        "arm_cost_successes": arm["successes"],
+        "strong_cost_successes": strong["successes"],
+        "arm_cost_per_success_usd": arm["per_success"],
+        "strong_cost_per_success_usd": strong["per_success"],
+        "cost_per_success_reduction_rate": _reduction(arm["per_success"], strong["per_success"]),
+        "arm_total_cost_usd": arm["total"] if priced else None,
+        "strong_total_cost_usd": strong["total"] if priced else None,
+        "cost_savings_usd": savings if priced else None,
+        "cost_savings_rate": _ratio(savings, strong["total"]),
+        "avg_step_cost_delta_usd": arm["average_step"] - strong["average_step"] if priced else None,
+        "pricing_coverage": {
+            "complete_pair_rate": _ratio(len(priced), len(pairs)),
+            "arm": _pricing_coverage([row for _, row, _ in pairs]),
+            "strong": _pricing_coverage([row for _, _, row in pairs]),
+        },
+        "failure_cost": {"arm": arm["failure_cost"], "strong": strong["failure_cost"]},
+    }
+
+
+def _elapsed_means(timed):
+    arm = _ratio(math.fsum(value for _, value, _ in timed), len(timed))
+    strong = _ratio(math.fsum(value for _, _, value in timed), len(timed))
+    return {
+        "elapsed_case_ids": [case_id for case_id, _, _ in timed],
+        "elapsed_pairs": len(timed),
+        "arm_mean_elapsed_ms": arm,
+        "strong_mean_elapsed_ms": strong,
+        "mean_elapsed_reduction_rate": _reduction(arm, strong),
+        "speedup": _ratio(strong, arm),
+    }
+
+
+def _sums_without_each(values):
+    # Add the sums on either side to preserve short times beside a dominant outlier.
+    before = accumulate(values[:-1], initial=0)
+    after = reversed(list(accumulate(reversed(values[1:]), initial=0)))
+    return [left + right for left, right in zip(before, after, strict=True)]
+
+
+def _elapsed_sensitivity(timed, times, baseline_times):
+    if len(timed) < 2:
+        return None
+    # A tie on the longest member of a pair is resolved by the case ID.
+    slowest = min(range(len(timed)), key=lambda i: (-max(timed[i][1:]), timed[i][0]))
+    reductions = [
+        _reduction(arm, strong)
+        for arm, strong in zip(
+            _sums_without_each(times), _sums_without_each(baseline_times), strict=True
+        )
+    ]
+    return {
+        "slowest_case_id": timed[slowest][0],
+        "remaining_pairs": len(timed) - 1,
+        "mean_elapsed_reduction_without_slowest_rate": reductions[slowest],
+        "leave_one_out_min_reduction_rate": min(reductions),
+        "leave_one_out_max_reduction_rate": max(reductions),
+    }
+
+
+def _paired_elapsed(pairs):
+    timed = []
+    both_success = []
+    for case_id, row, strong in pairs:
+        arm_time, strong_time = row["elapsed_ms"], strong["elapsed_ms"]
+        if arm_time is not None and strong_time is not None:
+            match = (case_id, arm_time, strong_time)
+            timed.append(match)
+            if row["status"] == strong["status"] == "success":
+                both_success.append(match)
+    times = [value for _, value, _ in timed]
+    baseline_times = [value for _, _, value in timed]
+    return {
+        **_elapsed_means(timed),
+        "arm_median_elapsed_ms": median(times) if timed else None,
+        "strong_median_elapsed_ms": median(baseline_times) if timed else None,
+        "median_paired_elapsed_reduction_rate": (
+            median(_reduction(arm, strong) for _, arm, strong in timed) if timed else None
+        ),
+        "elapsed_both_success": _elapsed_means(both_success),
+        "elapsed_sensitivity": _elapsed_sensitivity(timed, times, baseline_times),
+    }
+
+
 def _paired(cases, arm):
-    outcome_ids, cost_ids, timed_ids = [], [], []
-    wins = baseline_wins = 0
-    cost_wins = baseline_cost_wins = 0
-    costs, baseline_costs = [], []
-    times, baseline_times = [], []
-    steps = baseline_steps = 0
+    pairs = []
     for case in cases:
         row, strong = case["arms"][arm], case["arms"]["strong_only"]
-        if any("issue" in entry or entry["status"] not in OUTCOMES for entry in (row, strong)):
-            continue
-        outcome_ids.append(case["id"])
-        wins += row["status"] == "success"
-        baseline_wins += strong["status"] == "success"
-        if row["elapsed_ms"] is not None and strong["elapsed_ms"] is not None:
-            timed_ids.append(case["id"])
-            times.append(row["elapsed_ms"])
-            baseline_times.append(strong["elapsed_ms"])
-        if any(entry["steps"] != entry["priced_steps"] for entry in (row, strong)):
-            continue
-        cost_ids.append(case["id"])
-        cost_wins += row["status"] == "success"
-        baseline_cost_wins += strong["status"] == "success"
-        costs.append(row["known_cost_usd"])
-        baseline_costs.append(strong["known_cost_usd"])
-        steps += row["steps"]
-        baseline_steps += strong["steps"]
-    total, baseline_total = math.fsum(costs), math.fsum(baseline_costs)
-    n = len(outcome_ids)
-    timed = len(timed_ids)
-    arm_time = _ratio(math.fsum(times), timed)
-    strong_time = _ratio(math.fsum(baseline_times), timed)
-    arm_cost = _ratio(total, cost_wins)
-    strong_cost = _ratio(baseline_total, baseline_cost_wins)
+        if all("issue" not in entry and entry["status"] in OUTCOMES for entry in (row, strong)):
+            pairs.append((case["id"], row, strong))
     return {
-        "success_case_ids": outcome_ids,
-        "success_pairs": n,
-        "arm_success_rate": _ratio(wins, n),
-        "strong_success_rate": _ratio(baseline_wins, n),
-        "success_rate_delta": _ratio(wins - baseline_wins, n),
-        "cost_case_ids": cost_ids,
-        "cost_pairs": len(cost_ids),
-        "arm_cost_successes": cost_wins,
-        "strong_cost_successes": baseline_cost_wins,
-        "arm_cost_per_success_usd": arm_cost,
-        "strong_cost_per_success_usd": strong_cost,
-        "cost_per_success_reduction_rate": _reduction(arm_cost, strong_cost),
-        "arm_total_cost_usd": total if cost_ids else None,
-        "strong_total_cost_usd": baseline_total if cost_ids else None,
-        "cost_savings_usd": baseline_total - total if cost_ids else None,
-        "cost_savings_rate": _ratio(baseline_total - total, baseline_total),
-        "avg_step_cost_delta_usd": total / steps - baseline_total / baseline_steps
-        if cost_ids
-        else None,
-        "elapsed_case_ids": timed_ids,
-        "elapsed_pairs": timed,
-        "arm_mean_elapsed_ms": arm_time,
-        "strong_mean_elapsed_ms": strong_time,
-        "mean_elapsed_reduction_rate": _reduction(arm_time, strong_time),
-        "speedup": _ratio(strong_time, arm_time),
+        **_paired_outcomes(pairs, len(cases)),
+        **_paired_cost(pairs),
+        **_paired_elapsed(pairs),
     }
 
 
@@ -286,7 +398,7 @@ def compare(manifest, fetch, scope="live"):
     goal_status, checks = "incomplete", None
     if complete and arm_cost is not None and strong_cost is not None:
         checks = {
-            "success_rate_preserved": adaptive["success_rate_delta"] >= 0,
+            "success_rate_preserved": adaptive["success_rate_preserved"],
             "lower_cost_per_success": arm_cost < strong_cost,
             "faster_end_to_end": adaptive["speedup"] > 1,
         }
@@ -314,8 +426,62 @@ def _ms(value):
     return "—" if value is None else f"{value:.2f} ms"
 
 
+def _render_paired(arm, p):
+    delta = p["success_rate_delta"]
+    points = "—" if delta is None else f"{delta * 100:+.2f} 个百分点"
+    preserved = {True: "持平或提高", False: "下降", None: "待补齐结果"}[p["success_rate_preserved"]]
+    speedup = "—" if p["speedup"] is None else f"{p['speedup']:.2f}×"
+    counts = p["outcome_counts"]
+    pricing = p["pricing_coverage"]
+    failure = p["failure_cost"]
+    succeeded = p["elapsed_both_success"]
+    lines = [
+        f"  {ARM_NAMES[arm]}　成功率差 {points}（{p['success_pairs']} 对已标任务），"
+        f"全清单成功率 {preserved}",
+        f"    仅本组成功 {counts['arm_only_success']}，"
+        f"仅大模型成功 {counts['strong_only_success']}，"
+        f"双方成功 {counts['both_success']}，双方失败 {counts['both_failed']}",
+        f"    总费用节省 {_usd(p['cost_savings_usd'])} / {_pct(p['cost_savings_rate'])}，"
+        f"步均费用差 {_usd(p['avg_step_cost_delta_usd'])}",
+        f"    完整计价 {p['cost_pairs']}/{p['success_pairs']} 对已标任务，计价步骤 "
+        f"{pricing['arm']['priced_steps']}/{pricing['arm']['steps']} / "
+        f"{pricing['strong']['priced_steps']}/{pricing['strong']['steps']}（本组 / 仅大模型）",
+        f"    每成功任务 API 费用 {_usd(p['arm_cost_per_success_usd'])} / "
+        f"{_usd(p['strong_cost_per_success_usd'])}（本组 / 仅大模型），"
+        f"降幅 {_pct(p['cost_per_success_reduction_rate'])}",
+        f"    失败任务 API 总费 {_usd(failure['arm']['total_usd'])} / "
+        f"{_usd(failure['strong']['total_usd'])}（本组 / 仅大模型），"
+        f"完整计价配对中的失败任务 "
+        f"{failure['arm']['failed_trials']}/{pricing['arm']['failed']['tasks']} / "
+        f"{failure['strong']['failed_trials']}/{pricing['strong']['failed']['tasks']}",
+        f"    平均端到端耗时 {_ms(p['arm_mean_elapsed_ms'])} / "
+        f"{_ms(p['strong_mean_elapsed_ms'])}（本组 / 仅大模型），"
+        f"降幅 {_pct(p['mean_elapsed_reduction_rate'])}，"
+        f"加速比 {speedup}（{p['elapsed_pairs']} 对已计时任务）",
+        f"    端到端耗时中位数 {_ms(p['arm_median_elapsed_ms'])} / "
+        f"{_ms(p['strong_median_elapsed_ms'])}（本组 / 仅大模型），"
+        f"逐对耗时降幅中位数 {_pct(p['median_paired_elapsed_reduction_rate'])}",
+        f"    双方成功任务平均耗时降幅 {_pct(succeeded['mean_elapsed_reduction_rate'])}"
+        f"（{succeeded['elapsed_pairs']}/{counts['both_success']} 对计时）",
+    ]
+    sensitivity = p["elapsed_sensitivity"]
+    if sensitivity is None:
+        lines.append("    耗时敏感性需要至少两对已计时任务")
+    else:
+        lines.append(
+            f"    去掉最慢对 {sensitivity['slowest_case_id']} 后，平均端到端耗时降幅 "
+            f"{_pct(sensitivity['mean_elapsed_reduction_without_slowest_rate'])}"
+            f"（剩 {sensitivity['remaining_pairs']} 对），逐一剔除后的降幅区间 "
+            f"{_pct(sensitivity['leave_one_out_min_reduction_rate'])} 至 "
+            f"{_pct(sensitivity['leave_one_out_max_reduction_rate'])}"
+        )
+    return lines
+
+
 def render(report):
     lines = [f"数据范围 {report['scope']}    配对清单 {report['case_count']} 项"]
+    if report["scope"] == "demo":
+        lines.append("离线演示数据。模型表现、费用和耗时仅用于演示评测流程。")
     for arm, g in report["groups"].items():
         review_counts = (
             f"{g['accepted_segments']}/{g['reviewed_segments']}"
@@ -338,33 +504,15 @@ def render(report):
         )
     lines.extend(["", "与仅大模型的同任务配对比较"])
     for arm, p in report["paired_vs_strong"].items():
-        delta = p["success_rate_delta"]
-        points = "—" if delta is None else f"{delta * 100:+.2f} 个百分点"
-        speedup = "—" if p["speedup"] is None else f"{p['speedup']:.2f}×"
-        lines.append(
-            f"  {ARM_NAMES[arm]}：成功率差 {points}（{p['success_pairs']} 对已标任务），"
-            f"总费用节省 {_usd(p['cost_savings_usd'])} / {_pct(p['cost_savings_rate'])}，"
-            f"步均费用差 {_usd(p['avg_step_cost_delta_usd'])}"
-            f"（{p['cost_pairs']} 对完整计价任务）"
-        )
-        lines.append(
-            f"    每成功任务 API 费用 {_usd(p['arm_cost_per_success_usd'])} / "
-            f"{_usd(p['strong_cost_per_success_usd'])}（本组 / 仅大模型），"
-            f"降幅 {_pct(p['cost_per_success_reduction_rate'])}"
-        )
-        lines.append(
-            f"    平均端到端耗时 {_ms(p['arm_mean_elapsed_ms'])} / "
-            f"{_ms(p['strong_mean_elapsed_ms'])}（本组 / 仅大模型），"
-            f"降幅 {_pct(p['mean_elapsed_reduction_rate'])}，"
-            f"加速比 {speedup}（{p['elapsed_pairs']} 对已计时任务）"
-        )
+        lines.extend(_render_paired(arm, p))
     goal = report["adaptive_goal"]["status"]
     goal_text = {
         "incomplete": "需要完整的自适应与大模型配对结果、计价、计时，以及两组各至少一个成功任务。",
         "passed": "通过。成功率持平或提高，每成功任务费用降低，端到端耗时缩短。",
         "failed": "未通过。三项任务指标尚未同时达到目标。",
     }
-    lines.extend(["", f"自适应目标评测 {goal_text[goal]}"])
+    goal_label = "离线演示自适应目标评测" if report["scope"] == "demo" else "自适应目标评测"
+    lines.extend(["", f"{goal_label} {goal_text[goal]}"])
     lab = report["lab_targets"]
     lab_status = {
         "not_applicable": "离线演示不参与真实模型目标判定",
