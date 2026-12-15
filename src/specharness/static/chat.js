@@ -1,6 +1,10 @@
 (() => {
   "use strict";
   const paths = {
+    play:'<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
+    code:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    flask:'<path d="M8 3h8m-6 0v7L4 19q-1 2 1 2h14q2 0 1-2l-6-9V3M8 14h8"/>',
+    map:'<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14"/>',
     plus:'<path d="M12 5v14M5 12h14"/>', pen:'<path d="m15 4 5 5M4 20l5-1 11-11a2 2 0 0 0-4-4L5 15z"/>',
     search:'<circle cx="10.5" cy="10.5" r="6.3"/><path d="m15.7 15.7 4.8 4.8"/>', bubble:'<path d="M20.5 11.5a8.4 8.4 0 0 1-8.5 8.2c-1.5 0-2.7-.2-3.8-.7l-4.9 1.3 1.3-4.7a8.1 8.1 0 0 1-.9-4.1 8.4 8.4 0 0 1 16.8 0Z"/>',
     folder:'<path d="M3.5 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
@@ -49,7 +53,11 @@
         <div class="chat-history-head"><h2>会话历史</h2><button class="chat-quiet" data-chat-action="search" title="搜索会话" aria-label="搜索会话历史">${icon("search")}</button></div>
         <label class="chat-filter" hidden>${icon("search")}<input type="search" autocomplete="off" aria-label="筛选会话" placeholder="搜索标题或项目"></label>
         <div class="chat-history" aria-label="历史会话"></div>
-        <div class="chat-side-foot"><a href="#overview">${icon("trace")}调度总览</a><button data-setup="models">${icon("sliders")}模型配置</button></div>
+        <button class="chat-models" data-setup="models" aria-label="查看或修改模型配置">
+          <span>模型配置 ${icon("sliders")}</span>
+          <span data-role="weak"><b>小模型</b><span>—</span></span>
+          <span data-role="strong"><b>大模型</b><span>—</span></span>
+        </button>
       </aside>
       <section class="chat-room" aria-label="当前对话">
         <header class="chat-room-head"><button class="chat-quiet open-chat-side" data-chat-action="open-side" aria-label="展开会话列表" aria-controls="chat-side">${icon("panel")}</button><div class="chat-context"><strong id="chat-name">新对话</strong><span id="chat-project"></span></div><div id="chat-trace"></div></header>
@@ -59,8 +67,12 @@
         <div class="chat-compose-wrap"><div class="chat-notice" role="status" aria-live="polite"></div>
           <form class="chat-compose"><label class="sr-only" for="chat-input">消息</label><textarea id="chat-input" rows="2" maxlength="12000" placeholder="输入消息，或描述想完成的任务…" autocomplete="off"></textarea>
           <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>绑定项目</span></button><div class="chat-send-tools"><span class="chat-enter-hint">Enter 发送 · Shift + Enter 换行</span><button class="chat-send" type="submit" title="发送消息" aria-label="发送消息">${icon("arrow")}</button><button class="chat-stop" type="button" data-chat-action="stop" title="停止生成" aria-label="停止生成" hidden>${icon("stop")}</button></div></div></form>
+          <div class="chat-starters" hidden>
+            ${starters.map(([glyph,title],i)=>`<button data-prompt="${i}">${icon(glyph)}${title}</button>`).join("")}
+          </div>
         </div>
       </section>
+      <trace-drawer hidden id="trace-drawer" role="complementary" aria-label="会话运行轨迹"></trace-drawer>
       <dialog class="chat-project-dialog" aria-labelledby="bind-title"><form class="chat-bind-form">
         <div class="chat-dialog-head"><h2 id="bind-title">绑定本机项目</h2><button type="button" class="chat-quiet" data-chat-action="close-project" aria-label="关闭">${icon("close")}</button></div>
         <label for="chat-project-path">项目文件夹路径</label><input id="chat-project-path" autocomplete="off" spellcheck="false" placeholder="例如 C:\\Projects\\my-app 或 ~/Projects/my-app">
@@ -69,6 +81,23 @@
         <div class="chat-bind-actions"><button type="button" class="btn" data-chat-action="clear-project">使用普通对话</button><button type="submit" class="btn primary">绑定项目</button></div>
       </form></dialog>
     </div>`;
+  }
+  const starters = [
+    ["map","梳理项目","请梳理这个项目的目录结构，找到程序入口，并说明核心模块之间的调用关系。请标出对应文件。"],
+    ["code","解释代码","帮我解释下面这段代码的执行流程，并指出可能的边界情况。\n\n"],
+    ["search","排查错误","帮我定位下面的报错。请先说明可能的原因和验证方法，再给出最小修复方案。\n\n"],
+    ["flask","补充测试","为下面的函数补充测试用例，覆盖正常路径、边界值和异常输入。\n\n"]
+  ];
+  async function loadModels() {
+    const card = find(".chat-models");
+    if (!card) return;
+    const data = await request("/api/config").catch(()=>null);
+    if (!card.isConnected) return;
+    for (const row of card.querySelectorAll("[data-role]")) {
+      const model = data?.[row.dataset.role]?.model || (data ? "未配置" : "无法读取");
+      row.querySelector("span").textContent = model;
+      row.title = model;
+    }
   }
   function setSide(open) {
     area?.classList.toggle("chat-side-open",open);
@@ -106,7 +135,7 @@
       content += "</section>";
     }
     if (listError) content += `<div class="chat-list-empty">${esc(listError)} <button class="chat-text-btn" data-chat-action="refresh">重试</button></div>`;
-    else if (!content) content = '<div class="chat-list-empty">'+(query ? "未找到匹配的会话" : "尚无历史会话")+"</div>";
+    else if (!content) content = '<div class="chat-list-empty">'+icon("history")+(query ? "未找到匹配的会话" : "会话开始后会显示在这里")+"</div>";
     target.innerHTML = content;
   }
   function newChat() {
@@ -156,11 +185,20 @@
     context.title = project || "普通对话";
     const trace=find("#chat-trace");
     const href = current?.events?.length ? "#sessions/"+encodeURIComponent(current.id) : "";
+    trace.hidden = !!currentId && !current;
     if (trace.dataset.href !== href) {
-      trace.innerHTML = href ? '<a class="chat-trace-link" href="'+href+'">'+icon("trace")+'<span class="chat-route-strip" aria-hidden="true" hidden></span><span>运行轨迹</span></a>' : "";
+      trace.innerHTML = href ? '<a class="chat-trace-link" href="'+href+'">'+icon("trace")+'<span class="chat-route-strip" aria-hidden="true" hidden></span><span class="chat-last-route"></span><span>运行轨迹</span></a>' : '<button class="chat-preview" data-chat-action="preview" title="用脚本化模型在临时项目中演示，不调用模型 API">'+icon("play")+'离线演示</button>';
       trace.dataset.href=href;
     }
-    if (href) updateRouteStrip(trace.querySelector("a"), current.recent_routes || []);
+    if (href) {
+      const toggle = trace.querySelector("a"), drawer = find("trace-drawer");
+      toggle.setAttribute("aria-controls",drawer.id);
+      toggle.setAttribute("aria-expanded",String(!drawer.hidden));
+      updateRouteStrip(toggle, current.recent_routes || []);
+      if (!drawer.hidden) drawer.sync(current);
+    } else {
+      trace.querySelector(".chat-preview").setAttribute("aria-expanded","false");
+    }
   }
   function updateRouteStrip(link, steps) {
     const strip = link.querySelector(".chat-route-strip");
@@ -171,6 +209,9 @@
     strip.dataset.routes = signature;
     strip.dataset.last = latest?.index || 0;
     strip.hidden = !latest;
+    const caption = link.querySelector(".chat-last-route");
+    caption.textContent = latest ? "第 "+latest.index+" 步 · "+(routeNames[latest.route] || "未识别路由")+(latest.status==="failed"?" · 失败":"") : "";
+    caption.dataset.route = latest?.route || "";
     link.classList.toggle("has-routes", Boolean(latest));
     if (!latest) {
       link.removeAttribute("title");
@@ -193,7 +234,13 @@
   function welcome() {
     const project=currentId?current?.project:draftFor("").project;
     if (currentId && !current) return detailError ? `<div class="chat-error-empty">${icon("alert")}<h1>无法打开会话</h1><p>${esc(detailError)}</p><button class="btn" data-chat-action="refresh">重新加载</button></div>` : '<p class="chat-loading">正在读取会话…</p>';
-    return `<div class="chat-welcome"><chat-route-instrument></chat-route-instrument><h1>${project?"一起处理这个项目":"今天想做什么？"}</h1><p>${project?'已绑定 <strong title="'+esc(project)+'">'+esc(basename(project))+'</strong>，可以开始提问或描述要修改的代码。':"直接提问，或绑定本机项目一起写代码。"}</p></div>`;
+    return `<div class="chat-welcome"><chat-route-instrument></chat-route-instrument>
+      <div class="welcome-caption">
+        <h1>${project?"一起处理这个项目":"今天想做什么？"}</h1>
+        <p>${project?'已绑定 <strong title="'+esc(project)+'">'+esc(basename(project))+'</strong>，可以开始提问或描述要修改的代码。':"直接提问，或绑定本机项目一起写代码。"}</p>
+      </div>
+      <route-replay hidden></route-replay>
+    </div>`;
   }
 
 
@@ -265,6 +312,8 @@
     const emptyKey=JSON.stringify([currentId,!!current,current?.project,draftFor("").project,detailError]);
     if(!events.length && empty.dataset.key!==emptyKey){empty.innerHTML=welcome();empty.dataset.key=emptyKey;}
     empty.hidden=events.length>0;
+    area.classList.toggle("chat-start",!events.length && (!currentId || !!current));
+    if(events.length) empty.querySelector("route-replay")?.close();
     scroll.classList.toggle("is-empty",!events.length);
     const seen=new Set();
     for(const [index,e] of events.entries()){
@@ -310,6 +359,9 @@
     const running=active(current?.status),unavailable=!!currentId && !current;
     if(input.value!==d.text){input.value=d.text;grow();}
     input.disabled=unavailable || d.sending;
+    const startersRow=find(".chat-starters");
+    startersRow.hidden=!!currentId;
+    startersRow.inert=!!d.text || d.sending;
     const send=find(".chat-send"),stop=find(".chat-stop");
     send.hidden=running;send.disabled=d.sending || unavailable || !d.text.trim();
     stop.hidden=!running;stop.disabled=stopPending===currentId;
@@ -410,6 +462,13 @@
   async function onClick(event) {
     const b=event.target.closest("button,a");
     if(!b)return;
+    if (b.matches(".chat-trace-link") && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      const drawer=find("trace-drawer");
+      if (drawer.hidden) drawer.open(current,b);
+      else drawer.close();
+      return;
+    }
     if(b.classList.contains("chat-history-item")){setSide(false);return;}
     if(b.hasAttribute("data-folder")){browse(b.dataset.folder);return;}
     if(b.hasAttribute("data-group")){
@@ -418,7 +477,22 @@
       renderHistory();return;
     }
     if(b.dataset.permission){permission(b.dataset.permission,b.dataset.answer==="yes");return;}
+    if (b.hasAttribute("data-prompt")) {
+      const draft = draftFor("");
+      if (currentId || draft.text || draft.sending) return;
+      draft.text = starters[Number(b.dataset.prompt)][2];
+      renderComposer();
+      find("#chat-input").focus();
+      if (b.dataset.prompt==="0" && !draft.project) projectDialog();
+      return;
+    }
     switch(b.dataset.chatAction){
+      case "preview": {
+        const reel=find(".chat-welcome route-replay");
+        if (reel?.hidden) reel.startDemo(b);
+        else reel?.close();
+        break;
+      }
       case "new":newChat();break;
       case "search":search();break;
       case "open-side":setSide(true);break;
@@ -474,7 +548,7 @@
     controller?.abort();controller=null;clearTimeout(timer);
     area.removeEventListener("click",onClick); area.removeEventListener("input",onInput);
     area.removeEventListener("submit",onSubmit); area.removeEventListener("keydown",onKey);
-    area.classList.remove("chat-side-open","native-chat");
+    area.classList.remove("chat-side-open","native-chat","chat-start");
     delete area.dataset.stage;
     area=null;current=null;currentId="";nodeCache=new Map();refreshOnce=false;
   }
@@ -490,7 +564,7 @@
       const r=e.currentTarget.getBoundingClientRect();
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.currentTarget.close();
     });
-    renderHistory();renderHeader();renderMessages();renderComposer();
+    renderHistory();renderHeader();renderMessages();renderComposer();loadModels();
     return refresh();
   }
   function syncVisibility() {
@@ -498,6 +572,7 @@
     if (area && !document.hidden) refresh();
   }
   document.addEventListener("visibilitychange",syncVisibility);
+  window.addEventListener("specharness:config-changed",loadModels);
   syncVisibility();
   window.SpecHarnessChat=Object.freeze({mount,unmount,search});
 })();

@@ -274,7 +274,10 @@ def test_outcome_timing_migrates_existing_database(tmp_path):
 def test_demo_is_isolated_and_uses_real_tools(tmp_path):
     app = Application(tmp_path)
     with serving(Handler, app) as base:
-        for path in ("/", "/static/style.css", "/static/app.js", "/healthz", "/v1/models"):
+        for path in (
+            "/", "/static/style.css", "/static/app.js", "/static/workbench.css",
+            "/static/trace-filter.js", "/healthz", "/v1/models",
+        ):
             assert http(base, path)[0] == 200
         assert http(base, "/api/demo", {}, headers={"Origin": "http://unrelated.invalid"})[0] == 403
         status, _, demo = http(base, "/api/demo", {})

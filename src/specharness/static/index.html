@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/static/chat-router.css">
   <link rel="stylesheet" href="/static/setup.css">
   <link rel="stylesheet" href="/static/motion.css">
+  <link rel="stylesheet" href="/static/workbench.css">
+  <script src="/static/trace-filter.js" defer></script>
   <script src="/static/activity.js" defer></script>
   <script src="/static/setup.js" defer></script>
   <script src="/static/chat-router.js" defer></script>
@@ -25,10 +27,10 @@
         <img src="/static/mark.svg" width="33" height="33" alt=""><span lang="en">SpecHarness</span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="主导航">
-        <a class="nav-item" href="#chat" data-nav="chat">对话</a>
-        <a class="nav-item" href="#overview" data-nav="overview">调度总览</a>
-        <a class="nav-item" href="#sessions" data-nav="sessions">运行记录</a>
-        <button type="button" class="nav-item" data-setup="models">模型配置</button>
+        <a class="nav-item" href="#chat" data-nav="chat"><i data-glyph="chat"></i>对话</a>
+        <a class="nav-item" href="#overview" data-nav="overview"><i data-glyph="route"></i>调度总览</a>
+        <a class="nav-item" href="#sessions" data-nav="sessions"><i data-glyph="activity"></i>运行记录</a>
+        <button type="button" class="nav-item" data-setup="models"><i data-glyph="slides"></i>模型配置</button>
       </nav>
       <div class="top-actions">
         <button type="button" class="search-shortcut" data-action="search" aria-label="搜索运行">

@@ -38,6 +38,8 @@ STATIC = {
 for asset, mime in {
     "mark.svg": "image/svg+xml",
     "activity.js": "text/javascript",
+    "trace-filter.js": "text/javascript",
+    "workbench.css": "text/css",
     "topology.js": "text/javascript",
     "setup.js": "text/javascript",
     "setup.css": "text/css",
