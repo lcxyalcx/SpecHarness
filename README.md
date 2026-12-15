@@ -6,9 +6,11 @@ SpecHarness 是一个在本机运行的对话与编码工作台。接上你常�
 
 [📦 下载 v0.3.1][release] · [🐍 Python wheel][wheel] · [📖 使用指南](docs/specharness.md)
 
-![SpecHarness 调度总览，展示小模型直出、大模型审核和大模型接手三条路线](assets/specharness-routing.png)
+**版本选择**　下载链接指向已发布的 v0.3.1。要体验首页逐步回放、会话产出、任务模板和浏览器配对评测，请[从当前源码启动](#从源码启动)。本次源码更新还调整了工具失败后的路由和项目测试复检。
 
-*调度总览 · 四周模拟使用记录，热力图显示最近七天。*
+![SpecHarness 对话首页的逐步回放，当前步骤为大模型审核](assets/specharness-replay.png)
+
+*离线演示第 2 步，共 7 步。大模型审核并修复了一个代码片段。* [查看调度总览截图](assets/specharness-routing.png)
 
 ## 🚀 开始使用
 
@@ -43,6 +45,13 @@ specharness
 
 已有客户端也可以把请求发到本机 `POST /v1/chat/completions`，模型名填 `specharness`。 [使用与接入指南](docs/specharness.md)
 
+## 当前源码中的工作流程
+
+1. 在新对话点 **离线演示**，暂停或逐步查看三条调度路径。已有对话点 **运行轨迹 → 查看完整记录 → 回放步骤**，只回看记录，不会重跑工具。[回放与筛选](docs/specharness.md#查看调度总览)
+2. 在输入框下方点 **任务模板**，或单独输入 `/templates` 后按 Enter。选择「审查变更」等模板，插入草稿，补充文件位置和验收条件再发送。个人模板保存在当前浏览器站点。[管理与导出模板](docs/templates.md)
+3. 多个会话可以同时运行。按 **待确认** 找到需要授权的操作，核对差异后允许或拒绝。点 **产出** 可按轮次查看代码、工具结果和写入摘要。授权和实际写入分别记录。[跟进会话与回看产出](docs/workbench.md)
+4. 内置测试失败、零用例或全部跳过时，工作台会要求复检。逐一核对各运行器的结果，后续写入会使之前的复检结果失效。复检未完成时，终端 `--headless` 返回 1。[按步路由与恢复](docs/routing.md)
+
 ## 🧭 模型怎么配合
 
 - **小模型直出**　读文件、有明确位置的小改动、有证据支持的简短回答，通常由小模型完成。网关会校验工具参数和输出格式。
@@ -59,6 +68,16 @@ specharness
 specharness lab --json
 ```
 
+当前源码支持把上面的命令输出保存为 JSON 报告。在 **调度总览 → 配对评测** 点 **导入 JSON**，或直接点 **运行离线评测**。五道脚本题各跑三种策略，费用来自模拟用量。切换自适应和仅小模型两组，分别与仅大模型比较，查看逐题结果、有效配对数和去掉最慢一对后的变化。[浏览器评测](docs/evaluation.md)
+
+[查看离线配对评测截图](assets/specharness-evaluation.png)。图中使用脚本数据，本机耗时不能用于判断真实模型的速度。
+
+已有同题运行记录时，保持工作台运行，按[配对清单格式](docs/paired-evaluation.md)填写每题的会话 ID。以下命令从工作台读取已有结果，生成可导入的报告。
+
+```console
+specharness compare manifest.json --json > report.json
+```
+
 想用自己的模型跑同题对照，先保存模型端点和 token 单价。实测会发出 API 请求并计费，鉴权端点使用环境变量提供密钥。
 
 ```console
@@ -67,14 +86,22 @@ specharness lab --live --rounds 1 --json
 
 Lab 的目标是任务成功率达到 **86%**，平均端到端耗时降低 **27%**，每成功任务 API 费用降低 **75.1%**。两项降幅都与同题仅大模型组比较，费用包含失败试次的调用。实测命令加上 `--require-lab-targets` 即可按完整的配对数据核对这些目标。 [评测口径与历史结果](docs/specharness.md#specagent-lab)
 
-## 🛠️ 从源码启动
+**历史结果的适用范围**　冻结的五道编码题各跑三轮，协同组成功 7/15，仅大模型组成功 8/15。平均耗时降幅约 36.8%，去掉最慢的一对后仅约 1.6%。每成功任务 API 费用降幅按一位小数显示为 75.1%。这组数据受单个慢样本影响较大，无法说明当前源码在其他任务上能达到上述目标。[历史评测方法](benchmarks/specharness_live/README.md)
 
-克隆仓库或解压源码 ZIP，在 `pyproject.toml` 所在目录运行。
+## 从源码启动
+
+使用当前仓库的代码。在 `pyproject.toml` 所在目录执行以下命令。下载区的源码 ZIP 固定在 v0.3.1。
 
 ```console
 uv sync --locked --python 3.11.16
 uv run --locked specharness
-uv run --locked pytest -q tests/specharness
+```
+
+在另一个终端验证锁定依赖下的测试和离线 Lab。需要可选依赖的测试可能跳过。未激活虚拟环境时，其他 `specharness` 命令也可以加上 `uv run --locked` 前缀。
+
+```console
+uv run --offline --locked pytest -q
+uv run --offline --locked specharness lab --json
 ```
 
 在 Windows x64 上构建发行包。

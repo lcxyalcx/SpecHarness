@@ -6,9 +6,11 @@ SpecHarness is a local chat and coding workbench. Connect a small model and a la
 
 [📦 Download v0.3.1][release] · [🐍 Python wheel][wheel] · [📖 User guide (Chinese)](docs/specharness.md)
 
-![SpecHarness routing overview showing direct small-model output, large-model review, and large-model takeover](assets/specharness-routing.png)
+**Choosing a version.** The downloads below are for v0.3.1. [Run the current source](#run-from-source) to try step playback in Chat, conversation outputs, local task templates, and paired evaluation in the browser. The source also includes changes to routing after tool failures and to project test recovery.
 
-*Offline demo · Four weeks of simulated runs, with the last seven days in the heatmap.*
+![SpecHarness replay in Chat with the large-model review route highlighted](assets/specharness-replay.png)
+
+*Offline demo, step 2 of 7. The large model reviews and repairs one code segment.* [View the routing overview](assets/specharness-routing.png)
 
 ## 🚀 Get started
 
@@ -43,6 +45,13 @@ To try routing before connecting a model, open **Routing Overview (调度总览)
 
 Existing clients can send requests to the local `POST /v1/chat/completions` endpoint with `specharness` as the model name. [User and integration guide (Chinese)](docs/specharness.md)
 
+## Using the current source
+
+1. Select **Offline Demo (离线演示)** in a new chat to step through the three routes. For an existing conversation, open **运行轨迹 → 查看完整记录 → 回放步骤**. Replaying recorded steps leaves tools idle. [Playback and filters](docs/specharness.md#查看调度总览)
+2. Select **Task Templates (任务模板)** or enter `/templates` on its own and press Enter. Insert a template such as “Review changes” into the draft, then add file paths and acceptance criteria. Personal templates stay in browser storage for this site. [Manage and export templates](docs/templates.md)
+3. Switch chats while tasks run. Filter by **Awaiting confirmation (待确认)** to review pending requests. Open **Outputs (产出)** to inspect code, tool results, and write receipts by turn. Approvals and writes appear separately. [Follow tasks and inspect outputs](docs/workbench.md)
+4. If built-in project tests fail, find no tests, or skip every test, the workbench requests another check. Each affected runner must pass after the last write. Unresolved verification returns exit code 1 in `--headless` mode. [Routing and recovery](docs/routing.md)
+
 ## 🧭 How models work together
 
 - **Small model handles the step.** The small model usually handles file reads, edits with a clear target, and short answers backed by tool results. The gateway validates tool arguments and the output format.
@@ -59,6 +68,16 @@ Use the scripted models to exercise direct output, review, repair, takeover, and
 specharness lab --json
 ```
 
+With the current source, save the command output as JSON and select **调度总览 → 配对评测 → 导入 JSON**, or run the same offline evaluation directly with **运行离线评测**. Each of five scripted tasks runs under three strategies. Costs use simulated token usage. Compare the adaptive or small-model-only group against the large-model baseline. Check individual outcomes, pair coverage, and the change after removing the slowest pair. [Browser evaluation](docs/evaluation.md)
+
+[View the offline evaluation screenshot](assets/specharness-evaluation.png). It shows scripted data. Local timings cannot establish real model latency.
+
+For existing runs, keep the workbench open and record each task's session IDs in a [paired manifest](docs/paired-evaluation.md). This command reads the saved results and produces an importable report.
+
+```console
+specharness compare manifest.json --json > report.json
+```
+
 To compare your own models on the same tasks, save the endpoints and token prices first. The live run makes billable API calls. For endpoints that require authentication, provide the keys through the environment variables named in your settings.
 
 ```console
@@ -67,14 +86,22 @@ specharness lab --live --rounds 1 --json
 
 The Lab targets are **86% task success**, a **27% reduction in mean end-to-end time**, and a **75.1% reduction in API cost per successful task**. Both reductions use the large-model-only runs on the same tasks as the baseline. Cost includes calls from failed trials. Add `--require-lab-targets` to the live command to check the targets against complete paired data. [Metrics and historical results (Chinese)](docs/specharness.md#specagent-lab)
 
-## 🛠️ Run from source
+**Historical sample.** Across three rounds of five fixed coding tasks, the adaptive group succeeded in 7/15 trials and the large-model baseline in 8/15. Mean elapsed time fell by about 36.8%, or just 1.6% after excluding the slowest pair. The reduction in API cost per successful task rounded to 75.1%. The sample was sensitive to one slow pair and cannot establish how the current source performs on other tasks. [Historical evaluation protocol](benchmarks/specharness_live/README.md)
 
-Clone the repository or extract the source ZIP, then run these commands from the directory containing `pyproject.toml`.
+## Run from source
+
+Use the current repository checkout and run these commands from the directory containing `pyproject.toml`. The downloadable release source ZIP is pinned to v0.3.1.
 
 ```console
 uv sync --locked --python 3.11.16
 uv run --locked specharness
-uv run --locked pytest -q tests/specharness
+```
+
+Run the tests and offline Lab in a second terminal. Tests requiring optional dependencies may skip. Prefix other `specharness` commands with `uv run --locked` when the virtual environment is inactive.
+
+```console
+uv run --offline --locked pytest -q
+uv run --offline --locked specharness lab --json
 ```
 
 To build a Windows x64 distribution, run the PowerShell script.
