@@ -94,7 +94,9 @@ The Lab targets are **86% task success**, a **27% reduction in mean end-to-end t
 
 This separate study runs the same synthetic read-only tasks with fixed model selection per delegation, adaptive routing, large-model-only, and small-model-only. In the fixed group, the subagent keeps one model for each delegation while the parent agent still routes each step. Live runs make billable OpenAI API calls and require an explicit budget. [Tasks, scoring, and live runner](docs/delegation-study.md)
 
-Generate a report offline from saved trial records, then open **调度总览 → 配对评测 → 导入 JSON**. The browser reads the file locally. Review matched-pair coverage for each metric, examine routes by worker, and filter outcomes by task type and diagnosis. [Generate and read a four-arm report](docs/study-report.md)
+Open **调度总览 → 配对评测 → 查看实测结果** to explore the bundled OpenAI trial records without an API key. The original six-step workflow ran four strategies on 12 synthetic tasks twice. Fixed subagent selection passed 22 of 24 trials and adaptive routing passed 20. Select a paired outcome to inspect the cases where the strategies diverged. [Measurements and follow-up design](benchmarks/specharness_live/recorded/2026-12-15/README.md)
+
+To examine your own results, generate a report offline from saved trial records, then open **调度总览 → 配对评测 → 导入 JSON**. The browser reads the file locally. Review matched-pair coverage for each metric, examine routes by worker, and filter outcomes by task type and diagnosis. [Generate and read a four-arm report](docs/study-report.md)
 
 ## Run from source
 
