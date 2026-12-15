@@ -1,5 +1,6 @@
 """Local conversation history, turn ownership and one-use tool approvals."""
 
+import math
 import sqlite3
 import threading
 import time
@@ -9,6 +10,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from .opencode import executable
+
+POLICIES = ("quality", "balanced", "cost")
+OUTCOMES = ("resolved", "partial", "unresolved")
+REASONS = ("inaccurate", "tool_failure", "slow", "manual_check", "cost", "other")
 
 
 class ChatError(ValueError):
@@ -52,8 +57,10 @@ class Chats:
             """)
             # A NULL policy marks chats created before intervention tracking.
             db.execute("BEGIN IMMEDIATE")
-            if "policy" not in {r["name"] for r in db.execute("PRAGMA table_info(chats)")}:
-                db.execute("ALTER TABLE chats ADD COLUMN policy TEXT")
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(chats)")}
+            for column in ("policy", "user_outcome", "user_reason"):
+                if column not in columns:
+                    db.execute(f"ALTER TABLE chats ADD COLUMN {column} TEXT")
             columns = {r["name"] for r in db.execute("PRAGMA table_info(events)")}
             if "intervention" not in columns:
                 db.execute("ALTER TABLE events ADD COLUMN intervention TEXT")
@@ -79,7 +86,7 @@ class Chats:
             conn.close()
 
     def create(self, project, policy="balanced"):
-        if policy not in ("quality", "balanced", "cost"):
+        if policy not in POLICIES:
             raise ChatError(400, "请选择质量优先、均衡或成本优先。")
         if not isinstance(project, str):
             raise ChatError(400, "项目路径应为文本。")
@@ -130,7 +137,9 @@ class Chats:
         with self.db() as db:
             db.execute("BEGIN")
             chat = db.execute(
-                "SELECT id,title,project,status,updated_at,policy FROM chats WHERE id=?", (sid,)
+                "SELECT id,title,project,status,updated_at,policy,user_outcome,user_reason "
+                "FROM chats WHERE id=?",
+                (sid,),
             ).fetchone()
             if not chat:
                 raise ChatError(404, "对话不存在。")
@@ -164,12 +173,69 @@ class Chats:
                 if counts["allowed"] + counts["denied"]
                 else None,
             }
+        result = dict(chat)
+        outcome = result.pop("user_outcome")
+        reason = result.pop("user_reason")
         return {
-            **dict(chat),
+            **result,
             "policy": chat["policy"] or "balanced",
+            "feedback": {"outcome": outcome, "reason": reason} if outcome else None,
             "interventions": interventions,
             "events": events,
             "recent_routes": self.app.stores["live"].recent_routes(sid),
+        }
+
+    def feedback(self, sid, body):
+        if set(body) - {"updated_at", "outcome", "reason"} or "outcome" not in body:
+            raise ChatError(400, "请使用固定的会话评价选项。")
+        outcome, reason = body["outcome"], body.get("reason")
+        if outcome is not None and outcome not in OUTCOMES:
+            raise ChatError(400, "请选择解决程度。")
+        if reason is not None and (not outcome or reason not in REASONS):
+            raise ChatError(400, "无效的评价原因。")
+        if not isinstance(body.get("updated_at"), str):
+            raise ChatError(400, "缺少会话版本。")
+        with self.lock:
+            with self.db() as db:
+                changed = db.execute(
+                    "UPDATE chats SET user_outcome=?,user_reason=?,updated_at=? "
+                    "WHERE id=? AND status='idle' AND updated_at=? AND EXISTS "
+                    "(SELECT 1 FROM events WHERE chat=chats.id AND kind='user')",
+                    (outcome, reason, now(), sid, body["updated_at"]),
+                )
+                if not changed.rowcount:
+                    raise ChatError(409, "会话已更新或尚未结束，请刷新后再评价。")
+            return self.detail(sid)
+
+    def feedback_report(self, sid):
+        # Build the downloadable file from a closed set of values. Never serialize a chat,
+        # trace, model name, timestamp, request ID or free text into it.
+        with self.lock:
+            chat = self.detail(sid)
+            if chat["status"] != "idle" or not chat["events"]:
+                raise ChatError(409, "请等待对话结束后再下载。")
+            session = self.app.stores["live"].session_detail(sid)
+        feedback = chat["feedback"] or {}
+        outcome, reason = feedback.get("outcome"), feedback.get("reason")
+        policy = chat["policy"]
+        stats = chat["interventions"]
+        steps = session["steps"] if session else []
+        cost = session["cost_usd"] if steps else None
+        if type(cost) not in (float, int) or not math.isfinite(cost) or cost < 0:
+            cost = None
+        return {
+            "policy": policy if policy in POLICIES else None,
+            "user_outcome": outcome if outcome in OUTCOMES else None,
+            "user_reason": reason if reason in REASONS else None,
+            "interventions": {
+                k: stats[k]
+                for k in ("allowed", "denied", "interrupted", "confirmation_ms", "complete")
+            }
+            if stats
+            else None,
+            "steps": len(steps),
+            "cost_usd": cost,
+            "priced_steps": sum(type(step.get("cost_usd")) in (float, int) for step in steps),
         }
 
     def send(self, sid, text, request_id, port):
@@ -201,7 +267,9 @@ class Chats:
                     (sid, text, request_id),
                 )
                 db.execute(
-                    "UPDATE chats SET status='running',updated_at=? WHERE id=?", (now(), sid)
+                    "UPDATE chats SET status='running',user_outcome=NULL,user_reason=NULL,"
+                    "updated_at=? WHERE id=?",
+                    (now(), sid),
                 )
                 if first:
                     db.execute(

@@ -136,6 +136,10 @@ def test_permissions_and_interruptions(app, tmp_path, monkeypatch):
     for action in ("interrupted", "denied", "allowed"):
         app.chats.send(sid, "change", action, 0)
         pending = wait_for(app.chats, sid, "waiting")
+        with pytest.raises(ChatError):
+            app.chats.feedback(sid, {"updated_at": pending["updated_at"], "outcome": "partial"})
+        with pytest.raises(ChatError):
+            app.chats.feedback_report(sid)
         assert pending["recent_routes"][-1]["route"] == "review"
         pid = pending["events"][-1]["permission_id"]
         if action == "interrupted":
@@ -163,6 +167,53 @@ def test_permissions_and_interruptions(app, tmp_path, monkeypatch):
         "complete": True,
         "confirmation_ms": sum(e["confirmation_ms"] for e in actions[1:]),
     }
+
+
+def test_feedback_lifecycle_and_export_allowlist(app, tmp_path, monkeypatch):
+    chats = app.chats
+    monkeypatch.setattr("specharness.app.provider_client", lambda *_: provider("private reply"))
+    chat = chats.create(str(tmp_path), "quality")
+    sid = chat["id"]
+
+    def feedback(snapshot, outcome, reason=None):
+        return chats.feedback(
+            sid, {"updated_at": snapshot["updated_at"], "outcome": outcome, "reason": reason}
+        )
+
+    with pytest.raises(ChatError):
+        feedback(chat, "resolved")
+    chats.send(sid, "private title", "once", 0)
+    done = wait_for(chats, sid, "idle")
+    assert done["feedback"] is None
+    for invalid in (("secret", None), ("resolved", "raw path"), (None, "cost")):
+        with pytest.raises(ChatError):
+            feedback(done, *invalid)
+    rated = feedback(done, "partial", "manual_check")
+    with pytest.raises(ChatError):
+        feedback(done, "unresolved")
+    assert Chats(chats.directory, app).detail(sid)["feedback"] == rated["feedback"]
+    assert chats.feedback_report(sid) == {
+        "policy": "quality",
+        "user_outcome": "partial",
+        "user_reason": "manual_check",
+        "interventions": {
+            "allowed": 0,
+            "denied": 0,
+            "interrupted": 0,
+            "confirmation_ms": None,
+            "complete": True,
+        },
+        "steps": 1,
+        "priced_steps": 0,
+        "cost_usd": None,
+    }
+    revised = feedback(rated, "unresolved", "cost")
+    cleared = feedback(revised, None)
+    assert cleared["feedback"] is None
+    rated = feedback(cleared, "resolved")
+    assert chats.send(sid, "private title", "once", 0)["feedback"] == rated["feedback"]
+    chats.send(sid, "next", "twice", 0)
+    assert wait_for(chats, sid, "idle")["feedback"] is None
 
 
 def test_migration_does_not_infer_denial_or_wait_time(app, tmp_path):

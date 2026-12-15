@@ -1,6 +1,7 @@
 // Runs against the temporary, scripted provider in test_chat_policy.py.
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
+const {readFile}=require("node:fs/promises");
 
 (async () => {
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
@@ -41,12 +42,29 @@ const assert=require("node:assert/strict");
     await page.keyboard.press("Escape");
     await loc(".chat-outputs").click();
     assert.match(await loc(".output-interventions").textContent(),/人工介入 1 次 · 允许 0 · 拒绝 1 · 停止 0 · 确认共等待/);
+    await loc("[data-feedback]").click();
+    await loc(".chat-feedback [name=outcome]").selectOption("partial");
+    await loc(".chat-feedback [name=reason]").selectOption("tool_failure");
+    await loc(".chat-feedback [type=submit]").click();
+    await loc("[data-feedback]:has-text('部分解决')").waitFor();
+    await loc("[data-feedback]").click();
+    const downloaded=page.waitForEvent("download");
+    await loc(".chat-feedback a").click();
+    const file=await downloaded;
+    assert.equal(file.suggestedFilename(),"chat-feedback.json");
+    const report=JSON.parse(await readFile(await file.path(),"utf8"));
+    assert.equal(report.user_outcome,"partial");
+    assert.equal(report.user_reason,"tool_failure");
+    assert.equal(report.interventions.denied,1);
+    assert.ok(!JSON.stringify(report).includes("a.txt"));
     for (const [width,height] of [[320,568],[390,740],[736,360],[1280,800]]) {
       await page.setViewportSize({width,height});
-      for (const selector of [".output-interventions",".output-dialog",".chat-room-head",".chat-compose-bar"]) {
+      for (const selector of [".chat-feedback",".output-interventions",".output-dialog",".chat-room-head",".chat-compose-bar"]) {
         await fits(selector);
       }
     }
+    await loc(".chat-feedback [data-clear]").click();
+    await loc("[data-feedback]:has-text('评价与导出')").waitFor();
     await page.keyboard.press("Escape");
     await loc(".chat-new").click();
     await loc(".chat-bind:enabled").waitFor();

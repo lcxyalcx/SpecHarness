@@ -60,11 +60,12 @@
     return items.reverse();
   }
 
-  window.SpecHarnessOutputs = (root,{icon,esc,locate,nodeCache}) => {
+  window.SpecHarnessOutputs = (root,{icon,esc,locate,nodeCache,saveFeedback}) => {
     const dialog=document.createElement("dialog");
     dialog.className="output-dialog";
     dialog.setAttribute("aria-labelledby","output-heading");
     dialog.innerHTML=`<header><h2 id="output-heading">会话产出</h2><span></span>
+      <button data-feedback aria-haspopup="dialog">评价与导出</button>
       <button class="chat-quiet" data-close aria-label="关闭会话产出">${icon("close")}</button></header>
       <div class="output-interventions" title="从服务发出请求到收到允许或拒绝为止。停止和过期不计入等待时长。"></div>
       <div role="group" class="output-tabs" aria-label="按产出内容筛选">
@@ -87,6 +88,65 @@
     const list=find(".output-list"), pre=find("pre"), copy=find("[data-copy] span");
     let records=[], category="all", selected;
     const summary=find("[data-summary]");
+    const outcomes={resolved:"已解决",partial:"部分解决",unresolved:"未解决"};
+    const reasons={inaccurate:"结果不准",tool_failure:"工具失败",slow:"等待过久",manual_check:"需要手动核验",cost:"费用过高",other:"其他"};
+    const options=obj=>Object.entries(obj).map(([value,text])=>`<option value="${value}">${text}</option>`).join("");
+    const feedback=document.createElement("dialog");
+    feedback.className="chat-feedback";
+    feedback.setAttribute("aria-labelledby","feedback-title");
+    feedback.innerHTML=`<form>
+      <div class="chat-dialog-head"><h2 id="feedback-title">会话评价</h2><button type="button" class="chat-quiet" data-cancel aria-label="关闭评价">${icon("close")}</button></div>
+      <p>仅记录你的主观判断，测试结果以工具回执为准。评价保存在本机，发送新消息后清除。</p>
+      <label>任务解决程度<select name="outcome" required><option value="">请选择</option>${options(outcomes)}</select></label>
+      <label>主要原因（可选）<select name="reason"><option value="">不填写</option>${options(reasons)}</select></label>
+      <div class="feedback-actions"><button type="button" class="btn" data-clear>清除评价</button><button class="btn primary" type="submit">保存评价</button></div>
+      <p role="status"></p>
+      <a download="chat-feedback.json">下载去身份摘要 · JSON</a>
+      <p>仅含已保存的评价、路由偏好、介入统计、步数和估算费用。不含消息、路径或会话编号，不会上传。</p>
+    </form>`;
+    dialog.after(feedback);
+    const form=feedback.querySelector("form"), fields=form.elements;
+    const status=form.querySelector("[role=status]"), trigger=find("[data-feedback]");
+    const clear=form.querySelector("[data-clear]"), download=form.querySelector("a");
+    let current, version;
+    function syncFeedback(chat) {
+      current=chat;
+      trigger.disabled=chat.status!=="idle";
+      trigger.title=trigger.disabled?"对话结束后可评价和下载":"评价与导出";
+      trigger.textContent=chat.feedback ? outcomes[chat.feedback.outcome]+" · 导出" : "评价与导出";
+      if(feedback.open && chat.updated_at!==version)feedback.close();
+    }
+    trigger.onclick=()=>{
+      version=current.updated_at;
+      fields.outcome.value=current.feedback?.outcome || "";
+      fields.reason.value=current.feedback?.reason || "";
+      clear.hidden=!current.feedback;
+      status.textContent="";
+      download.href="/api/chats/"+encodeURIComponent(current.id)+"/feedback";
+      feedback.showModal();
+    };
+    form.querySelector("[data-cancel]").onclick=()=>feedback.close();
+    async function save(outcome,reason){
+      const submit=form.querySelector("[type=submit]");
+      if(submit.disabled)return;
+      submit.disabled=clear.disabled=true;
+      try{
+        await saveFeedback(current.id,{updated_at:version,outcome,reason});
+        feedback.close();
+      }catch(error){status.textContent=error.message;}
+      finally{submit.disabled=clear.disabled=false;}
+    }
+    form.onsubmit=event=>{
+      event.preventDefault();
+      save(fields.outcome.value,fields.reason.value || null);
+    };
+    clear.onclick=()=>save(null,null);
+    download.onclick=event=>{
+      if(fields.outcome.value!==(current.feedback?.outcome || "") || fields.reason.value!==(current.feedback?.reason || "")){
+        event.preventDefault();
+        status.textContent="请先保存评价，再下载摘要。";
+      }
+    };
 
     function select(item) {
       const changed=selected?.key!==item?.key;
@@ -186,6 +246,7 @@
     });
     return {
       open(chat) {
+        syncFeedback(chat);
         find("header span").textContent=chat.title;
         find(".output-interventions").textContent=interventions(chat.interventions);
         category="all";
@@ -196,6 +257,7 @@
       },
       sync(chat) {
         if (!dialog.open || !chat) return;
+        syncFeedback(chat);
         find(".output-interventions").textContent=interventions(chat.interventions);
         records=entries(chat.events,nodeCache);
         render();

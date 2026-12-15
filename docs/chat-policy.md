@@ -20,6 +20,14 @@
 - 确认等待时长从本地服务保存授权请求开始，到收到有效的允许或拒绝为止，按单调时钟计时并累计。包含页面轮询、传输和离开页面的时间，无法推断实际阅读或工作时长。待确认、被停止或过期的请求不计入时长。
 - 工作台和终端通过同一套接口提交操作。脚本调用接口也会被记录，统计无法鉴别操作者身份。消息轮数和模型自主调用不计入人工介入。
 
+## 评价与导出
+
+会话结束后，打开 **产出 → 评价与导出**。选择 **已解决、部分解决、未解决** 中的一项，可再选一个主要原因，然后点击 **保存评价**。再次打开可改选或清除。评价只表示用户对整段会话的判断，不会改写测试回执或运行结果。发送下一条新消息会自动清除评价，重复提交同一条消息不会清除。
+
+点击 **下载去身份摘要 · JSON** 可在本机保存 `chat-feedback.json`。可以不评价直接下载，未评价时结果和原因为 `null`。文件仅含固定选项、人工介入汇总、已记录的路由步数、有估价的步数及估算总费用。没有步骤或任一步费用未知时，`cost_usd` 为 `null`。费用依赖配置的单价和上游用量，不能作为实际账单。
+
+文件不含标题、消息、项目路径、会话编号、时间戳、模型名、原始调用或密钥。工作台不会上传文件。少见的数值组合仍可能让熟悉任务的人认出某次会话，分享前请自行检查。
+
 ## 本机接口
 
 `POST /api/chats` 接受可选字段 `policy`，可选值依次为 `quality`、`balanced` 和 `cost`。省略时默认 `balanced`，无效值返回 HTTP 400。例如创建普通对话时可发送 `{"policy":"quality"}`，项目对话可同时提供 `project` 绝对路径。
@@ -29,3 +37,5 @@
 `GET /api/chats/{id}` 的 `interventions` 包含 `allowed`、`denied`、`interrupted`、`confirmation_ms` 和 `complete`。没有有效确认时，时长为 `null`。历史会话按均衡处理，旧记录不推算次数或等待时长，统计为 `null`。旧会话继续使用并发生新操作后，只统计升级后的操作，且 `complete` 为 `false`。
 
 事件上的 `intervention` 标记真实提交的操作。允许和拒绝事件还包含 `confirmation_ms`。兼容字段 `decision` 仍会将被停止或过期的授权标为 `denied`，统计时请使用 `intervention`。
+
+会话详情的 `feedback` 初始为 `null`。`POST /api/chats/{id}/feedback` 需提交详情中的 `updated_at` 和 `outcome`（`resolved`、`partial`、`unresolved`），可选 `reason`（`inaccurate`、`tool_failure`、`slow`、`manual_check`、`cost`、`other`）。将 `outcome` 和 `reason` 同时设为 `null` 可清除。该请求返回更新后的本机会话详情。旧版本、空会话或运行中的评价请求返回 HTTP 409。下载时使用 `GET /api/chats/{id}/feedback`，其中 `user_outcome` 与 `user_reason` 是已保存的主观评价。

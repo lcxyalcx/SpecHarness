@@ -427,13 +427,22 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     return
             match = re.fullmatch(
-                r"/api/chats/(sh_[0-9a-f]{32})(?:/(messages|stop|permissions/([0-9a-f]{32})))?",
+                r"/api/chats/(sh_[0-9a-f]{32})(?:/(messages|stop|feedback|permissions/([0-9a-f]{32})))?",
                 path,
             )
             if match:
                 sid, action, permission = match.groups()
                 if method == "GET" and action is None:
                     self.reply(200, app.chats.detail(sid))
+                    return
+                if method == "GET" and action == "feedback":
+                    self.reply(
+                        200,
+                        app.chats.feedback_report(sid),
+                        headers={
+                            "Content-Disposition": 'attachment; filename="chat-feedback.json"'
+                        },
+                    )
                     return
                 if method == "POST" and action:
                     body = self.body()
@@ -447,6 +456,8 @@ class Handler(BaseHTTPRequestHandler):
                                 self.server.server_port,
                             ),
                         )
+                    elif action == "feedback":
+                        self.reply(200, app.chats.feedback(sid, body))
                     elif permission:
                         app.chats.answer(sid, permission, body.get("allow"))
                         self.reply(200, {"ok": True})

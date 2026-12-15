@@ -671,7 +671,12 @@
     area=root;currentId=id;current=null;detailError="";actionError="";nodeCache=new Map();permissionBusy=new Set();
     listSignature="";detailSignature="";historyLoaded=false;
     area.classList.add("native-chat");area.setAttribute("aria-busy","true");area.innerHTML=shell();
-    outputs=window.SpecHarnessOutputs(area,{icon,esc,locate,nodeCache});
+    outputs=window.SpecHarnessOutputs(area,{icon,esc,locate,nodeCache,saveFeedback:async (id,values)=>{
+      const data=await request("/api/chats/"+encodeURIComponent(id)+"/feedback",values);
+      ++mutation;
+      showDetail(data);
+      refresh();
+    }});
     templates=window.SpecHarnessTemplates?.(find(".chat-compose"),icon);
     if (query) {
       find(".chat-filter").hidden=false;

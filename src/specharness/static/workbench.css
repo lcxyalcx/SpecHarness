@@ -425,6 +425,19 @@ tr[data-run]:hover .row-open { color:var(--accent); }
 }
 .output-dialog header span { color:var(--muted); font-size:13px; }
 .output-dialog header button { margin-left:auto; flex:none; }
+.output-dialog [data-feedback] { font-size:13px; color:var(--ember); padding-block:7px; }
+.output-dialog [data-feedback] + button { margin-left:0; }
+.chat-feedback {
+  width:min(410px,calc(100vw - 26px)); max-height:90dvh; overflow:auto; padding:20px;
+  background:var(--panel); color:var(--text); border:1px solid var(--rule); border-radius:16px;
+}
+.chat-feedback::backdrop { background:#28251d55; }
+.chat-feedback p { margin:8px 0; font-size:13px; line-height:1.6; color:var(--muted); }
+.chat-feedback label { display:block; font-size:14px; margin:14px 0; }
+.chat-feedback select { display:block; margin-top:5px; width:100%; padding:9px; border:1px solid var(--rule); border-radius:8px; background:white; }
+.feedback-actions { display:flex; justify-content:flex-end; gap:8px; }
+.chat-feedback a { display:block; font-size:14px; margin-top:16px; border-top:1px solid var(--edge); padding-top:16px; color:var(--ember); text-decoration:underline; }
+.chat-feedback [role=status] { color:var(--ember); }
 .output-tabs { padding:6px 18px 12px; gap:6px; }
 .output-tabs button { padding:6px 12px; font-size:13px; border-radius:8px; gap:6px; }
 .output-tabs small { color:var(--muted); font:12px var(--mono); }
