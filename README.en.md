@@ -1,3 +1,131 @@
 # SpecHarness
 
-The [project home](README.md) now opens in English. See the [user guide](docs/guide.md) for setup and examples.
+**English** · [简体中文](README.zh-CN.md)
+
+**A local workspace for coding agents.** Attach a project, ask for a fix and review the diff before the agent writes it. SpecHarness chooses a model at each step. You can replay a run to see why the model changed, what the tools returned and how much each call was estimated to cost.
+
+[Quick start](#quick-start) · [User guide](docs/guide.md) · [Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Downloads](#downloads)
+
+![A new chat with a project picker, task templates and routing preferences](assets/specharness-workbench.png)
+
+## Quick start
+
+Run the current workspace from source with [uv](https://docs.astral.sh/uv/). The published v0.3.1 packages predate the interface shown here.
+
+```sh
+git clone https://github.com/lcxyalcx/SpecHarness.git
+cd SpecHarness
+uv sync --locked --python 3.11
+uv run --locked specharness
+```
+
+Open [the workspace](http://127.0.0.1:18765/) and choose **Chat → Offline demo**. The seven-step demo uses scripted responses, simulated prices and a temporary project. You can try it without an API key. English is the default. Select **中文** in the navigation bar to switch languages.
+
+**Pause at step 2.** The small model drafts two functions. Both multiply by two. The reviewer leaves `double(n)` alone and changes `triple(n)` to return `n * 3` before the file is written. This is how Draft-Verifier handles a local error.
+
+![The replay shows the reviewer correcting one section of the draft at step 2](assets/specharness-replay.png)
+
+## Work on your own project
+
+1. **Connect two models.** In **Model settings**, enter the base URL and model ID for each Chat Completions endpoint. Set credentials as needed, then choose **Save settings** and **Test connection**. Enter token prices to see cost estimates.
+2. **Give the agent a task.** In **New chat**, choose **Attach project** and select a trusted folder. Pick **Balanced**, **Quality** or **Economy** before sending the first message. You can start from **Templates** or write your own request.
+3. **Check the change.** Open **Pending** to inspect a proposed diff or test command. Allow or deny each action. In **Outputs**, compare the proposed changes with the actual writes and test results. If the agent edits a file after a passing test, it needs to run the tests again.
+4. **Review the outcome.** Open **Run trace → View full run → Replay steps** to inspect model calls without repeating any actions. In **Outputs → Feedback & export**, rate the result or download a chat summary.
+
+Try giving the agent a testable request.
+
+> Find out why the CSV parser drops empty fields. Add a failing test for `a,,c`, make the smallest fix and rerun the tests.
+
+The workspace runs on your machine. Live providers may receive prompts, file contents and tool results. Connection tests and live chats can incur charges. Approved tests run project code locally. [Model setup and permissions](docs/guide.md#connect-your-models)
+
+## How a step gets routed
+
+Reading a file and editing it can require different levels of review. SpecHarness applies routing rules at each step, including inside a delegated task.
+
+| Route | What happens |
+| --- | --- |
+| **Small model** | The small model handles a routine step such as a file lookup. The gateway checks the tool arguments. |
+| **Review** | The small model drafts a response. The large model checks selected sections and can accept them, correct them or take over the step. |
+| **Takeover** | The large model handles the step directly when an action is risky, tools fail repeatedly or the agent lacks evidence. |
+
+**Balanced** follows the saved routing settings. **Quality** sends every draft section for review. **Economy** skips some optional reviews. All three keep the same approval requirements. [Routing overview](assets/specharness-routing.png) · [Preference details](docs/guide.md#make-and-verify-a-change)
+
+## When does switching models help?
+
+Open **Overview → Compare strategies → View study**. The viewer opens on **Six steps**. Choose **Extra summary** to see the results below. Both versions are bundled with the workspace and cost nothing to inspect.
+
+### Can a subagent return the evidence it found?
+
+We ran 12 synthetic file investigations twice under each of four strategies with GPT-4.1 mini and GPT-4.1. A pass required a correct answer and evidence from every required file. Some subagents spent their last step reading the right file and never reported what they found.
+
+When the sixth step gathered new evidence and the subagent had read file contents, we let it write one final summary without tools. The **12-call limit** per trial stayed the same. Across all four strategies, missing evidence fell from **12 trials to 1** and passes rose from **79/96 to 90/96**. Four cases that previously lacked evidence passed without using the extra summary. The two batches repeated the same tasks, so the summary alone cannot explain the change.
+
+| Strategy with the extra summary | Passed | Estimated cost per pass | Mean time |
+| --- | ---: | ---: | ---: |
+| Fixed per subagent | 23/24 | $0.00809 | 11.33 s |
+| Adaptive | 22/24 | $0.00869 | 11.10 s |
+| Small only | 23/24 | $0.00200 | 9.40 s |
+| Large only | 22/24 | $0.01065 | 7.64 s |
+
+**Small only** tied for the most passes at the lowest cost. **Adaptive** passed one fewer trial than **Fixed per subagent** and cost 7.4% more per pass. Estimates include failed trials. Under **Paired outcomes**, select **Fixed wins** to inspect the two cases where only the fixed strategy passed.
+
+![Adaptive and Fixed per subagent compared on the same 24 task and round pairs](assets/specharness-measured.png)
+
+### Did the code pass hidden tests?
+
+A separate OpenCode study ran 40 synthetic Python tasks across eight categories. Small only and Adaptive each passed **37/40**. Large only passed **39/40**. All three missed a requirement to reject `None` on the same task. The next experiment could compare an explicit test for invalid inputs with another round of model review.
+
+[Study design and results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Paired changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Coding results by task type](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failed checks](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
+
+## Terminal and API
+
+To try [five scripted tasks under three strategies](assets/specharness-evaluation.png), select **Run offline demo** in **Compare strategies** or run the command below. This checks routing behavior with simulated usage. The timings reflect your local machine.
+
+```sh
+uv run --locked specharness lab --json
+```
+
+To compare existing sessions, keep the workspace running and prepare a [paired manifest](docs/paired-evaluation.md) with the session IDs for each task. Run this in a second terminal. Save the output as UTF-8 JSON and open it with **Import JSON**.
+
+```sh
+uv run --locked specharness compare manifest.json --json
+```
+
+To send a live task to your configured models from the repository root, use the following command. A noninteractive run exits with code `2` if it needs approval.
+
+```sh
+uv run --locked specharness run --headless --project . "Find the CLI entry point and cite the file."
+```
+
+The gateway accepts `POST /v1/chat/completions` with model `specharness`. Your client maintains history, checks permissions and runs approved tools. [Client setup](docs/guide.md#use-a-terminal-or-api-client) · [Running a live comparison](docs/guide.md#compare-strategies)
+
+## Downloads
+
+The [v0.3.1 release][release] is available for the platforms below. For the latest workspace, follow the [source instructions](#quick-start).
+
+| System | Archive | Start after extracting |
+| --- | --- | --- |
+| Windows | [x64][windows] | Open `SpecHarness.exe` |
+| macOS | [Apple silicon][mac-arm64] · [Intel][mac-x64] | Run `./SpecHarness` |
+| Linux | [x64][linux-x64] · [ARM64][linux-arm64] | Run `./SpecHarness` |
+
+[Python 3.10+ wheel][wheel] · [Source package][sdist] · [Source ZIP][source] · [SHA-256 checksums][checksums]
+
+## Development
+
+After setup, run `uv run --offline --locked pytest -q`. Optional integrations require their own dependencies. To build a portable archive, run `.\packaging\windows\build.ps1` in PowerShell or `bash packaging/unix/build.sh` on macOS or Linux. Both write to `outputs/product/` by default.
+
+SpecHarness builds on [SpecAgent's research and open-source implementation](README.SpecAgent.md) of model collaboration. The workspace bundles Literata for English and Noto Serif SC for Simplified Chinese. Code and logs use monospace fonts.
+
+[MIT license](LICENSE) · [Third-party notices and font license](NOTICE)
+
+[release]: https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.1
+[windows]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Windows-x64.zip
+[mac-arm64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-macOS-arm64.tar.gz
+[mac-x64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-macOS-x64.tar.gz
+[linux-x64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Linux-x64.tar.gz
+[linux-arm64]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Linux-arm64.tar.gz
+[wheel]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/specharness-0.3.1-py3-none-any.whl
+[sdist]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/specharness-0.3.1.tar.gz
+[source]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-0.3.1-GitHub-source.zip
+[checksums]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SHA256SUMS.txt
