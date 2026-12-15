@@ -1,99 +1,103 @@
 # SpecHarness
 
-**简体中文** · [English](README.en.md)
+**A local workspace for coding agents.**
 
-SpecHarness 是一个在本机运行的对话与编码工作台。接上你常用的大小模型，就能在浏览器里提问、查项目、改代码。工作台按步骤选模型，运行记录会告诉你每一步用了哪个模型、为什么升级，以及估算费用。
+[Quick start](#quick-start) · [User guide](docs/guide.md) · [Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Downloads](#downloads) · [简体中文](README.zh-CN.md)
 
-[📦 下载 v0.3.1][release] · [🐍 Python wheel][wheel] · [📖 使用指南](docs/specharness.md)
+Attach a project, ask for a change and review the diff before the agent writes it. SpecHarness chooses a model for each step. Open the run trace to see what triggered a review, which tools ran and how much each call cost.
 
-![SpecHarness 调度总览，展示小模型直出、大模型审核和大模型接手三条路线](assets/specharness-routing.png)
+![A new chat with a project picker, task templates and routing preferences](assets/specharness-workbench.png)
 
-*调度总览 · 四周模拟使用记录，热力图显示最近七天。*
+## Quick start
 
-## 🚀 开始使用
+Run the latest workspace from source with [uv](https://docs.astral.sh/uv/).
 
-| 系统 | 下载 | 启动 |
-| --- | --- | --- |
-| Windows x64 | [Windows ZIP][windows] | 完整解压，双击 `SpecHarness.exe`。 |
-| macOS | [Apple 芯片（arm64）][mac-arm64] · [Intel（x64）][mac-x64] | 解压后在终端进入该目录，运行 `./SpecHarness`。 |
-| Linux | [x64][linux-x64] · [ARM64][linux-arm64] | 解压后在终端进入该目录，运行 `./SpecHarness`。 |
-
-工作台默认在浏览器打开 [127.0.0.1:18765](http://127.0.0.1:18765/)。也可以手动访问该地址。从终端启动时按 `Ctrl+C` 停止。
-
-Linux 便携包在 Ubuntu 22.04 上构建。其他发行版也可以使用下面的 Python 安装方式。
-
-**Python 3.10+**　三个系统也可以用 [wheel][wheel] 安装。在虚拟环境中切换到下载目录，再运行以下命令。
-
-```console
-python -m pip install ./specharness-0.3.1-py3-none-any.whl
-specharness
-```
-
-[Python 源码包][sdist] · [源码 ZIP][source] · [SHA-256 清单][checksums]
-
-### 第一次打开
-
-1. 在 **模型配置** 里填好两套兼容 Chat Completions 的端点地址、模型 ID 和所需密钥。保存后可以用 **测试已保存的端点** 检查连接。
-2. 到 **对话** 里发一条消息。想让助手看代码，先点 **绑定项目**，再在对话里确认文件修改或测试请求。
-3. 到 **运行记录** 看每一步的模型、审核结果、token 用量和估算费用。
-
-想先看看怎么调度？打开 **调度总览**，切到 **离线演示**，点 **运行离线演示**。
-
-![SpecHarness 项目对话，展示子 Agent 的调查回执、测试授权和运行结果](assets/specharness-workbench.png)
-
-已有客户端也可以把请求发到本机 `POST /v1/chat/completions`，模型名填 `specharness`。 [使用与接入指南](docs/specharness.md)
-
-## 🧭 模型怎么配合
-
-- **小模型直出**　读文件、有明确位置的小改动、有证据支持的简短回答，通常由小模型完成。网关会校验工具参数和输出格式。
-- **大模型审核**　小模型先起草，大模型检查有疑点的部分，可以接受、局部修复，也可以接手整步。这是 Draft-Verifier 的工作方式。
-- **大模型接手**　关键步骤、连续工具失败，或子任务缺少可用证据时，直接请大模型处理。下一步根据新的结果重新选模型。
-
-独立的只读调查可以交给子 Agent。它会把实际读取的证据和结论一起带回来，供父 Agent 核对。关键子任务从大模型开始，后续仍按步调度。默认的选择性审核使用严格 JSON Schema，配置页可以测试大模型端点是否支持。 [调度规则与回执格式](docs/specharness.md#路由与局部修复)
-
-## 🧪 跑一轮评测
-
-用脚本化模型跑一轮，看看直出、审核、修复、接手和失败恢复各怎么走。
-
-```console
-specharness lab --json
-```
-
-想用自己的模型跑同题对照，先保存模型端点和 token 单价。实测会发出 API 请求并计费，鉴权端点使用环境变量提供密钥。
-
-```console
-specharness lab --live --rounds 1 --json
-```
-
-Lab 的目标是任务成功率达到 **86%**，平均端到端耗时降低 **27%**，每成功任务 API 费用降低 **75.1%**。两项降幅都与同题仅大模型组比较，费用包含失败试次的调用。实测命令加上 `--require-lab-targets` 即可按完整的配对数据核对这些目标。 [评测口径与历史结果](docs/specharness.md#specagent-lab)
-
-## 🛠️ 从源码启动
-
-克隆仓库或解压源码 ZIP，在 `pyproject.toml` 所在目录运行。
-
-```console
-uv sync --locked --python 3.11.16
+```sh
+git clone https://github.com/lcxyalcx/SpecHarness.git
+cd SpecHarness
+uv sync --locked --python 3.11
 uv run --locked specharness
-uv run --locked pytest -q tests/specharness
 ```
 
-在 Windows x64 上构建发行包。
+Open [localhost](http://127.0.0.1:18765/) and choose **Chat → Offline demo**. Step through a seven-step repair in a temporary project. The demo uses scripted responses and simulated prices. No API key is required.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
+To work on your own code, connect two Chat Completions models in **Model settings**. Select **Attach project** in a new chat and try a request like this one.
+
+> Find out why the parser drops empty fields. Show me a failing test, make the smallest fix and run the tests again.
+
+Only attach folders you trust. The workspace runs on your machine. Live providers may receive prompts, file contents and tool results. Approved tests execute local code. [Set up models and permissions](docs/guide.md#connect-your-models)
+
+## How a step gets routed
+
+A file lookup and a risky edit can happen in the same conversation. The agent can switch models between them, even within a delegated task.
+
+| Route | What happens |
+| --- | --- |
+| **Small model** | The small model handles a routine step, such as reading a file. The gateway checks the tool arguments. |
+| **Review** | The small model drafts a response. A larger model checks selected sections and can accept them, repair them or take over. This is the Draft-Verifier path. |
+| **Takeover** | The large model handles the step directly when the action is risky, tools fail repeatedly or the agent lacks evidence. |
+
+Choose **Balanced**, **Quality** or **Economy** before sending the first message. Review file changes and test commands as they come up. **Outputs** keeps proposed changes, actual writes and test results separate. An edit after a passing test calls for another test run.
+
+![The offline replay stops at a review that corrected the implementation of triple](assets/specharness-replay.png)
+
+Replay a step in **Run history** without executing it again. Use **Overview** to [inspect routing activity](assets/specharness-routing.png) across runs.
+
+## When does switching models help?
+
+We tested four routing strategies on the same 12 file investigations, with two rounds per strategy. A correct answer needed evidence from every required file. Some agents used their last step to read the right file and never reported what they found.
+
+We added an optional summary step with tools disabled and kept the same 12-call limit. Across all four strategies, missing evidence fell from **12 trials to 1**, and passes rose from **79/96 to 90/96**. These were repeated synthetic tasks, and model responses varied between runs.
+
+| Strategy with the extra summary | Passed | Estimated cost per pass | Mean time |
+| --- | ---: | ---: | ---: |
+| Fixed per subagent | 23/24 | $0.00809 | 11.33 s |
+| Adaptive | 22/24 | $0.00869 | 11.10 s |
+| Small only | 23/24 | $0.00200 | 9.40 s |
+| Large only | 22/24 | $0.01065 | 7.64 s |
+
+On these tasks, switching models mid-task cost 7.4% more per pass than keeping one model per subagent and passed one fewer trial. The first change worth testing was giving the agent time to return evidence. For a new workload, compare against a single-model baseline before enabling more reviews.
+
+Open **Overview → Compare strategies → View study** to inspect the paired outcomes. The [study notes and records](benchmarks/specharness_live/recorded/2026-12-15/README.md) include per-task changes, failures and a separate 40-task coding study. Reading the records makes no API calls.
+
+![Comparison of adaptive routing and a fixed model per subagent](assets/specharness-measured.png)
+
+## Terminal and API
+
+With the workspace running, open a second terminal in the repository root.
+
+```sh
+uv run --locked specharness run --headless --project . "Find the CLI entry point and cite the file."
 ```
 
-在 macOS 或 Linux 上为当前系统和 CPU 架构构建便携包。
+The local gateway also accepts `POST /v1/chat/completions` with model `specharness`. Your client keeps the conversation history, checks permissions and runs approved tools. [Connect a client](docs/guide.md#use-a-terminal-or-api-client)
 
-```bash
-bash packaging/unix/build.sh
+To run [five scripted tasks under three strategies](assets/specharness-evaluation.png) or compare recorded sessions from a [paired manifest](docs/paired-evaluation.md), use the commands below. Import the JSON in **Compare strategies**. The [guide](docs/guide.md#compare-strategies) covers separate, billable live runs.
+
+```sh
+uv run --locked specharness lab --json
+uv run --locked specharness compare manifest.json --json
 ```
 
-默认产物目录为 `outputs/product/`。
+## Downloads
 
-## 来源与许可
+The [v0.3.1 release][release] predates the workspace shown above. Use [the source instructions](#quick-start) for the latest interface, replay and study viewer.
 
-SpecHarness 基于 SpecAgent 的模型协同研究与开源实现。 [原项目、论文与基准](README.SpecAgent.md) · [MIT 许可证](LICENSE) · [第三方声明](NOTICE)
+| System | Archive | Start after extracting |
+| --- | --- | --- |
+| Windows | [x64][windows] | Open `SpecHarness.exe` |
+| macOS | [Apple silicon][mac-arm64] · [Intel][mac-x64] | Run `./SpecHarness` |
+| Linux | [x64][linux-x64] · [ARM64][linux-arm64] | Run `./SpecHarness` |
+
+[Python 3.10+ wheel][wheel] · [Source package][sdist] · [Source ZIP][source] · [SHA-256 checksums][checksums]
+
+## Development
+
+After setup, run `uv run --offline --locked pytest -q`. Optional integrations require their own dependencies. To build a portable archive for your platform, run `.\packaging\windows\build.ps1` from PowerShell or `bash packaging/unix/build.sh` on macOS or Linux. Both write to `outputs/product/` by default.
+
+SpecHarness builds on [SpecAgent's research and open-source implementation](README.SpecAgent.md) of model collaboration. The workspace bundles Source Serif 4 for offline use.
+
+[MIT license](LICENSE) · [Third-party notices and font license](NOTICE)
 
 [release]: https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.1
 [windows]: https://github.com/lcxyalcx/SpecHarness/releases/download/v0.3.1/SpecHarness-Windows-x64.zip

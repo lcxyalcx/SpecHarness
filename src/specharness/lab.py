@@ -1,4 +1,4 @@
-"""Run paired SpecAgent Lab scenarios with deterministic local model fixtures."""
+"""Compare three strategies offline using scripted model responses."""
 
 import argparse
 import copy
@@ -203,19 +203,27 @@ def main(argv=None):
         return live(argv)
     parser = argparse.ArgumentParser(prog="specharness lab", description=__doc__)
     parser.add_argument(
-        "--live", action="store_true", help="连接已配置端点。用 --live --help 查看参数。"
+        "--live",
+        action="store_true",
+        help="Use saved model endpoints. Charges may apply. See --live --help.",
     )
-    parser.add_argument("--json", action="store_true", dest="as_json")
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json", help="Print the report as JSON."
+    )
     args = parser.parse_args(argv)
     report = run()
     if args.as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
     else:
-        print("本机脚本模型回归。费用按模拟用量估算，耗时为本机执行时间。\n")
+        print("Scripted model replies. Costs are simulated and times are measured locally.\n")
         print(render(report))
-        print("\n各场景的自适应路径")
+        print("\nAdaptive routing by scenario")
+        labels = {"weak": "Small model", "review": "Review", "strong": "Large model"}
         for name, arms in report["trajectories"].items():
-            print(f"  {name}  " + " → ".join(step["route"] for step in arms["adaptive"]["steps"]))
+            routes = (
+                labels.get(step["route"], step["route"]) for step in arms["adaptive"]["steps"]
+            )
+            print(f"  {name}  " + " -> ".join(routes))
     return int(report["groups"]["adaptive"]["successful_tasks"] != report["case_count"])
 
 

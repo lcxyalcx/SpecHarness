@@ -25,31 +25,39 @@ def _local(port, path, body=None):
         with connection.getresponse() as response:
             if response.status >= 400:
                 details = json.loads(response.read(16000)).get("error", {})
-                raise ValueError(f"HTTP {response.status} · {details.get('message', '请求失败')}")
+                raise ValueError(
+                    f"HTTP {response.status} - {details.get('message', 'Request failed')}"
+                )
             return json.load(response)
     finally:
         connection.close()
 
 
 def _run_chat(argv):
-    parser = argparse.ArgumentParser(prog="specharness run", description="在本机工作台创建对话。")
-    parser.add_argument("prompt", help="要发送的消息")
-    parser.add_argument("--project", type=Path, help="允许本次对话访问的项目目录")
-    parser.add_argument("--port", type=int, default=18765, help="已启动的本机工作台端口")
-    parser.add_argument("--headless", action="store_true", help="在当前终端等待并输出回复")
+    parser = argparse.ArgumentParser(
+        prog="specharness run", description="Start a chat in the running local workspace."
+    )
+    parser.add_argument("prompt", help="Message to send.")
+    parser.add_argument("--project", type=Path, help="Project folder this chat may access.")
+    parser.add_argument(
+        "--port", type=int, default=18765, help="Local workspace port (default 18765)."
+    )
+    parser.add_argument(
+        "--headless", action="store_true", help="Wait for the reply and print it in this terminal."
+    )
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
-        parser.error("端口须介于 1 和 65535 之间。")
+        parser.error("Choose a port from 1 to 65535.")
     if not args.prompt.strip() or len(args.prompt) > 12000 or "\0" in args.prompt:
-        parser.error("请输入 1 至 12000 字符的消息。")
+        parser.error("Enter a message between 1 and 12,000 characters.")
     payload = {}
     if args.project is not None:
         try:
             project = args.project.expanduser().resolve(strict=True)
         except (OSError, RuntimeError):
-            parser.error("无法读取项目目录，请检查路径和访问权限。")
+            parser.error("Cannot open the project folder. Check the path and permissions.")
         if not project.is_dir():
-            parser.error("项目目录不存在。")
+            parser.error("Choose a project folder.")
         payload["project"] = str(project)
     path = None
     try:
@@ -69,10 +77,10 @@ def _run_chat(argv):
                 pending = next((e for e in reversed(events) if e.get("permission_id")), None)
                 if pending:
                     if not sys.stdin.isatty():
-                        print(f"操作等待确认，请打开 {url}", file=sys.stderr)
+                        print(f"Approval needed. Review the action at {url}", file=sys.stderr)
                         return 2
-                    print(pending.get("text", "请求项目操作"), file=sys.stderr)
-                    answer = input("允许本次操作？ [y/N] ").strip().lower()
+                    print(pending.get("text", "Project action requested"), file=sys.stderr)
+                    answer = input("Allow this action? [y/N] ").strip().lower()
                     _local(
                         args.port,
                         path + "/permissions/" + quote(pending["permission_id"], safe=""),
@@ -87,7 +95,7 @@ def _run_chat(argv):
                     failed = last["kind"] != "assistant"
                     print(last["text"], file=sys.stderr if failed else sys.stdout, flush=True)
                     return int(failed)
-                print("对话已结束，未收到回复。", file=sys.stderr)
+                print("The chat ended without a reply.", file=sys.stderr)
                 return 1
             time.sleep(0.35)
     except KeyboardInterrupt:
@@ -98,7 +106,9 @@ def _run_chat(argv):
                 pass
         return 130
     except (OSError, ValueError, KeyError, http.client.HTTPException) as exc:
-        print(f"无法完成对话，请确认 SpecHarness 工作台已启动。{exc}", file=sys.stderr)
+        print(
+            f"Chat failed. Check that the SpecHarness workspace is running. {exc}", file=sys.stderr
+        )
         return 1
 
 

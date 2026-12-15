@@ -11,7 +11,7 @@ import re
 import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -33,11 +33,22 @@ LIMIT = 16 * 1024 * 1024
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/static/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/static/source-serif-4.woff2": ("source-serif-4.woff2", "font/woff2"),
     "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
 for asset, mime in {
     "mark.svg": "image/svg+xml",
+    "i18n.js": "text/javascript",
     "activity.js": "text/javascript",
+    "evaluation.js": "text/javascript",
+    "evaluation.css": "text/css",
+    "delegated-study.json": "application/json",
+    "delegated-study-v3.json": "application/json",
+    "trace-filter.js": "text/javascript",
+    "workbench.css": "text/css",
+    "outputs.js": "text/javascript",
+    "templates.js": "text/javascript",
+    "templates.css": "text/css",
     "topology.js": "text/javascript",
     "setup.js": "text/javascript",
     "setup.css": "text/css",
@@ -193,15 +204,21 @@ class Application:
     ):
         store = self.stores[scope]
         session_keys = {}
+        hints = request.get("spec_harness", {})
+        requested_route = hints.get("route", "auto")
         if config is None:
             config, session_keys = self.settings.runtime()
+            if scope == "live" and requested_route == "auto" and session.startswith("sh_"):
+                preference = self.chats.policy(session)
+                if preference == "quality":
+                    config = {**config, "review_all": True}
+                elif preference == "cost":
+                    config = {**config, "sample_rate": 0, "review_long_answers": False}
         prices = {
             r: {"input": config[r]["input_price"], "output": config[r]["output_price"]}
             for r in ("weak", "strong")
         }
         request_hash = digest(request)
-        hints = request.get("spec_harness", {})
-        requested_route = hints.get("route", "auto")
         worker = hints.get("worker")
         with self.locks[hash((scope, session)) % len(self.locks)]:
             if scope == "live":
@@ -407,16 +424,29 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, {"chats": app.chats.list()})
                     return
                 if method == "POST":
-                    self.reply(201, app.chats.create(self.body().get("project", "")))
+                    body = self.body()
+                    self.reply(
+                        201,
+                        app.chats.create(body.get("project", ""), body.get("policy", "balanced")),
+                    )
                     return
             match = re.fullmatch(
-                r"/api/chats/(sh_[0-9a-f]{32})(?:/(messages|stop|permissions/([0-9a-f]{32})))?",
+                r"/api/chats/(sh_[0-9a-f]{32})(?:/(messages|stop|feedback|permissions/([0-9a-f]{32})))?",
                 path,
             )
             if match:
                 sid, action, permission = match.groups()
                 if method == "GET" and action is None:
                     self.reply(200, app.chats.detail(sid))
+                    return
+                if method == "GET" and action == "feedback":
+                    self.reply(
+                        200,
+                        app.chats.feedback_report(sid),
+                        headers={
+                            "Content-Disposition": 'attachment; filename="chat-feedback.json"'
+                        },
+                    )
                     return
                 if method == "POST" and action:
                     body = self.body()
@@ -430,6 +460,8 @@ class Handler(BaseHTTPRequestHandler):
                                 self.server.server_port,
                             ),
                         )
+                    elif action == "feedback":
+                        self.reply(200, app.chats.feedback(sid, body))
                     elif permission:
                         app.chats.answer(sid, permission, body.get("allow"))
                         self.reply(200, {"ok": True})
@@ -529,6 +561,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise Problem(404, "任务不存在。")
                 self.reply(200, detail)
                 return
+        if method == "POST" and path == "/api/lab/offline":
+            from .lab import run
+
+            if parts.query or self.body():
+                raise Problem(400, "离线评测只接受空 JSON 对象，不接受参数。")
+            self.reply(200, run())
+            return
         if method == "POST" and path == "/api/demo":
             from .demo import run_demo
 
@@ -565,9 +604,10 @@ class Handler(BaseHTTPRequestHandler):
             request_id = self.headers.get("Idempotency-Key") or None
             if request_id and len(request_id) > 256:
                 raise Problem(400, "Idempotency-Key is too long.")
-            response, decision = app.step(
-                request, identity(request, self.headers), request_id=request_id
-            )
+            sid = identity(request, self.headers)
+            chats = getattr(app, "chats", None)
+            with chats.track_step(sid) if chats is not None else nullcontext():
+                response, decision = app.step(request, sid, request_id=request_id)
             headers = {
                 "X-SpecHarness-Route": decision["route"],
                 "X-SpecHarness-Step": decision["index"],

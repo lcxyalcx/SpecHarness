@@ -44,6 +44,7 @@ include = [
     "/NOTICE",
     "/README.md",
     "/README.en.md",
+    "/README.zh-CN.md",
     "/README.SpecAgent.md",
     "/pyproject.toml",
     "/uv.lock",

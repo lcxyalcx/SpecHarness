@@ -3,7 +3,10 @@ import threading
 
 import pytest
 
+from specharness import native_chat
 from specharness.app import Application
+from specharness.config import DEFAULT, validate
+from specharness.delegation_study import CASES, run_trial
 from specharness.native_chat import DELEGATE_STEPS, DELEGATE_TOOL, delegate_readonly, run_turn
 
 ARGS = {
@@ -198,3 +201,127 @@ def test_stop_during_child_discards_the_late_result(tmp_path, monkeypatch):
     outcome = delegate_readonly(None, "sid", tmp_path, ARGS, stopped)
     assert outcome["ok"] is False and outcome["status"] == "failed"
     assert "output" not in outcome
+
+
+@pytest.mark.parametrize(
+    ("arm", "call_limit", "verdict"),
+    [
+        ("fixed_agent", 12, "passed"),
+        ("adaptive", 12, "passed"),
+        ("weak_only", 7, "call_limit"),
+    ],
+)
+def test_sixth_read_gets_one_routed_summary_within_trial_budget(arm, call_limit, verdict):
+    case = CASES[2]
+    paths = list(case.files)
+    replies = []
+    summaries = []
+    receipts = []
+
+    def provider(role, request):
+        replies.append(role)
+        if request.get("response_format"):
+            return completion('{"repairs":[]}')
+        messages = request["messages"]
+        tools = {t["function"]["name"] for t in request.get("tools", [])}
+        if DELEGATE_TOOL in tools:
+            if messages[-1]["role"] == "tool":
+                receipts.append(json.loads(messages[-1]["content"]))
+                return completion(json.dumps({"answer": case.expected}))
+            return completion(
+                action=DELEGATE_TOOL,
+                args={**ARGS, "objective": "Read " + ", ".join(paths), "complexity": "critical"},
+            )
+        if tools:
+            assert tools == {"glob", "read_file"} and not request["parallel_tool_calls"]
+            observed = sum(m["role"] == "tool" for m in messages)
+            searches = DELEGATE_STEPS - len(paths)
+            if observed < searches:
+                return completion(action="glob", args={"pattern": "*"})
+            return completion(action="read_file", args={"path": paths[observed - searches]})
+        assert "parallel_tool_calls" not in request
+        assert "unmet acceptance criteria" in messages[0]["content"]
+        assert json.loads(messages[-1]["content"])["output"] == case.files[paths[-1]]
+        summaries.append(role)
+        return completion("Read " + ", ".join(paths))
+
+    row = run_trial(case, arm, validate(DEFAULT), provider, call_limit=call_limit)
+    assert row["verdict"] == verdict
+    assert row["provider_attempts"] == len(replies) <= call_limit
+    children = [s for s in row["steps"] if s["worker"] == "delegate"]
+    assert all(s["delegate_id"] == 1 for s in children)
+    if verdict == "passed":
+        assert len(summaries) == len(receipts) == 1
+        assert len(children) == DELEGATE_STEPS + 1
+        assert children[-1]["requested_route"] == ("strong" if arm == "fixed_agent" else "auto")
+        assert [e["target"] for e in receipts[0]["evidence"] if e["tool"] == "read_file"] == paths
+    else:
+        assert not summaries and not receipts
+        assert len(children) == DELEGATE_STEPS
+
+
+@pytest.mark.parametrize("last", ["glob_only", "empty", "error", "cancelled", "already_final"])
+def test_summary_skipped_when_ineligible_or_already_done(tmp_path, monkeypatch, last):
+    (tmp_path / "answer.txt").write_text("value=42", encoding="utf-8")
+    (tmp_path / "blank.txt").write_text("   ", encoding="utf-8")
+    stopped = threading.Event()
+    requests = []
+    execute = native_chat.execute
+
+    def step(app, request, sid, cancel):
+        requests.append(request)
+        if last == "glob_only":
+            return completion(action="glob", args={"pattern": "*.txt"})
+        path = "answer.txt"
+        if len(requests) == DELEGATE_STEPS:
+            if last == "already_final":
+                return completion("answer.txt records value=42.")
+            if last == "error":
+                path = "missing.txt"
+            if last == "empty":
+                path = "blank.txt"
+        return completion(action="read_file", args={"path": path})
+
+    def read(*args):
+        result = execute(*args)
+        if len(requests) == DELEGATE_STEPS and last == "cancelled":
+            stopped.set()
+        return result
+
+    monkeypatch.setattr(native_chat, "model_step", step)
+    monkeypatch.setattr(native_chat, "execute", read)
+    outcome = delegate_readonly(None, "sid", tmp_path, ARGS, stopped)
+    assert len(requests) == DELEGATE_STEPS == 6
+    assert outcome["ok"] == (last == "already_final")
+
+
+@pytest.mark.parametrize("reply", ["tool", "empty", "oversize", "cancelled", "exception"])
+def test_failed_summary_never_executes_another_tool(tmp_path, monkeypatch, reply):
+    (tmp_path / "answer.txt").write_text("value=42", encoding="utf-8")
+    executed, requests = [], []
+    execute = native_chat.execute
+
+    def read(*args):
+        executed.append(args[0])
+        return execute(*args)
+
+    def step(app, request, sid, cancel):
+        requests.append(request)
+        if len(requests) <= DELEGATE_STEPS or reply == "tool":
+            return completion(action="read_file", args={"path": "answer.txt"})
+        if reply == "exception":
+            raise RuntimeError("private exception")
+        if reply == "cancelled":
+            cancel.set()
+            return completion("Late report.")
+        return completion(" " if reply == "empty" else "x" * 2401)
+
+    monkeypatch.setattr(native_chat, "model_step", step)
+    monkeypatch.setattr(native_chat, "execute", read)
+    outcome = delegate_readonly(None, "sid", tmp_path, ARGS, threading.Event())
+    assert len(requests) == DELEGATE_STEPS + 1
+    assert "tools" not in requests[-1] and "parallel_tool_calls" not in requests[-1]
+    assert requests[-1]["spec_harness"] == {"worker": "delegate"}
+    assert executed == ["read_file"] * DELEGATE_STEPS
+    assert not outcome["ok"] and "evidence" not in outcome
+    assert "private exception" not in outcome["error"]

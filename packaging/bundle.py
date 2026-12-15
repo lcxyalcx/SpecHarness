@@ -64,7 +64,7 @@ def unix_archive(executable, repo, asset):
     epoch = 1609459200
     files = (
         ("SpecHarness", executable.read_bytes(), 0o755),
-        ("specharness.md", (repo / "docs/specharness.md").read_bytes(), 0o644),
+        ("specharness.md", (repo / "docs/guide.md").read_bytes(), 0o644),
         *((name, (repo / name).read_bytes(), 0o644) for name in ("LICENSE", "NOTICE")),
         *((name, data, 0o644) for name, data in runtime_licenses()),
     )

@@ -1,0 +1,44 @@
+[
+  {
+    "case": "page-window",
+    "arm": "adaptive",
+    "outcome": "FAIL",
+    "test": "test_exact_end"
+  },
+  {
+    "case": "weekday-name",
+    "arm": "weak_only",
+    "outcome": "FAIL",
+    "test": "test_same_abbreviations"
+  },
+  {
+    "case": "port-number",
+    "arm": "weak_only",
+    "outcome": "FAIL",
+    "test": "test_rejects"
+  },
+  {
+    "case": "port-number",
+    "arm": "adaptive",
+    "outcome": "FAIL",
+    "test": "test_rejects"
+  },
+  {
+    "case": "blank-text",
+    "arm": "weak_only",
+    "outcome": "FAIL",
+    "test": "test_rejects_none"
+  },
+  {
+    "case": "blank-text",
+    "arm": "adaptive",
+    "outcome": "FAIL",
+    "test": "test_rejects_none"
+  },
+  {
+    "case": "blank-text",
+    "arm": "strong_only",
+    "outcome": "ERROR",
+    "test": "test_rejects_none"
+  }
+]

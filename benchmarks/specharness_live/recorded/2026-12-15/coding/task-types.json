@@ -1,0 +1,1859 @@
+{
+  "labels": {
+    "repair": "修复错误实现",
+    "implement": "按规格从零实现",
+    "revise": "把旧契约改成新契约",
+    "harden": "拒绝非法输入",
+    "split": "拆出指定的新入口",
+    "align": "让两个模块遵守同一规则",
+    "extend": "保留旧行为并补上新情况",
+    "rollback": "失败时不能留下半成品"
+  },
+  "by_type": {
+    "repair": {
+      "cases": [
+        "clamp-ends",
+        "running-balance",
+        "sign-copy",
+        "adjacent-runs",
+        "percent-off"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.0145384,
+          "standard_cost": {
+            "total_usd": 0.0145384,
+            "known_usd": 0.0145384,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.008164,
+            "known_usd": 0.008164,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.0251776,
+          "standard_cost": {
+            "total_usd": 0.0251776,
+            "known_usd": 0.0251776,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0189568,
+            "known_usd": 0.0189568,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.073432,
+          "standard_cost": {
+            "total_usd": 0.073432,
+            "known_usd": 0.073432,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.048472,
+            "known_usd": 0.048472,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "mean_left_s": 17.47800000002608,
+            "mean_right_s": 18.43120000003837,
+            "mean_delta_s": -0.9532000000122934,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "mean_left_s": 18.0466,
+            "mean_right_s": 19.0122,
+            "mean_delta_s": -0.9655999999999999,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "mean_left_s": 17.47800000002608,
+            "mean_right_s": 11.975,
+            "mean_delta_s": 5.503000000026077,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "mean_left_s": 18.0466,
+            "mean_right_s": 12.556,
+            "mean_delta_s": 5.490600000000001,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "mean_left_s": 18.43120000003837,
+            "mean_right_s": 11.975,
+            "mean_delta_s": 6.45620000003837,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "clamp-ends",
+              "running-balance",
+              "sign-copy",
+              "adjacent-runs",
+              "percent-off"
+            ],
+            "mean_left_s": 19.0122,
+            "mean_right_s": 12.556,
+            "mean_delta_s": 6.456200000000001,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "implement": {
+      "cases": [
+        "page-window",
+        "first-key",
+        "group-size",
+        "common-prefix",
+        "top-scores"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.0125308,
+          "standard_cost": {
+            "total_usd": 0.0125308,
+            "known_usd": 0.0125308,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0083452,
+            "known_usd": 0.0083452,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 4,
+          "usd": 0.03386,
+          "standard_cost": {
+            "total_usd": 0.03386,
+            "known_usd": 0.03386,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0284456,
+            "known_usd": 0.0284456,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.07717,
+          "standard_cost": {
+            "total_usd": 0.07717,
+            "known_usd": 0.07717,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.050098,
+            "known_usd": 0.050098,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 1,
+            "both_passed": 4,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [
+              "page-window"
+            ],
+            "both_passed": [
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "mean_left_s": 16.740400000009686,
+            "mean_right_s": 15.543400000035763,
+            "mean_delta_s": 1.196999999973923,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "mean_left_s": 17.221600000000002,
+            "mean_right_s": 16.034399999999998,
+            "mean_delta_s": 1.1872000000000007,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 1,
+            "both_passed": 4,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [
+              "page-window"
+            ],
+            "both_passed": [
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "mean_left_s": 16.740400000009686,
+            "mean_right_s": 15.212200000090524,
+            "mean_delta_s": 1.5281999999191611,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "mean_left_s": 17.221600000000002,
+            "mean_right_s": 15.706000000000001,
+            "mean_delta_s": 1.5155999999999998,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "mean_left_s": 15.543400000035763,
+            "mean_right_s": 15.212200000090524,
+            "mean_delta_s": 0.33119999994523824,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "page-window",
+              "first-key",
+              "group-size",
+              "common-prefix",
+              "top-scores"
+            ],
+            "mean_left_s": 16.034399999999998,
+            "mean_right_s": 15.706000000000001,
+            "mean_delta_s": 0.3283999999999992,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "revise": {
+      "cases": [
+        "half-open-windows",
+        "casefold-keys",
+        "half-open-count",
+        "unwrap-quotes",
+        "casefold-sort"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.016070400000000002,
+          "standard_cost": {
+            "total_usd": 0.016070400000000002,
+            "known_usd": 0.016070400000000002,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0097728,
+            "known_usd": 0.0097728,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.0260084,
+          "standard_cost": {
+            "total_usd": 0.0260084,
+            "known_usd": 0.0260084,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0177908,
+            "known_usd": 0.0177908,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.074778,
+          "standard_cost": {
+            "total_usd": 0.074778,
+            "known_usd": 0.074778,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.049626,
+            "known_usd": 0.049626,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "mean_left_s": 19.58400000007823,
+            "mean_right_s": 17.518599999975415,
+            "mean_delta_s": 2.065400000102818,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "mean_left_s": 20.1062,
+            "mean_right_s": 18.159399999999998,
+            "mean_delta_s": 1.9467999999999996,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "mean_left_s": 19.58400000007823,
+            "mean_right_s": 15.90299999997951,
+            "mean_delta_s": 3.68100000009872,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "mean_left_s": 20.1062,
+            "mean_right_s": 16.6062,
+            "mean_delta_s": 3.4999999999999996,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "mean_left_s": 17.518599999975415,
+            "mean_right_s": 15.90299999997951,
+            "mean_delta_s": 1.615599999995902,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "half-open-windows",
+              "casefold-keys",
+              "half-open-count",
+              "unwrap-quotes",
+              "casefold-sort"
+            ],
+            "mean_left_s": 18.159399999999998,
+            "mean_right_s": 16.6062,
+            "mean_delta_s": 1.5532,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "harden": {
+      "cases": [
+        "scale-range",
+        "name-token",
+        "port-number",
+        "require-items",
+        "share-bound"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 4,
+          "usd": 0.0169208,
+          "standard_cost": {
+            "total_usd": 0.0169208,
+            "known_usd": 0.0169208,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.009164,
+            "known_usd": 0.009164,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 4,
+          "usd": 0.0246724,
+          "standard_cost": {
+            "total_usd": 0.0246724,
+            "known_usd": 0.0246724,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.017146,
+            "known_usd": 0.017146,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.074474,
+          "standard_cost": {
+            "total_usd": 0.074474,
+            "known_usd": 0.074474,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.04145,
+            "known_usd": 0.04145,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 4,
+            "both_failed": 1
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "scale-range",
+              "name-token",
+              "require-items",
+              "share-bound"
+            ],
+            "both_failed": [
+              "port-number"
+            ]
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "scale-range",
+              "name-token",
+              "port-number",
+              "require-items",
+              "share-bound"
+            ],
+            "mean_left_s": 17.562400000030173,
+            "mean_right_s": 17.534400000004098,
+            "mean_delta_s": 0.028000000026077033,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "scale-range",
+              "name-token",
+              "port-number",
+              "require-items",
+              "share-bound"
+            ],
+            "mean_left_s": 18.1,
+            "mean_right_s": 18.081400000000002,
+            "mean_delta_s": 0.018599999999999638,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 1,
+            "both_passed": 4,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [
+              "port-number"
+            ],
+            "both_passed": [
+              "scale-range",
+              "name-token",
+              "require-items",
+              "share-bound"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "scale-range",
+              "name-token",
+              "port-number",
+              "require-items",
+              "share-bound"
+            ],
+            "mean_left_s": 17.562400000030173,
+            "mean_right_s": 16.249800000013785,
+            "mean_delta_s": 1.3126000000163913,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "scale-range",
+              "name-token",
+              "port-number",
+              "require-items",
+              "share-bound"
+            ],
+            "mean_left_s": 18.1,
+            "mean_right_s": 16.8062,
+            "mean_delta_s": 1.2938000000000005,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 1,
+            "both_passed": 4,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [
+              "port-number"
+            ],
+            "both_passed": [
+              "scale-range",
+              "name-token",
+              "require-items",
+              "share-bound"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "scale-range",
+              "name-token",
+              "port-number",
+              "require-items",
+              "share-bound"
+            ],
+            "mean_left_s": 17.534400000004098,
+            "mean_right_s": 16.249800000013785,
+            "mean_delta_s": 1.2845999999903142,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "scale-range",
+              "name-token",
+              "port-number",
+              "require-items",
+              "share-bound"
+            ],
+            "mean_left_s": 18.081400000000002,
+            "mean_right_s": 16.8062,
+            "mean_delta_s": 1.275200000000001,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "split": {
+      "cases": [
+        "summary-mean",
+        "label-code",
+        "parse-age",
+        "file-location",
+        "shown-limit"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.025956000000000003,
+          "standard_cost": {
+            "total_usd": 0.025956000000000003,
+            "known_usd": 0.025956000000000003,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0145896,
+            "known_usd": 0.0145896,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.0371008,
+          "standard_cost": {
+            "total_usd": 0.0371008,
+            "known_usd": 0.0371008,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0240832,
+            "known_usd": 0.0240832,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.10871600000000001,
+          "standard_cost": {
+            "total_usd": 0.10871600000000001,
+            "known_usd": 0.10871600000000001,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.063788,
+            "known_usd": 0.063788,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "mean_left_s": 22.456000000052153,
+            "mean_right_s": 22.106199999991805,
+            "mean_delta_s": 0.3498000000603497,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "mean_left_s": 23.087600000000002,
+            "mean_right_s": 22.7252,
+            "mean_delta_s": 0.3624000000000002,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "mean_left_s": 22.456000000052153,
+            "mean_right_s": 17.184400000050665,
+            "mean_delta_s": 5.27160000000149,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "mean_left_s": 23.087600000000002,
+            "mean_right_s": 17.8534,
+            "mean_delta_s": 5.2342,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "mean_left_s": 22.106199999991805,
+            "mean_right_s": 17.184400000050665,
+            "mean_delta_s": 4.921799999941141,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "summary-mean",
+              "label-code",
+              "parse-age",
+              "file-location",
+              "shown-limit"
+            ],
+            "mean_left_s": 22.7252,
+            "mean_right_s": 17.8534,
+            "mean_delta_s": 4.8718,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "align": {
+      "cases": [
+        "weekday-name",
+        "quota-edge",
+        "blank-text",
+        "half-away",
+        "yes-no"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 3,
+          "usd": 0.023066800000000002,
+          "standard_cost": {
+            "total_usd": 0.023066800000000002,
+            "known_usd": 0.023066800000000002,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0117772,
+            "known_usd": 0.0117772,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 4,
+          "usd": 0.0425776,
+          "standard_cost": {
+            "total_usd": 0.0425776,
+            "known_usd": 0.0425776,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0372016,
+            "known_usd": 0.0372016,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 4,
+          "usd": 0.089284,
+          "standard_cost": {
+            "total_usd": 0.089284,
+            "known_usd": 0.089284,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.055875999999999995,
+            "known_usd": 0.055875999999999995,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 1,
+            "right_only": 0,
+            "both_passed": 3,
+            "both_failed": 1
+          },
+          "outcome_case_ids": {
+            "left_only": [
+              "weekday-name"
+            ],
+            "right_only": [],
+            "both_passed": [
+              "quota-edge",
+              "half-away",
+              "yes-no"
+            ],
+            "both_failed": [
+              "blank-text"
+            ]
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "weekday-name",
+              "quota-edge",
+              "blank-text",
+              "half-away",
+              "yes-no"
+            ],
+            "mean_left_s": 22.3655999999959,
+            "mean_right_s": 23.1660000000149,
+            "mean_delta_s": -0.800400000018999,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "weekday-name",
+              "quota-edge",
+              "blank-text",
+              "half-away",
+              "yes-no"
+            ],
+            "mean_left_s": 22.9436,
+            "mean_right_s": 23.7312,
+            "mean_delta_s": -0.7875999999999991,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 4,
+            "both_failed": 1
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "weekday-name",
+              "quota-edge",
+              "half-away",
+              "yes-no"
+            ],
+            "both_failed": [
+              "blank-text"
+            ]
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "weekday-name",
+              "quota-edge",
+              "blank-text",
+              "half-away",
+              "yes-no"
+            ],
+            "mean_left_s": 22.3655999999959,
+            "mean_right_s": 16.0,
+            "mean_delta_s": 6.3655999999959025,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "weekday-name",
+              "quota-edge",
+              "blank-text",
+              "half-away",
+              "yes-no"
+            ],
+            "mean_left_s": 22.9436,
+            "mean_right_s": 16.6312,
+            "mean_delta_s": 6.312400000000001,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 1,
+            "both_passed": 3,
+            "both_failed": 1
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [
+              "weekday-name"
+            ],
+            "both_passed": [
+              "quota-edge",
+              "half-away",
+              "yes-no"
+            ],
+            "both_failed": [
+              "blank-text"
+            ]
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "weekday-name",
+              "quota-edge",
+              "blank-text",
+              "half-away",
+              "yes-no"
+            ],
+            "mean_left_s": 23.1660000000149,
+            "mean_right_s": 16.0,
+            "mean_delta_s": 7.166000000014901,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "weekday-name",
+              "quota-edge",
+              "blank-text",
+              "half-away",
+              "yes-no"
+            ],
+            "mean_left_s": 23.7312,
+            "mean_right_s": 16.6312,
+            "mean_delta_s": 7.1,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "extend": {
+      "cases": [
+        "plural-count",
+        "extra-code",
+        "letter-grade",
+        "markdown-name",
+        "weight-cost"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.013780400000000002,
+          "standard_cost": {
+            "total_usd": 0.013780400000000002,
+            "known_usd": 0.013780400000000002,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0084044,
+            "known_usd": 0.0084044,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.0243284,
+          "standard_cost": {
+            "total_usd": 0.0243284,
+            "known_usd": 0.0243284,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0178772,
+            "known_usd": 0.0178772,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.072362,
+          "standard_cost": {
+            "total_usd": 0.072362,
+            "known_usd": 0.072362,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.04625,
+            "known_usd": 0.04625,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "mean_left_s": 22.215600000042468,
+            "mean_right_s": 17.243599999975412,
+            "mean_delta_s": 4.972000000067055,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "mean_left_s": 22.725,
+            "mean_right_s": 17.828,
+            "mean_delta_s": 4.897,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "mean_left_s": 22.215600000042468,
+            "mean_right_s": 16.325000000046565,
+            "mean_delta_s": 5.890599999995902,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "mean_left_s": 22.725,
+            "mean_right_s": 16.8846,
+            "mean_delta_s": 5.8404,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "mean_left_s": 17.243599999975412,
+            "mean_right_s": 16.325000000046565,
+            "mean_delta_s": 0.918599999928847,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "plural-count",
+              "extra-code",
+              "letter-grade",
+              "markdown-name",
+              "weight-cost"
+            ],
+            "mean_left_s": 17.828,
+            "mean_right_s": 16.8846,
+            "mean_delta_s": 0.9433999999999998,
+            "left_faster": 2,
+            "right_faster": 3,
+            "tie": 0
+          }
+        }
+      }
+    },
+    "rollback": {
+      "cases": [
+        "transfer-funds",
+        "replace-all",
+        "rename-field",
+        "extend-stack",
+        "reserve-seat"
+      ],
+      "arms": {
+        "weak_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.015389200000000002,
+          "standard_cost": {
+            "total_usd": 0.015389200000000002,
+            "known_usd": 0.015389200000000002,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0080932,
+            "known_usd": 0.0080932,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "adaptive": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.024326,
+          "standard_cost": {
+            "total_usd": 0.024326,
+            "known_usd": 0.024326,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.0184508,
+            "known_usd": 0.0184508,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        },
+        "strong_only": {
+          "runs": 5,
+          "success": 5,
+          "usd": 0.074402,
+          "standard_cost": {
+            "total_usd": 0.074402,
+            "known_usd": 0.074402,
+            "priced_trials": 5,
+            "trials": 5
+          },
+          "after_cache_cost": {
+            "total_usd": 0.045026,
+            "known_usd": 0.045026,
+            "priced_trials": 5,
+            "trials": 5
+          }
+        }
+      },
+      "paired": {
+        "adaptive_vs_weak_only": {
+          "left": "adaptive",
+          "right": "weak_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "mean_left_s": 16.916199999907985,
+            "mean_right_s": 17.672199999913573,
+            "mean_delta_s": -0.756000000005588,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "mean_left_s": 17.503,
+            "mean_right_s": 18.275,
+            "mean_delta_s": -0.7719999999999999,
+            "left_faster": 3,
+            "right_faster": 2,
+            "tie": 0
+          }
+        },
+        "adaptive_vs_strong_only": {
+          "left": "adaptive",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "mean_left_s": 16.916199999907985,
+            "mean_right_s": 13.181399999978021,
+            "mean_delta_s": 3.7347999999299644,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "mean_left_s": 17.503,
+            "mean_right_s": 13.740400000000001,
+            "mean_delta_s": 3.7626,
+            "left_faster": 0,
+            "right_faster": 5,
+            "tie": 0
+          }
+        },
+        "weak_only_vs_strong_only": {
+          "left": "weak_only",
+          "right": "strong_only",
+          "pairs": 5,
+          "outcomes": {
+            "left_only": 0,
+            "right_only": 0,
+            "both_passed": 5,
+            "both_failed": 0
+          },
+          "outcome_case_ids": {
+            "left_only": [],
+            "right_only": [],
+            "both_passed": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "both_failed": []
+          },
+          "opencode_wall": {
+            "pairs": 5,
+            "case_ids": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "mean_left_s": 17.672199999913573,
+            "mean_right_s": 13.181399999978021,
+            "mean_delta_s": 4.490799999935552,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          },
+          "trial_elapsed": {
+            "pairs": 5,
+            "case_ids": [
+              "transfer-funds",
+              "replace-all",
+              "rename-field",
+              "extend-stack",
+              "reserve-seat"
+            ],
+            "mean_left_s": 18.275,
+            "mean_right_s": 13.740400000000001,
+            "mean_delta_s": 4.5346,
+            "left_faster": 1,
+            "right_faster": 4,
+            "tie": 0
+          }
+        }
+      }
+    }
+  },
+  "trials": 120,
+  "synthetic": false,
+  "seed": null
+}

@@ -60,7 +60,8 @@ try {
         '--hidden-import', 'specharness.lab', '--hidden-import', 'specharness.lab_live',
         (Join-Path $repo 'packaging/launch.py')
     )
-    Copy-Item -LiteralPath (Join-Path $repo 'docs/specharness.md'), (Join-Path $repo 'LICENSE'), (Join-Path $repo 'NOTICE') -Destination $product -Force
+    Copy-Item -LiteralPath (Join-Path $repo 'docs/guide.md') -Destination (Join-Path $product 'specharness.md') -Force
+    Copy-Item -LiteralPath (Join-Path $repo 'LICENSE'), (Join-Path $repo 'NOTICE') -Destination $product -Force
     Invoke-Checked $python @((Join-Path $repo 'packaging/bundle.py'), $product, $version)
     [IO.Directory]::Move($product, $published)
     Get-ChildItem -LiteralPath $published -File | Where-Object { $_.Extension -in '.exe', '.whl', '.zip' -or (-not $SkipSdist -and $_.Name.EndsWith('.tar.gz')) } |

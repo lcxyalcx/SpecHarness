@@ -235,9 +235,9 @@ def test_empty_suite_requires_retest_before_final(tmp_path, monkeypatch, finish)
         return len(approvals) == 1 or finish != "denied"
 
     def step(req, sid):
-        requests.append(req.get("spec_harness", {}).get("route", "auto"))
+        requests.append(req.get("spec_harness", {}))
         if len(requests) > 1:
-            assert req["spec_harness"]["route"] == "strong"
+            assert req["spec_harness"] == {"risk": "high"}
             assert "项目测试尚未验证" in req["messages"][0]["content"]
             failed = json.loads(next(m["content"] for m in req["messages"] if m["role"] == "tool"))
             assert not failed["ok"] and failed["outcome"] == "empty"
@@ -274,7 +274,7 @@ def test_empty_suite_requires_retest_before_final(tmp_path, monkeypatch, finish)
             threading.Event(),
         )
         extra = RECOVERY_STEPS if finish == "limit" else 2 if finish == "claim" else 1
-        assert requests == ["auto"] + ["strong"] * extra
+        assert requests == [{}] + [{"risk": "high"}] * extra
         assert len(approvals) == (2 if finish == "denied" else 1)
         assert events[-1][0] == "text" and "验证未完成" in events[-1][1]
         assert all("All tests passed." not in text for kind, text in events)

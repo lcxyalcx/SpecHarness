@@ -4,7 +4,27 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID
 
+import pytest
+
 from specharness import cli
+
+
+@pytest.mark.parametrize(
+    ("command", "label"),
+    [
+        (["run"], "Project folder"),
+        (["lab"], "scripted model responses"),
+        (["lab", "--live"], "API charges"),
+        (["compare"], "JSON file"),
+    ],
+)
+def test_cli_help_in_english(command, label, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main([*command, "--help"])
+    assert exit_info.value.code == 0
+    help_text = capsys.readouterr().out
+    assert label in " ".join(help_text.split())
+    assert all(not "\u4e00" <= char <= "\u9fff" for char in help_text)
 
 
 @contextmanager

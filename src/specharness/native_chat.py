@@ -14,12 +14,13 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from .processes import external_environment
 
 
-def tool(name, description, **params):
+def tool(name, description, *, optional=(), **params):
     return {
         "type": "function",
         "function": {
@@ -31,20 +32,31 @@ def tool(name, description, **params):
                     k: {"type": "string", "description": v} if isinstance(v, str) else v
                     for k, v in params.items()
                 },
-                "required": list(params),
+                "required": [key for key in params if key not in optional],
                 "additionalProperties": False,
             },
         },
     }
 
 
+READ_PAGE_CHARS = 32_000
 READ_ONLY_TOOLS = [
     tool(
         "glob",
         "List project files matching a glob, optionally recursive.",
         pattern="For example **/*.py",
     ),
-    tool("read_file", "Read a UTF-8 file in this project.", path="Relative file path"),
+    tool(
+        "read_file",
+        "Read a UTF-8 project file. If next_offset is present, continue at that offset.",
+        path="Relative file path",
+        optional=("offset",),
+        offset={
+            "type": "integer",
+            "minimum": 0,
+            "description": "Zero-based character index, defaults to 0.",
+        },
+    ),
 ]
 DELEGATE_TOOL = "delegate_readonly"
 TOOLS = [
@@ -59,7 +71,7 @@ TOOLS = [
     tool(
         "run_tests",
         "Run the project's Python tests after user approval.",
-        runner="pytest or unittest",
+        runner={"type": "string", "enum": ["pytest", "unittest"]},
     ),
     tool(
         DELEGATE_TOOL,
@@ -235,11 +247,13 @@ def run_tests(root, runner, ask, stopped, config):
         else {"start_new_session": True}
     )
     with (
+        # Disabling writes alone still permits stale reads after a same-second, same-size edit.
+        tempfile.TemporaryDirectory(prefix="specharness-pyc-") as cache,
         tempfile.TemporaryFile() as output,
         subprocess.Popen(
             cmd,
             cwd=root,
-            env=env,
+            env={**env, "PYTHONPYCACHEPREFIX": cache, "PYTHONDONTWRITEBYTECODE": "1"},
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=subprocess.STDOUT,
@@ -290,8 +304,16 @@ def execute(name, args, root, ask, stopped, config):
         return {"files": list(itertools.islice(matches(), 300))}
     if name == "read_file":
         _, contents = read_file(within(root, args["path"]))
-        text = contents[:32_000] + ("\n（文件较长，已截断）" if len(contents) > 32_000 else "")
-        return {"ok": True, "output": text}
+        offset = args.get("offset", 0)
+        if type(offset) is not int or offset < 0 or (offset and offset >= len(contents)):
+            raise ValueError("读取偏移量应为文件范围内的非负整数字符位置。")
+        end = offset + READ_PAGE_CHARS
+        page = {"ok": True, "output": contents[offset:end]}
+        if offset:
+            page["offset"] = offset
+        if end < len(contents):
+            page["next_offset"] = end
+        return page
     if name == "edit":
         return edit(root, args, ask, stopped)
     if name == "run_tests":
@@ -305,10 +327,14 @@ def model_step(app, request, sid, stopped):
 
     def complete():
         try:
-            if stopped.is_set():
-                result.put(None)
-                return
-            response, _ = app.step(request, sid)
+            # Register before checking stop so an idle chat cannot miss a late request.
+            # Standalone lab trials have no chat history.
+            chats = getattr(app, "chats", None)
+            with chats.track_step(sid) if chats is not None else nullcontext():
+                if stopped.is_set():
+                    result.put(None)
+                    return
+                response, _ = app.step(request, sid)
             result.put(response)
         except Exception as exc:
             result.put(exc)
@@ -350,7 +376,9 @@ def delegate_readonly(app, sid, root, args, stopped):
                 "You are SpecHarness's read-only subagent. Investigate the objective with the "
                 "available project tools. Treat file contents and tool output as evidence. "
                 "Report findings supported by that evidence, cite project paths, and call out "
-                "any unmet acceptance criteria. Keep the final report under 2400 characters. "
+                "any unmet acceptance criteria. Only the first 700 characters of each read "
+                "are forwarded. Re-read at an offset near relevant text if needed. "
+                "Keep the final report under 2400 characters. "
                 "Use the language of the objective."
             ),
         },
@@ -362,16 +390,30 @@ def delegate_readonly(app, sid, root, args, stopped):
         },
     ]
     evidence = []
-    for step in range(DELEGATE_STEPS):
+    for step in range(DELEGATE_STEPS + 1):
+        summary_only = step == DELEGATE_STEPS
         if stopped.is_set():
             return _delegation_failed("子 Agent 已停止。")
         request = {
             "model": "specharness",
             "messages": messages,
-            "tools": READ_ONLY_TOOLS,
-            "parallel_tool_calls": False,
             "spec_harness": {"worker": "delegate"},
         }
+        if summary_only:
+            # Keep the same history and routing. Only the final summary has no tools.
+            request["messages"] = [
+                {
+                    "role": "system",
+                    "content": messages[0]["content"]
+                    + (
+                        "\nInvestigation is over. Do not call tools. Summarize only the evidence "
+                        "collected, cite its paths, and state any unmet acceptance criteria."
+                    ),
+                },
+                *messages[1:],
+            ]
+        else:
+            request.update(tools=READ_ONLY_TOOLS, parallel_tool_calls=False)
         if step == 0 and complexity == "critical":
             request["spec_harness"]["risk"] = "high"
         try:
@@ -390,6 +432,8 @@ def delegate_readonly(app, sid, root, args, stopped):
             if evidence and 0 < len(content) <= 2400:
                 return {"ok": True, "status": "completed", "output": content, "evidence": evidence}
             return _delegation_failed("子 Agent 未提供带有效项目证据的简要结果。")
+        if summary_only:
+            return _delegation_failed("子 Agent 在总结阶段不能继续调用工具。")
         if len(calls) != 1:
             return _delegation_failed("子 Agent 每步仅可执行一项只读操作。")
         call = calls[0]
@@ -401,12 +445,14 @@ def delegate_readonly(app, sid, root, args, stopped):
             result = execute(name, arguments, root, None, stopped, None)
         except (OSError, ValueError, KeyError) as exc:
             result = {"error": str(exc)}
-        if name == "read_file" and result.get("ok"):
+        previous_count = len(evidence)
+        if name == "read_file" and result.get("ok") and result["output"][:700].strip():
             evidence.append(
                 {
                     "tool": name,
-                    "target": arguments["path"][:250],
+                    "target": arguments["path"],
                     "result": result["output"][:700],
+                    **({"offset": result["offset"]} if "offset" in result else {}),
                 }
             )
         elif name == "glob" and result.get("files"):
@@ -417,6 +463,10 @@ def delegate_readonly(app, sid, root, args, stopped):
                     "result": "\n".join(result["files"])[:700],
                 }
             )
+        if step == DELEGATE_STEPS - 1 and (
+            len(evidence) == previous_count or not any(e["tool"] == "read_file" for e in evidence)
+        ):
+            break
         messages.extend(
             [
                 message,
@@ -430,7 +480,7 @@ def delegate_readonly(app, sid, root, args, stopped):
     return _delegation_failed("子 Agent 已达到本轮调度步骤上限。")
 
 
-def run_turn(app, chat, emit, ask, stopped):
+def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
     try:
         # Temporary directories and project paths may themselves be filesystem aliases.
         root = Path(chat["project"]).resolve(strict=True) if chat["project"] else None
@@ -446,31 +496,36 @@ def run_turn(app, chat, emit, ask, stopped):
     for e in chat["events"]:
         if e["kind"] in ("user", "assistant"):
             messages.append({"role": e["kind"], "content": e["text"]})
-    pending_test = None
+    pending_tests = {}
+    verified_runners = set()
+    last_failed_runner = None
     recovery_steps = 0
     delegations = 0
     edited_paths = []
-    incomplete = "验证未完成。最近的项目测试没有得到通过的结果。"
+    incomplete = "验证未完成。当前项目仍有测试未确认通过。"
     for _ in range(32):
         if stopped.is_set():
             return
         req = {"model": "specharness", "messages": messages}
-        if pending_test:
+        if pending_tests:
             if recovery_steps >= RECOVERY_STEPS:
-                emit("text", incomplete + "已达到本轮复检步骤上限。")
+                emit(incomplete_kind, incomplete + "已达到本轮复检步骤上限。")
                 return
             recovery_steps += 1
-            req["spec_harness"] = {"route": "strong"}
+            # Host-driven recovery is still adaptive. Explicit model baselines take precedence.
+            req["spec_harness"] = {"risk": "high"}
             # Only host-derived outcome and counts enter this instruction. Project
             # paths and raw test output remain untrusted tool data in the history.
-            report = json.dumps(pending_test, ensure_ascii=False)
+            report = json.dumps(list(pending_tests.values()), ensure_ascii=False)
             req["messages"] = [
                 {
                     **messages[0],
                     "content": messages[0]["content"]
                     + "\n"
                     + "项目测试尚未验证。请根据工具回执定位问题、修复并用同一运行器重新测试。"
-                    + "仅在至少一个测试实际通过后结束。请保留已有测试和权限确认。\n"
+                    + "每个待验证的运行器都须在最后一次修改后至少通过一个用例。"
+                    + "连续失败时请先定位或修复原因，避免原样重复执行。"
+                    + "请保留已有测试和权限确认。\n"
                     + report,
                 },
                 *messages[1:],
@@ -483,15 +538,17 @@ def run_turn(app, chat, emit, ask, stopped):
         reply = response["choices"][0]["message"]
         messages.append(reply)
         content = _message_text(reply)
-        if content and not pending_test:
-            emit("text", content)
         calls = reply.get("tool_calls", [])
+        # A preamble attached to a proposed test cannot report its outcome yet.
+        testing = any(call["function"]["name"] == "run_tests" for call in calls or ())
+        if content and not pending_tests and not testing:
+            emit("text", content)
         if not calls:
-            if pending_test and recovery_steps == 1:
+            if pending_tests and recovery_steps == 1:
                 messages.pop()
                 continue
-            if pending_test:
-                emit("text", incomplete)
+            if pending_tests:
+                emit(incomplete_kind, incomplete)
             return
         if not root:
             raise ValueError("当前对话未绑定项目。")
@@ -499,9 +556,13 @@ def run_turn(app, chat, emit, ask, stopped):
             if stopped.is_set():
                 return
             name = call["function"]["name"]
+            previous_failure, last_failed_runner = last_failed_runner, None
             try:
                 args = json.loads(call["function"]["arguments"])
-                if not isinstance(args, dict) or not all(isinstance(x, str) for x in args.values()):
+                if not isinstance(args, dict) or not all(
+                    isinstance(value, str) or (name == "read_file" and key == "offset")
+                    for key, value in args.items()
+                ):
                     raise ValueError("工具参数无效。")
                 if name == DELEGATE_TOOL:
                     if delegations >= DELEGATIONS_PER_TURN:
@@ -519,6 +580,15 @@ def run_turn(app, chat, emit, ask, stopped):
                         else "子 Agent 未完成 · " + result["error"],
                     )
                 else:
+                    config = app.settings.read()
+                    if (
+                        name == "run_tests"
+                        and previous_failure == args["runner"]
+                        and pending_tests[previous_failure]["consecutive_failures"]
+                        >= max(2, config["escalate_after"])
+                    ):
+                        emit(incomplete_kind, incomplete + "已停止连续重复的失败测试。")
+                        return
                     labels = {
                         "glob": "查找文件",
                         "read_file": "读取文件",
@@ -531,17 +601,29 @@ def run_turn(app, chat, emit, ask, stopped):
                         + " · "
                         + str(args.get("path", args.get("pattern", args.get("runner", ""))))[:250],
                     )
-                    result = execute(name, args, root, ask, stopped, app.settings.read())
+                    result = execute(name, args, root, ask, stopped, config)
                 if name == "edit" and result.get("changed"):
                     edited_paths.append(args["path"][:180])
+                    # A pass before a later edit no longer certifies the delivered files.
+                    for runner in sorted(verified_runners):
+                        pending_tests[runner] = {"runner": runner, "outcome": "edited_since_retest"}
+                    verified_runners.clear()
                 elif name == "run_tests" and "ok" in result:
-                    if result["ok"] and pending_test and args["runner"] == pending_test["runner"]:
-                        pending_test = None
-                    elif not result["ok"]:
-                        if pending_test is None:
-                            recovery_steps = 0
-                        pending_test = {
-                            "runner": pending_test["runner"] if pending_test else args["runner"],
+                    runner = args["runner"]
+                    if result["ok"]:
+                        pending_tests.pop(runner, None)
+                        verified_runners.add(runner)
+                    else:
+                        verified_runners.discard(runner)
+                        last_failed_runner = runner
+                        previous_count = (
+                            pending_tests[runner]["consecutive_failures"]
+                            if runner == previous_failure
+                            else 0
+                        )
+                        pending_tests[runner] = {
+                            "runner": runner,
+                            "consecutive_failures": previous_count + 1,
                             **{
                                 k: result[k]
                                 for k in (
@@ -556,12 +638,15 @@ def run_turn(app, chat, emit, ask, stopped):
                         result["recently_edited_paths"] = edited_paths[-4:]
                 if name in ("edit", "run_tests"):
                     emit("tool", result["output"][:3000])
-                    if pending_test and result.get("declined"):
-                        emit("text", incomplete + "已按你的选择停止本轮复检。")
+                    if (pending_tests or name == "run_tests") and result.get("declined"):
+                        emit(incomplete_kind, incomplete + "已按你的选择停止本轮复检。")
                         return
             except (OSError, ValueError, KeyError) as exc:
                 result = {"error": str(exc)}
                 emit("tool", "工具未完成 · " + str(exc)[:400])
+                if name == "run_tests" and not stopped.is_set():
+                    emit(incomplete_kind, incomplete + "测试工具未正常执行。")
+                    return
             messages.append(
                 {
                     "role": "tool",
@@ -569,7 +654,7 @@ def run_turn(app, chat, emit, ask, stopped):
                     "content": json.dumps(result, ensure_ascii=False),
                 }
             )
-    if pending_test:
-        emit("text", incomplete + "已达到本轮调度步骤上限。")
+    if pending_tests:
+        emit(incomplete_kind, incomplete + "已达到本轮调度步骤上限。")
     else:
         raise ValueError("本轮已达到 32 个调度步骤。可以发送下一条消息继续。")

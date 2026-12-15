@@ -2,8 +2,10 @@ import json
 import sqlite3
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from contextlib import contextmanager
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from specharness.app import Application, Handler
@@ -274,7 +276,45 @@ def test_outcome_timing_migrates_existing_database(tmp_path):
 def test_demo_is_isolated_and_uses_real_tools(tmp_path):
     app = Application(tmp_path)
     with serving(Handler, app) as base:
-        for path in ("/", "/static/style.css", "/static/app.js", "/healthz", "/v1/models"):
+        status, _, index = http(base, "/")
+        assert status == 200
+        assets = set()
+
+        class Assets(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                for name, value in attrs:
+                    if name in ("src", "href") and value and value.startswith("/static/"):
+                        assets.add(value)
+
+        parser = Assets()
+        parser.feed(index.decode("utf-8"))
+        parser.close()
+        assert {
+            "/static/style.css",
+            "/static/i18n.js",
+            "/static/source-serif-4.woff2",
+            "/static/app.js",
+            "/static/workbench.css",
+            "/static/trace-filter.js",
+            "/static/outputs.js",
+            "/static/templates.js",
+            "/static/templates.css",
+            "/static/evaluation.js",
+            "/static/evaluation.css",
+        } <= assets
+        types = {
+            "css": "text/css",
+            "js": "text/javascript",
+            "svg": "image/svg+xml",
+            "woff2": "font/woff2",
+        }
+        for path in sorted(assets):
+            status, headers, body = http(base, path)
+            assert status == 200 and body, path
+            suffix = urllib.parse.urlsplit(path).path.rsplit(".", 1)[-1]
+            if suffix in types:
+                assert headers["Content-Type"].split(";")[0] == types[suffix], path
+        for path in ("/healthz", "/v1/models"):
             assert http(base, path)[0] == 200
         assert http(base, "/api/demo", {}, headers={"Origin": "http://unrelated.invalid"})[0] == 403
         status, _, demo = http(base, "/api/demo", {})
