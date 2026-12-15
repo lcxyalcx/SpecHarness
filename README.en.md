@@ -51,6 +51,8 @@ Existing clients can send requests to the local `POST /v1/chat/completions` endp
 2. Select **Task Templates (任务模板)** or enter `/templates` on its own and press Enter. Insert a template such as “Review changes” into the draft, then add file paths and acceptance criteria. Personal templates stay in browser storage for this site. [Manage and export templates](docs/templates.md)
 3. Switch chats while tasks run. Filter by **Awaiting confirmation (待确认)** to review pending requests. Open **Outputs (产出)** to inspect code, tool results, and write receipts by turn. Approvals and writes appear separately. [Follow tasks and inspect outputs](docs/workbench.md)
 4. If built-in project tests fail, find no tests, or skip every test, the workbench requests another check. Each affected runner must pass after the last write. Unresolved verification returns exit code 1 in `--headless` mode. [Routing and recovery](docs/routing.md)
+5. In a new chat, choose **Quality first (质量优先)**, **Balanced (均衡)**, or **Cost first (成本优先)** below the message box. The first message locks the preference for that chat. **Outputs (产出)** shows approval, rejection, and stop counts and time spent waiting for confirmation. [Chat routing preferences and interventions](docs/chat-policy.md)
+6. When a chat ends, open **产出 → 评价与导出** to record whether the task was solved, partially solved, or unsolved. You can select a reason and download a local de-identified JSON file with the assessment, routing preference, intervention counts, wait time, steps, and estimated cost. [Chat feedback and export](docs/chat-policy.md#评价与导出)
 
 ## 🧭 How models work together
 
@@ -87,6 +89,12 @@ specharness lab --live --rounds 1 --json
 The Lab targets are **86% task success**, a **27% reduction in mean end-to-end time**, and a **75.1% reduction in API cost per successful task**. Both reductions use the large-model-only runs on the same tasks as the baseline. Cost includes calls from failed trials. Add `--require-lab-targets` to the live command to check the targets against complete paired data. [Metrics and historical results (Chinese)](docs/specharness.md#specagent-lab)
 
 **Historical sample.** Across three rounds of five fixed coding tasks, the adaptive group succeeded in 7/15 trials and the large-model baseline in 8/15. Mean elapsed time fell by about 36.8%, or just 1.6% after excluding the slowest pair. The reduction in API cost per successful task rounded to 75.1%. The sample was sensitive to one slow pair and cannot establish how the current source performs on other tasks. [Historical evaluation protocol](benchmarks/specharness_live/README.md)
+
+### Four-arm read-only delegation study
+
+This separate study runs the same synthetic read-only tasks with fixed model selection per delegation, adaptive routing, large-model-only, and small-model-only. In the fixed group, the subagent keeps one model for each delegation while the parent agent still routes each step. Live runs make billable OpenAI API calls and require an explicit budget. [Tasks, scoring, and live runner](docs/delegation-study.md)
+
+Generate a report offline from saved trial records, then open **调度总览 → 配对评测 → 导入 JSON**. The browser reads the file locally. Review matched-pair coverage for each metric, examine routes by worker, and filter outcomes by task type and diagnosis. [Generate and read a four-arm report](docs/study-report.md)
 
 ## Run from source
 
