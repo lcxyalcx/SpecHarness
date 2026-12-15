@@ -65,6 +65,7 @@ def _load(folder, version, design):
         or plan.get("completed_trials") != report["study"]["expected_trials"]
         or len(rows) != plan["completed_trials"]
         or any("round" not in r for r in rows)
+        or (version == "v2" and any("delegate_actions" in r for r in rows))
     ):
         raise ValueError(f"{version} 未完整记录所有题目、轮次和策略。")
     index = {}
@@ -75,6 +76,7 @@ def _load(folder, version, design):
                 or not trial["pricing_complete"]
                 or trial["elapsed_ms"] is None
                 or not 1 <= trial["provider_attempts"] <= plan["max_calls_per_trial"]
+                or (trial["verdict"] == "call_limit" and trial["provider_attempts"] != 12)
             ):
                 raise ValueError(f"{version} 有不可用试次：{match['id']} / {arm}")
             index[match["fixture_id"], match["round"], arm] = trial
@@ -133,10 +135,12 @@ def compare(v2, v3):
                     f"→ {DIAGNOSES[b['diagnosis']]} | {b['closing']} |"
                 )
         closed = [r for r in after if r["closing"]]
+        successes = sum(r["status"] == "success" for r in closed)
+        fraction = f"{successes}/{len(closed)}" if closed else "—"
         lines.append(
             f"| {ARM_NAMES[arm]} | {metrics} | {flips['failed', 'success']} | "
             f"{flips['success', 'failed']} | {sum(r['closing'] for r in closed)} | "
-            f"{sum(r['status'] == 'success' for r in closed)}/{len(closed)} |"
+            f"{fraction} |"
         )
     lines.extend(["", "## 按步路由与固定选模", ""])
     for version, paired in (("v2", previous), ("v3", current)):
@@ -145,7 +149,8 @@ def compare(v2, v3):
         diff = f"{-reduction:+.1%}" if reduction is not None else "—"
         lines.append(
             f"- {version} 两组都通过 {counts['both_success']} 对，仅按步路由通过 "
-            f"{counts['arm_only_success']} 对，固定选模通过 {counts['baseline_only_success']} 对，"
+            f"{counts['arm_only_success']} 对，仅固定选模通过 "
+            f"{counts['baseline_only_success']} 对，"
             f"均失败 {counts['both_failed']} 对。按步路由相对固定选模的单次成功费用变化为 {diff}。"
         )
     lines.extend(["", "## 判定发生变化的试次", ""])
@@ -171,8 +176,12 @@ def main(argv=None):
     try:
         text = compare(args.v2, args.v3)
         if args.output:
-            if args.output.suffix.lower() != ".md":
-                parser.error("输出文件须为 .md。")
+            if args.output.resolve() in {
+                (folder / name).resolve()
+                for folder in (args.v2, args.v3, REFERENCE)
+                for name in ("manifest.json", "rows.jsonl", "ledger.jsonl")
+            }:
+                parser.error("输出路径不能覆盖原始记录。")
             args.output.write_text(text, encoding="utf-8")
         else:
             print(text, end="")

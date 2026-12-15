@@ -3,14 +3,13 @@
 import importlib
 import json
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
 
 @pytest.fixture
 def comparison(monkeypatch):
-    from pathlib import Path
-
     monkeypatch.syspath_prepend(
         str(Path(__file__).resolve().parents[2] / "benchmarks/specharness_live")
     )
@@ -96,6 +95,7 @@ def test_compares_by_id_not_order_and_counts_only_tool_free_closures(comparison,
         lambda p, r: r[0].pop("delegate_actions"),
         lambda p, r: r[0]["delegate_actions"].update(summary_only_steps=1),
         lambda p, r: r[0]["steps"][0].update(requested_route="strong"),
+        lambda p, r: r[0].update(verdict="call_limit", status="failed"),
         lambda p, r: r[0].update(elapsed_ms=0),
         lambda p, r: r[0].update(cost_usd=None),
     ],
@@ -105,3 +105,13 @@ def test_rejects_unmatched_or_unusable_trials(comparison, pair, edit):
     edit(plan, rows)
     with pytest.raises(ValueError):
         comparison.compare(*write())
+
+
+def test_never_overwrites_original_records(comparison, pair):
+    _, _, write = pair
+    old, new = write()
+    path = new / "rows.jsonl"
+    original = path.read_bytes()
+    with pytest.raises(SystemExit):
+        comparison.main([str(old), str(new), "--output", str(path)])
+    assert path.read_bytes() == original
