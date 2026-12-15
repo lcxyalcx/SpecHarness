@@ -91,6 +91,38 @@ def test_balanced_rotation_and_manifest():
         manifest(cases=CASES[:1] * 2)
 
 
+@pytest.mark.parametrize("arm", ARMS)
+def test_summary_after_last_read_keeps_the_trial_budget_and_footprint(config, arm):
+    case = CASES[0]
+    ordinary = scripted(case)
+    dispatched = []
+    path = next(iter(case.files))
+
+    def provider(role, request):
+        dispatched.append(role)
+        names = {t["function"]["name"] for t in request.get("tools", [])}
+        if request.get("response_format") or lab_live.DELEGATE_TOOL in names:
+            return ordinary(role, request)
+        if "read_file" in names:
+            return response(tool="read_file", path=path)
+        assert not names
+        return response("Summary after six reads")
+
+    row = run_trial(case, arm, config, provider)
+    assert row["verdict"] == "passed"
+    assert row["delegate_actions"] == {"read_file": 6, "summary": 1, "summary_only_steps": 1}
+    assert row["provider_attempts"] == len(dispatched) <= 12
+    assert path not in json.dumps(row)
+    assert "Summary after" not in json.dumps(row)
+    if arm == "fixed_agent":
+        assert {s["route"] for s in row["steps"] if s["worker"] == "delegate"} == {"weak"}
+    dispatched.clear()
+    capped = run_trial(case, arm, config, provider, call_limit=7)
+    assert len(dispatched) == capped["provider_attempts"] == 7
+    assert capped["verdict"] != "passed"
+    assert not capped["delegate_actions"].get("summary_only_steps")
+
+
 def test_matched_offline_trials_have_fresh_state_and_actual_audit(config):
     def run(entry):
         _, case, arm = entry

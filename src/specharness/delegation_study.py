@@ -10,7 +10,7 @@ from pathlib import Path
 from . import lab_live
 from .app import Application
 
-SUITE = "delegated-readonly-v2"
+SUITE = "delegated-readonly-v3"
 ARMS = (*lab_live.ARMS, "fixed_agent")
 
 
@@ -189,6 +189,7 @@ class _Trial(lab_live.Trial):
         self.child = 0
         self.complexity = None
         self.observed = []
+        self.child_actions = Counter()
 
     def step(self, request, sid):
         hints = request.get("spec_harness", {})
@@ -202,11 +203,25 @@ class _Trial(lab_live.Trial):
             if self.fixed:
                 role = "strong" if self.complexity == "critical" else "weak"
                 request = {**request, "spec_harness": {**hints, "route": role}}
+        closing = delegated and not request.get("tools")
         before = self.attempts
         try:
-            return super().step(request, sid)
+            response, decision = super().step(request, sid)
+            if delegated:
+                calls = response["choices"][0]["message"].get("tool_calls") or []
+                if not calls:
+                    action = "summary"
+                elif len(calls) == 1 and calls[0]["function"]["name"] in ("glob", "read_file"):
+                    action = calls[0]["function"]["name"]
+                else:
+                    action = "other"
+                # Count requested actions, never export tool arguments or free text.
+                self.child_actions[action] += 1
+            return response, decision
         finally:
             if self.attempts > before:
+                if closing:
+                    self.child_actions["summary_only_steps"] += 1
                 self.observed.append(
                     (
                         self.child if delegated else None,
@@ -236,6 +251,7 @@ class _Trial(lab_live.Trial):
         calls = [call for step in steps for call in step["calls"]]
         return {
             "steps": steps,
+            "delegate_actions": dict(self.child_actions),
             "answer_valid": type(self.answer) in (int, str),
             "status": detail["status"],
             "elapsed_ms": detail["elapsed_ms"],

@@ -390,16 +390,30 @@ def delegate_readonly(app, sid, root, args, stopped):
         },
     ]
     evidence = []
-    for step in range(DELEGATE_STEPS):
+    for step in range(DELEGATE_STEPS + 1):
+        summary_only = step == DELEGATE_STEPS
         if stopped.is_set():
             return _delegation_failed("子 Agent 已停止。")
         request = {
             "model": "specharness",
             "messages": messages,
-            "tools": READ_ONLY_TOOLS,
-            "parallel_tool_calls": False,
             "spec_harness": {"worker": "delegate"},
         }
+        if summary_only:
+            # Keep the same history and routing. Only the final summary has no tools.
+            request["messages"] = [
+                {
+                    "role": "system",
+                    "content": messages[0]["content"]
+                    + (
+                        "\nInvestigation is over. Do not call tools. Summarize only the evidence "
+                        "collected, cite its paths, and state any unmet acceptance criteria."
+                    ),
+                },
+                *messages[1:],
+            ]
+        else:
+            request.update(tools=READ_ONLY_TOOLS, parallel_tool_calls=False)
         if step == 0 and complexity == "critical":
             request["spec_harness"]["risk"] = "high"
         try:
@@ -418,6 +432,8 @@ def delegate_readonly(app, sid, root, args, stopped):
             if evidence and 0 < len(content) <= 2400:
                 return {"ok": True, "status": "completed", "output": content, "evidence": evidence}
             return _delegation_failed("子 Agent 未提供带有效项目证据的简要结果。")
+        if summary_only:
+            return _delegation_failed("子 Agent 在总结阶段不能继续调用工具。")
         if len(calls) != 1:
             return _delegation_failed("子 Agent 每步仅可执行一项只读操作。")
         call = calls[0]
@@ -429,6 +445,7 @@ def delegate_readonly(app, sid, root, args, stopped):
             result = execute(name, arguments, root, None, stopped, None)
         except (OSError, ValueError, KeyError) as exc:
             result = {"error": str(exc)}
+        previous_count = len(evidence)
         if name == "read_file" and result.get("ok") and result["output"][:700].strip():
             evidence.append(
                 {
@@ -446,6 +463,10 @@ def delegate_readonly(app, sid, root, args, stopped):
                     "result": "\n".join(result["files"])[:700],
                 }
             )
+        if step == DELEGATE_STEPS - 1 and (
+            len(evidence) == previous_count or not any(e["tool"] == "read_file" for e in evidence)
+        ):
+            break
         messages.extend(
             [
                 message,
