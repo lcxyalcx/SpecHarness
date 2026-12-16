@@ -24,6 +24,22 @@ Try **Chat → Offline demo** in a new conversation. It uses scripted replies in
 3. Enter input and output prices in USD per million tokens for cost estimates. Leave unknown prices blank. Enter `0` for free usage.
 4. Choose **Save settings**, then **Test connection** for each model. Tests and live chats can incur charges. The large model test also checks the review format. If strict JSON Schema fails, try **Routing → Standard with spot checks**, save and retest.
 
+## Choose the starting model
+
+Open **Model settings → Routing → Task routing**, choose a mode and select **Save settings**.
+
+| Mode | `task_routing` | How the main agent starts a turn |
+| --- | --- | --- |
+| **Local rules** (default) | `local` | Checks the latest user message for English or Chinese task cues without an extra model call. |
+| **Small model (LLM)** | `llm` | Sends the task text to your configured small model for classification. Each assessment adds one potentially billable request. If the request fails or the response is invalid, local rules take over. |
+| **Off** | `off` | Skips the initial assessment and uses the existing step-by-step rules. |
+
+For example, “Refactor the distributed scheduling architecture across the entire repository” can start on the large model. Expand the first step in **Run trace**. Under **Task assessment**, compare the task type, complexity and estimated steps with **Suggested start** and **Actual route**. A step that starts on the small model can still go to review. An LLM assessment appears separately as **Task classification** (`classify`).
+
+The classifier sees up to 4,000 characters of the latest user text. It gets no earlier messages, file observations or tools. After saving **Small model (LLM)**, use **Test connection** for the small model to check both chat and the classification format. The format check makes an additional request.
+
+An explicit route or a required escalation takes precedence. Tool results and subagent steps skip task classification. Later steps use the latest tool results to choose a model again. All modes keep the same approval and test requirements.
+
 ## Make and verify a change
 
 Choose a preference below the draft before sending your first message. Start a new chat to change it.

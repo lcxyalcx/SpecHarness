@@ -98,6 +98,18 @@ def _telemetry(decision, prices):
         report["requested_route"] = decision["requested_route"]
     if decision.get("worker") == "delegate":
         report["worker"] = decision["worker"]
+    if assessment := decision.get("task_assessment"):
+        report["task_assessment"] = {
+            key: assessment[key]
+            for key in (
+                "source",
+                "kind",
+                "complexity",
+                "estimated_steps",
+                "signals",
+                "initial_route",
+            )
+        }
     report["segments"] = []
     for segment in decision.get("segments") or []:
         entry = {k: segment[k] for k in ("id", "kind", "label", "status") if k in segment}

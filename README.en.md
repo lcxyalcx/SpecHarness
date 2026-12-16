@@ -46,19 +46,23 @@ The workspace runs on your machine. Live providers may receive prompts, file con
 
 ## 🧭 How a step gets routed
 
-Reading a file and editing it can require different levels of review. SpecHarness applies routing rules at each step, including inside a delegated task.
+At the start of each turn, SpecHarness estimates the task's type, complexity and number of steps. “Refactor the distributed scheduling architecture across the entire repository” can start on the large model. A file lookup on the next step can go back to the small model.
+
+In **Model settings → Routing → Task routing**, choose **Local rules** (default), **Small model (LLM)** or **Off**. Local rules work in English and Chinese without an extra model call. The LLM option adds one potentially billable call per assessment and falls back to local rules if classification fails. [How to check the first step](docs/guide.md#choose-the-starting-model)
+
+Step-by-step routing stays active in all three modes, including inside delegated tasks.
 
 | Route | What happens |
 | --- | --- |
 | **Small model** | The small model handles a routine step such as a file lookup. The gateway checks the tool arguments. |
 | **Review** | The small model drafts a response. The large model checks selected sections and can accept them, correct them or take over the step. |
-| **Takeover** | The large model handles the step directly when an action is risky, tools fail repeatedly or the agent lacks evidence. |
+| **Takeover** | The large model can open a complex task or take over when an action is risky, tools fail repeatedly or the agent lacks evidence. |
 
 **Balanced** follows the saved routing settings. **Quality** sends every draft section for review. **Economy** skips some optional reviews. All three keep the same approval requirements. [Routing overview](assets/specharness-routing.png) · [Preference details](docs/guide.md#make-and-verify-a-change)
 
 ## 📊 When does switching models help?
 
-Open **Overview → Compare strategies → View study**. The viewer opens on **Six steps**. Choose **Extra summary** to see the results below. Both versions are bundled with the workspace and cost nothing to inspect.
+Open **Overview → Compare strategies → View study**. The viewer opens on **Six steps**. Choose **Extra summary** to see the results below. Both versions are bundled with the workspace and cost nothing to inspect. These runs predate task routing.
 
 ### Can a subagent return the evidence it found?
 

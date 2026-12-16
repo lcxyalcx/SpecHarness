@@ -124,6 +124,7 @@
     ["编码服务未正常完成本轮任务。","The coding service didn’t finish this turn."],
     ["请提交完整的模型配置。","Submit the complete model settings."],
     ["请提供完整的两个模型、抽查率、升级阈值和只读工具列表。","Provide both model configurations, the sampling rate, the escalation threshold, and the read-only tool list."],
+    ["任务路由请选择本地规则、小模型分类或关闭。","Choose Local rules, Small model (LLM) or Off for task routing."],
     ["未知的审核策略。","Unknown review policy."],
     ["审核失败时接手的设置必须为布尔值。","Takeover after a failed review must be on or off."],
     ["价格应为每百万 token 的非负美元数，未知时留空。","Enter a nonnegative price in USD per million tokens. Leave it blank if unknown."],

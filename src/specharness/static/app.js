@@ -37,8 +37,22 @@
   };
   const scopeNames = {live:t("Live runs", "实际任务"), demo:t("Offline demo", "离线演示")};
   const statusNames = {open:t("Unrated", "未标记"), success:t("Passed", "成功"), failed:t("Failed", "失败"), completed:t("Completed", "已完成"), ok:t("Done", "完成"), invalid:t("Invalid review", "审核结果无效"), error:t("Call failed", "调用失败"), accepted:t("Accepted", "原样通过"), repaired:t("Revised", "已修复"), unchecked:t("Not reviewed", "未送审"), strong:t("Large model", "大模型执行")};
-  const phases = {draft:t("Draft", "生成草稿"), review:t("Review", "审核草稿"), direct:t("Direct", "直接执行"), fallback:t("Takeover", "大模型接手"), postcheck_repair:t("Follow-up fix", "验证后修复")};
+  const phases = {classify:t("Task classification", "任务分类"), draft:t("Draft", "生成草稿"), review:t("Review", "审核草稿"), direct:t("Direct", "直接执行"), fallback:t("Takeover", "大模型接手"), postcheck_repair:t("Follow-up fix", "验证后修复")};
+  const taskKinds = {
+    general:t("General task","一般任务"), lookup:t("Lookup","信息查找"), diagnosis:t("Diagnosis","问题诊断"),
+    change:t("Code change","代码修改"), refactor:t("Refactor","重构"), migration:t("Migration","迁移"), design:t("Design","方案设计")
+  };
+  const taskLevels = {low:t("Low complexity","低复杂度"), medium:t("Medium complexity","中等复杂度"), high:t("High complexity","高复杂度")};
+  const taskSources = {
+    local:t("Local rules","本地规则"), llm:t("Small model (LLM)","小模型分类（LLM）"),
+    fallback:t("LLM unavailable, used local rules","LLM 分类不可用，已改用本地规则")
+  };
+  const taskSignals = {
+    broad_scope:t("Broad scope","涉及范围广"), architecture:t("Architecture","架构设计"), multi_stage:t("Multiple stages","多个阶段"),
+    compatibility:t("Compatibility","兼容性要求"), verification:t("Verification","需要验证")
+  };
   const reasons = {
+    "complex task at turn start":t("The large model started this turn because the task looked complex.", "本轮任务复杂度较高，首步由大模型处理"),
     "explicit strong route":t("Large model requested", "已指定大模型"), "explicit weak route":t("Small model requested", "已指定小模型"), "explicit review route":t("Review requested", "已指定大模型审核"),
     "no review signal":t("No review needed", "这一步无需审核"), "review boundary":t("This step requires review", "按规则交给大模型审核"), "deterministic sample":t("Selected for a spot check", "这一步被选中抽查"),
     "review rejected; strong fallback":t("Review failed. The large model took over.", "审核未通过，改由大模型完成"), "invalid draft; strong fallback":t("Invalid draft. The large model took over.", "草稿不符合要求，改由大模型完成"),
@@ -109,9 +123,13 @@
   function btn(text, action, glyph, primary = false) {
     return `<button type="button" class="btn ${primary ? "primary" : ""}" data-action="${action}">${glyph ? icon(glyph) : ""}${text}</button>`;
   }
-  function status(code) {
+  function callStatus(call) {
+    if (call.phase === "classify" && call.status === "invalid") return t("Invalid classification","分类结果无效");
+    return statusNames[call.status] || call.status;
+  }
+  function status(code, label = statusNames[code] || code) {
     const cls = ["success","ok","completed","accepted"].includes(code) ? "" : ["failed","invalid","error"].includes(code) ? "bad" : "neutral";
-    return `<span class="status ${cls}">${icon(cls === "bad" ? "x" : cls === "" ? "check" : "clock")}${esc(statusNames[code] || code || t("Not recorded", "未记录"))}</span>`;
+    return `<span class="status ${cls}">${icon(cls === "bad" ? "x" : cls === "" ? "check" : "clock")}${esc(label || t("Not recorded", "未记录"))}</span>`;
   }
   function routeTag(key) {
     const item = routeInfo[key];
@@ -226,11 +244,31 @@
   }
 
   const reasonText = reason => reasons[reason] || reason || t("Not recorded", "未记录");
+  function taskAssessment(step, compact = false) {
+    const a = step.task_assessment;
+    if (!a || step.worker === "delegate") return "";
+    const source = taskSources[a.source];
+    const summary = [taskKinds[a.kind], taskLevels[a.complexity],
+      a.estimated_steps && t(`Est. ${a.estimated_steps} steps`, `预计 ${a.estimated_steps} 步`)].filter(Boolean).join(" · ");
+    const suggestion = a.initial_route === "strong" ? t("Large model","大模型") : t("Small model","小模型");
+    if (compact) {
+      const start = t(`Suggested start · ${suggestion}`, `建议首步 · ${suggestion}`);
+      return `<div class="task-assessment">${esc([source, summary, start].filter(Boolean).join(" · "))}</div>`;
+    }
+    const signals = Array.isArray(a.signals) ? a.signals.map(key => taskSignals[key]).filter(Boolean) : [];
+    return `<div class="task-assessment">
+      <div><b>${t("Task assessment","任务评估")}</b> · ${esc(source)}</div>
+      <div>${esc(summary)}${signals.length ? `<small>${t("Signals","判断依据")} · ${esc(signals.join(en ? ", " : "、"))}</small>` : ""}</div>
+      <div class="task-routing"><div>${t("Suggested start","建议首步")} · <b>${suggestion}</b></div>
+        <div>${t("Actual route","实际路由")} · <b>${routeInfo[step.route]?.title || t("Unknown","未知")}</b></div></div>
+    </div>`;
+  }
   function callsTable(calls) {
     if (!calls.length) return '<p class="tiny">'+t("No calls recorded for this step.", "这一步没有模型调用记录。")+'</p>';
     return `<div class="table-scroll"><table class="call-table"><thead><tr><th scope="col">${t("Phase / model", "阶段 / 模型")}</th><th scope="col">${t("Input tokens", "输入 token")}</th><th scope="col">${t("Output tokens", "输出 token")}</th><th scope="col">${t("Cost", "费用")}</th><th scope="col">${t("Status", "状态")}</th></tr></thead><tbody>${calls.map(c => {
       const role = c.role === "weak" ? t("Small model", "小模型") : c.role === "strong" ? t("Large model", "大模型") : t("Model", "模型");
-      return `<tr><td><strong>${esc(phases[c.phase] || c.phase || t("Not recorded", "未记录"))}</strong> <span class="tiny">${role}${c.attempt > 1 ? t(` · Attempt ${count(c.attempt)}`, ` · 第 ${count(c.attempt)} 次`) : ""}</span>${c.model ? '<small class="call-model">'+esc(c.model)+'</small>' : ""}${c.invalid_reason ? '<small class="call-error">'+esc(systemText(c.invalid_reason))+'</small>' : ""}${c.handoff_reason ? '<small class="call-model">'+t("Takeover reason", "接手原因")+' · '+esc(c.handoff_reason)+'</small>' : ""}</td><td class="mono">${count(c.input_tokens)}</td><td class="mono">${count(c.output_tokens)}</td><td class="mono">${usd(c.cost_usd)}</td><td>${status(c.status)}</td></tr>`;
+      const error = c.invalid_reason === "invalid task classification" ? t("Used local rules instead.","已改用本地规则。") : systemText(c.invalid_reason);
+      return `<tr><td><strong>${esc(phases[c.phase] || c.phase || t("Not recorded", "未记录"))}</strong> <span class="tiny">${role}${c.attempt > 1 ? t(` · Attempt ${count(c.attempt)}`, ` · 第 ${count(c.attempt)} 次`) : ""}</span>${c.model ? '<small class="call-model">'+esc(c.model)+'</small>' : ""}${error ? '<small class="call-error">'+esc(error)+'</small>' : ""}${c.handoff_reason ? '<small class="call-model">'+t("Takeover reason", "接手原因")+' · '+esc(c.handoff_reason)+'</small>' : ""}</td><td class="mono">${count(c.input_tokens)}</td><td class="mono">${count(c.output_tokens)}</td><td class="mono">${usd(c.cost_usd)}</td><td>${status(c.status,callStatus(c))}</td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
   function segmentsView(step) {
@@ -391,8 +429,9 @@
           list.insertAdjacentHTML("beforeend",`<details class="drawer-step ${lane?.css || ""}">
             <summary><strong>${String(s.index).padStart(2,"0")} · ${lane?.title || t("Unknown route", "路径未知")}</strong>
             <span>${ms(s.duration_ms)} ${icon("down")}</span><p>${esc(stepCaption(s))}</p></summary>
+            ${taskAssessment(s)}
             ${(s.calls || []).map(call=>`<div class="drawer-call">
-              <div>${esc(phases[call.phase] || call.phase)} · ${esc(statusNames[call.status] || call.status)}</div>
+              <div>${esc(phases[call.phase] || call.phase)} · ${esc(callStatus(call))}</div>
               <b>${esc(call.model)}</b><small>${t("In", "输入")} ${count(call.input_tokens)} · ${t("Out", "输出")} ${count(call.output_tokens)} token · ${costHtml(call)}</small>
             </div>`).join("")}</details>`);
         }
@@ -497,7 +536,7 @@
       const title = (this.diagram ? t("Offline demo · ", "离线演示 · ") : "")+progress+" · "+(lane?.title || t("Unknown route", "路径未知"));
       const caption = stepCaption(step);
       this.className = lane?.css || "unknown";
-      this.querySelector(".replay-summary").innerHTML = `<strong>${esc(title)}</strong><span title="${esc(caption)}">${esc(caption)}</span>`;
+      this.querySelector(".replay-summary").innerHTML = `<strong>${esc(title)}</strong><span title="${esc(caption)}">${esc(caption)}</span>${taskAssessment(step,true)}`;
       const slider = this.querySelector("input");
       slider.value = pos+1;
       slider.style.setProperty("--progress", (last ? 100 : pos*100/(this.steps.length-1))+"%");
@@ -541,6 +580,7 @@
       <span class="step-index">${String(step.index).padStart(2,"0")}</span><span class="step-name">${routeTag(step.route)}<span class="step-reason">${esc(reasonText(step.reason))}</span></span>
       <span class="step-meta">${step.status === "failed" ? status("failed") : ""} <span class="mono">${ms(step.duration_ms)}</span><span class="mono">${costHtml(step)}</span></span>${icon("down")}</summary>
       <div class="step-body"><div class="step-context"><time datetime="${esc(step.created_at)}">${when(step.created_at)}</time>${step.worker === "delegate" ? `<span>${t("Subagent","子 Agent")}</span>` : ""}<span>${quantity(calls.length,"model call","次模型调用")}</span>${summary ? '<span>'+summary+'</span>' : ""}<button type="button" class="trace-return" data-trace-return="${esc(step.index)}">${t("Show on timeline", "在图中定位")}</button></div>
+      ${taskAssessment(step)}
       <h3>${t("Model calls", "模型调用")}</h3>${callsTable(calls)}<h3>${t("Segment reviews", "片段审核结果")}</h3>${segmentsView(step)}</div></details>`;
   }
   function detail(data, opened, plotState) {

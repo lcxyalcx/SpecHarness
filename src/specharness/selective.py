@@ -397,6 +397,7 @@ class Evidence:
         self.instructions = [
             _text(m.get("content")) for m in messages if m.get("role") in {"system", "developer"}
         ]
+        self.is_title = any(_TITLE.search(s[:450]) for s in self.instructions)
         self.reads = {}
         self.observations = []
         self.delegations = []
@@ -546,9 +547,7 @@ def select(
         for s in parts
         if s.kind == "tool_call" and s.value["name"] in _WRITE
     )
-    auxiliary = not request.get("tools") and any(
-        _TITLE.search(s[:450]) for s in history.instructions
-    )
+    auxiliary = not request.get("tools") and history.is_title
     # A read-only child's objective may mention a parent edit that it cannot perform.
     edit_intent = bool(
         not readonly_worker and _ACTION.search(history.task) and request.get("tools")
