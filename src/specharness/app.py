@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from specagent.runtime.gateway import completion_to_sse
 from specagent.server import OpenAIBackend
 
-from . import __version__, selective
+from . import __version__, selective, task_routing
 from .chats import Chats
 from .config import Settings
 from .engine import StepError, run_step
@@ -161,8 +161,13 @@ class Application:
         }
         checks = {}
         phases = ["chat", "review"] if role == "strong" else ["chat"]
+        if role == "weak" and config["task_routing"] == "llm":
+            phases.append("classify")
         for phase in phases:
-            if phase == "review":
+            if phase == "classify":
+                request = task_routing.classifier_request("Find the project README.")
+                request["spec_harness"] = {"route": "weak"}
+            elif phase == "review":
                 request["messages"] = [{"role": "user", "content": 'Return {"repairs":[]}.'}]
                 segment = Segment("text.1", "text", "answer", "OK")
                 request["response_format"] = (
@@ -181,6 +186,8 @@ class Application:
                     message = response["choices"][0]["message"]
                     if json_object(message["content"]) != {"repairs": []}:
                         raise InvalidStep("审核测试未返回要求的 JSON 裁决。")
+                elif phase == "classify":
+                    task_routing.from_classifier(response["choices"][0]["message"])
             except (StepError, InvalidStep) as exc:
                 problem = exc.__cause__
                 checks[phase] = {
@@ -290,6 +297,7 @@ class Application:
                         "status": "failed",
                         "requested_route": requested_route,
                         "worker": worker,
+                        "task_assessment": getattr(exc, "task_assessment", None),
                         "drafted_segments": 0,
                         "reviewed_segments": 0,
                         "accepted_segments": 0,

@@ -12,7 +12,7 @@
       socket:[535,56], route:"M374 136 407 117H437L485 89H508L535 74",
       point:-35, glyph:"M-6 -5h10v9H-6z M-1 -8h9v8"},
     {id:"strong", label:t("Takeover", "大模型接手"), face:"EXPERT", color:"#75568c", pale:"#e4c9f4",
-      info:t("The large model takes over for high-risk steps or after repeated tool failures.", "遇到高风险操作，或工具连续出错时，由大模型接手。"),
+      info:t("The large model can start complex tasks, handle risky steps or take over after repeated tool failures.", "大模型可以处理复杂任务的首步、高风险操作，也能在工具连续出错后接手。"),
       socket:[540,165], route:"M389 158 414 172H438L471 191H509L540 181",
       point:33, glyph:"m0 -8 8 4v8l-8 4-8-4v-8z M-8 -4 0 0l8-4 M0 0v8"}
   ];

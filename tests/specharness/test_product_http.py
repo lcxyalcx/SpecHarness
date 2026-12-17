@@ -130,6 +130,71 @@ def test_two_upstreams_sdk_wire_and_replay(tmp_path, monkeypatch):
         assert http(product, "/api/overview?scope=demo")[2]["metrics"]["steps"] == 0
 
 
+def test_llm_task_routing_wire_usage_and_replay(tmp_path, monkeypatch):
+    requests = []
+
+    class Upstream(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(body)
+            content = "Ready"
+            if body["model"] == "mini":
+                content = json.dumps(
+                    dict(kind="design", complexity="high", estimated_steps="6+", signals=[])
+                )
+            data = json.dumps(
+                {
+                    "model": body["model"],
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": content},
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 2},
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    app = Application(tmp_path)
+    with serving(Upstream) as server, serving(Handler, app) as product:
+        cfg = http(product, "/api/config")[2]
+        cfg["task_routing"] = "llm"
+        for role, name, price in (("weak", "mini", 1), ("strong", "large", 3)):
+            cfg[role].update(
+                base_url=server + "/v1",
+                model=name,
+                key_env="",
+                input_price=price,
+                output_price=price,
+            )
+        assert http(product, "/api/config", cfg, method="PUT")[0] == 200
+        headers = {"X-SpecHarness-Session-Id": "routed", "Idempotency-Key": "first"}
+        req = {"model": "specharness", "messages": [{"role": "user", "content": "Plan the move"}]}
+        status, hdr, answer = http(product, "/v1/chat/completions", req, headers=headers)
+        assert status == 200 and hdr["X-SpecHarness-Route"] == "strong"
+        assert answer["choices"][0]["message"]["content"] == "Ready"
+        assert answer["usage"]["total_tokens"] == 24
+        assert http(product, "/v1/chat/completions", req, headers=headers)[2] == answer
+        assert [r["model"] for r in requests] == ["mini", "large"]
+        assert requests[0]["response_format"]["json_schema"]["name"] == "task_assessment"
+        assert requests[1]["messages"] == req["messages"]
+        step = http(product, "/api/sessions/routed")[2]["steps"][0]
+        assert step["task_assessment"]["source"] == "llm"
+        assert [c["phase"] for c in step["calls"]] == ["classify", "direct"]
+        assert round(step["cost_usd"], 8) == 0.000048
+        requests.clear()
+        probe = http(product, "/api/setup/test", {"role": "weak"})[2]
+        assert probe["checks"]["classify"]["ok"]
+        assert [r["model"] for r in requests] == ["mini", "mini"]
+        assert "response_format" not in requests[0]
+        assert requests[1]["response_format"]["json_schema"]["name"] == "task_assessment"
+
+
 def test_anonymous_upstreams_receive_no_authorization_header(tmp_path, monkeypatch):
     received = []
 
@@ -231,6 +296,14 @@ def test_provider_probes_and_adaptive_fallback_on_review_rejection(tmp_path, mon
         assert status == 200 and probe["checks"]["chat"]["ok"]
         assert not probe["checks"]["review"]["ok"]
         assert "HTTP 400" in probe["checks"]["review"]["error"]
+        config["task_routing"] = "llm"
+        assert http(product, "/api/config", config, method="PUT")[0] == 200
+        probe = http(product, "/api/setup/test", {"role": "weak"})[2]
+        assert probe["checks"]["chat"]["ok"]
+        assert not probe["checks"]["classify"]["ok"]
+        assert "HTTP 400" in probe["checks"]["classify"]["error"]
+        config["task_routing"] = "local"
+        assert http(product, "/api/config", config, method="PUT")[0] == 200
         assert http(product, "/api/overview")[2]["sessions"] == []
 
         seen.clear()

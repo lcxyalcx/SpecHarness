@@ -22,7 +22,7 @@
     // Index the same localized labels users see, including inside collapsed steps.
     const fields = [step.route, step.reason, step.status, step.action, step.path,
       delegate ? "子Agent 子任务 子代理 delegate subagent" : "主Agent 父Agent 主任务 父任务 main parent",
-      ...Array.from(node.querySelectorAll("summary,.step-context,.call-table tbody,.segment-list"),
+      ...Array.from(node.querySelectorAll("summary,.step-context,.task-assessment,.call-table tbody,.segment-list"),
         el => el.textContent)
     ];
     for (const c of calls) {

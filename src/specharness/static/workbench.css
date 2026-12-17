@@ -194,6 +194,16 @@ route-replay:not([hidden]) {
 .replay-summary { flex:1; min-width:0; font-size:13px; }
 .replay-summary strong { color:var(--ink); font-weight:600; }
 .replay-summary span { display:block; color:#585951; overflow-wrap:anywhere; }
+.task-assessment { font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.step-body .task-assessment, .drawer-step .task-assessment {
+  padding:10px 12px; background:var(--paper); border-radius:8px;
+  display:grid; gap:4px; color:var(--text);
+}
+.task-assessment b { color:var(--ink); font-weight:600; }
+.task-assessment small, .task-routing, .replay-summary .task-assessment { font-size:12px; color:var(--muted); }
+.task-assessment small { display:block; }
+.task-routing { display:flex; gap:2px 18px; flex-wrap:wrap; }
+.replay-summary .task-assessment { margin-top:3px; }
 route-replay input { display:block; width:100%; margin:3px 0 0; height:20px; cursor:pointer; accent-color:var(--ink); }
 @media (forced-colors:none) {
   route-replay input {

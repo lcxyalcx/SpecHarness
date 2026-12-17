@@ -119,7 +119,14 @@
   }
 
   function policy() {
-    return '<div class="shs-heading"><h3>' + t("Review and escalation", "审核与升级") + '</h3></div><div class="shs-grid">' +
+    return '<div class="shs-heading"><h3>' + t("First step of each turn", "每轮首步") + '</h3></div>' +
+      '<label class="shs-field"><span id="shs-task-label">' + t("Task routing", "任务路由") + '</span><span class="shs-control">' +
+      '<select name="task_routing" aria-labelledby="shs-task-label" aria-describedby="shs-task-hint">' +
+      '<option value="local">' + t("Local rules", "本地规则") + '</option>' +
+      '<option value="llm">' + t("Small model (LLM)", "小模型分类（LLM）") + '</option>' +
+      '<option value="off">' + t("Off", "关闭") + '</option></select>' + icon("down") + '</span>' +
+      '<small id="shs-task-hint">' + t("Complex tasks can start with the large model. LLM routing sends the task to the small model once per turn. This request may cost extra. If classification fails, local rules take over.", "复杂任务可由大模型起步。选择小模型分类后，每轮评估会把任务文本发送给小模型一次，可能产生额外费用。分类失败时改用本地规则。") + '</small></label>' +
+      '<div class="shs-heading shs-divider"><h3>' + t("Review and escalation", "审核与升级") + '</h3></div><div class="shs-grid">' +
       '<label class="shs-field shs-wide"><span>' + t("Review mode", "审核模式") + '</span><span class="shs-control"><select name="review_mode"><option value="selective">' + t("Flagged sections only", "仅审核有疑点的片段") + '</option>' +
       '<option value="broad">' + t("Standard with spot checks", "常规审核与抽查") + '</option></select>' + icon("down") + '</span><small>' + t("Standard review checks file changes and final answers. It also checks a sample of other sections at the rate below.", "选择常规审核后，系统会检查写入操作和最终结论，并按下方比例抽查其他片段。") + '</small></label>' +
       field("sample_rate", t("Spot check rate (%)", "常规抽查率（%）"), {type: "number", attrs: 'required min="0" max="100" step="any"'}) +
@@ -168,6 +175,7 @@
       }
       updateAuth(ctx, role);
     }
+    f.task_routing.value = data.config.task_routing ?? "local";
     f.review_mode.value = data.config.review_mode || "broad";
     f.fallback_on_invalid.checked = data.config.fallback_on_invalid ?? true;
     f.sample_rate.value = Number((data.config.sample_rate * 100).toFixed(10));
@@ -191,7 +199,8 @@
 
   function configBody(ctx) {
     const f = ctx.form.elements;
-    const config = {review_mode: f.review_mode.value, sample_rate: Number(f.sample_rate.value) / 100,
+    const config = {task_routing: f.task_routing.value,
+      review_mode: f.review_mode.value, sample_rate: Number(f.sample_rate.value) / 100,
       fallback_on_invalid: f.fallback_on_invalid.checked,
       escalate_after: Number(f.escalate_after.value),
       readonly_tools: [...new Set(f.readonly_tools.value.split(/[\n,，]+/).map(s => s.trim()).filter(Boolean))]};
@@ -228,7 +237,9 @@
       const messages = [];
       let failed = false;
       for (const [phase, check] of Object.entries(checks)) {
-        const label = phase === "chat" ? t("Chat test", "对话测试") : t("Review format test", "审核格式测试");
+        const label = phase === "chat" ? t("Chat test", "对话测试")
+          : phase === "classify" ? t("Task classification test", "任务分类测试")
+          : t("Review format test", "审核格式测试");
         failed ||= !check.ok;
         messages.push(label + (check.ok
           ? t(` passed (${check.elapsed_ms} ms)`, `通过（${check.elapsed_ms} ms）`)

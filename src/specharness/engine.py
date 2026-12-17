@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 
-from . import selective
+from . import selective, task_routing
 from .segments import (
     InvalidStep,
     Segment,
@@ -173,6 +173,24 @@ def _validate_choice(message, request):
             raise InvalidStep("completion violates the required tool name")
     if request.get("parallel_tool_calls") is False and len(calls) > 1:
         raise InvalidStep("completion violates parallel_tool_calls=false")
+
+
+def _assess_task(text, mode, complete, calls):
+    text = text.strip()[: task_routing.MAX_TASK_CHARS]
+    if not text or mode == "off":
+        return None
+    if mode == "llm":
+        try:
+            _, message = _call(
+                complete, calls, "weak", "classify", task_routing.classifier_request(text)
+            )
+            return task_routing.from_classifier(message)
+        except InvalidStep:
+            calls[-1].update(status="invalid", invalid_reason="invalid task classification")
+        except StepError:
+            # Keep the failed attempt in the ledger. Never retry a classification.
+            pass
+    return task_routing.local_assessment(text, fallback=mode == "llm")
 
 
 def _valid_output(message, response_format):
@@ -410,6 +428,23 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
             direct_reason = "consecutive tool failures"
         elif use_selective_review and history.relocate:
             direct_reason = selective.RELOCATE_REASON
+    # A user turn can start deep into a session. A tool receipt or delegate prompt
+    # must never restart classification, even if the client changes session IDs.
+    assessment = None
+    if (
+        hint == "auto"
+        and not direct_reason
+        and risk in (None, "normal")
+        and not forced_tool
+        and metadata.get("worker") != "delegate"
+        and messages[-1].get("role") == "user"
+        and (tools or not history.is_title)
+    ):
+        assessment = _assess_task(
+            history.task, policy.get("task_routing", "local"), complete, calls
+        )
+        if assessment and assessment["initial_route"] == "strong":
+            direct_reason = "complex task at turn start"
     role, phase = ("strong", "direct") if direct_reason else ("weak", "draft")
     response_format = req.get("response_format")
     preserve_forwarding = getattr(location, "preserve_forwarding", None)
@@ -450,6 +485,12 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
                 calls[-1]["route_reason"] = _PRESERVE_SERIALIZER
         return response, message, parts
 
+    def finish(response, route, reason, parts, targets=(), repairs=None, ignored=None):
+        decision = _audit(route, reason, parts, targets, repairs or {}, calls, ignored=ignored)
+        if assessment:
+            decision["task_assessment"] = assessment
+        return response, decision
+
     def fallback(reason):
         try:
             response, _, parts = generate("strong", "fallback", req, reason)
@@ -457,11 +498,13 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
             calls[-1].update(status="invalid", invalid_reason=str(failure))
             fallback_error = StepError(str(failure), calls)
             fallback_error.route = "strong"
+            fallback_error.task_assessment = assessment
             raise fallback_error from failure
         except StepError as failure:
             failure.route = "strong"
+            failure.task_assessment = assessment
             raise
-        return response, _audit("strong", reason, parts, set(), {}, calls)
+        return finish(response, "strong", reason, parts)
 
     try:
         upstream = req
@@ -513,9 +556,9 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
             relocated = {**req, "messages": [location_note, redirect, *conversation]}
             response, message, parts = generate(role, "direct", relocated, direct_reason)
         if direct_reason:
-            return response, _audit("strong", direct_reason, parts, set(), {}, calls)
+            return finish(response, "strong", direct_reason, parts)
         if hint == "weak":
-            return response, _audit("weak", "explicit weak route", parts, set(), {}, calls)
+            return finish(response, "weak", "explicit weak route", parts)
         required = {s.id for s in parts if s.must_repair}
         if use_selective_review:
             readonly_worker = (
@@ -574,7 +617,7 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
                     signals.setdefault(target, reason)
         if not targets:
             reason = calls[-1].get("route_reason", reason)
-            return response, _audit("weak", reason, parts, set(), {}, calls)
+            return finish(response, "weak", reason, parts)
         if hint == "review":
             reason = "explicit review route"
         system_prompt = selective.REVIEW_PROMPT if use_selective_review else _REVIEW_PROMPT
@@ -663,9 +706,7 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
                 review["messages"][0]["content"] = retry_prompt
         result = copy.deepcopy(response)
         result["choices"][0]["message"] = repaired
-        return result, _audit(
-            "review", reason, parts, targets, repair_reasons, calls, ignored=ignored
-        )
+        return finish(result, "review", reason, parts, targets, repair_reasons, ignored)
     except (InvalidStep, StepError) as exc:
         invalid = isinstance(exc, InvalidStep)
         if calls and invalid:
@@ -685,9 +726,11 @@ def run_step(request, *, complete, policy, session_id, step_index, failure_strea
             return fallback(reason)
         if invalid:
             failure = StepError(str(exc), calls)
-            if calls and calls[-1].get("route_reason") == _FORWARDING_EDIT:
+            failure.task_assessment = assessment
+            if direct_reason or (calls and calls[-1].get("route_reason") == _FORWARDING_EDIT):
                 failure.route = "strong"
             raise failure from exc
-        if direct_reason == _FORWARDING_EDIT:
+        exc.task_assessment = assessment
+        if direct_reason:
             exc.route = "strong"
         raise

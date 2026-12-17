@@ -26,6 +26,7 @@ def _provider(model):
 DEFAULT = {
     "weak": _provider("gpt-5.4-mini"),
     "strong": _provider("gpt-5.4"),
+    "task_routing": "local",
     "review_mode": "selective",
     "fallback_on_invalid": True,
     "sample_rate": 0.10,
@@ -45,10 +46,17 @@ DEFAULT = {
 
 def validate(config):
     if isinstance(config, dict):
-        config = {"review_mode": "broad", "fallback_on_invalid": True, **config}
+        config = {
+            "review_mode": "broad",
+            "fallback_on_invalid": True,
+            "task_routing": DEFAULT["task_routing"],
+            **config,
+        }
     if not isinstance(config, dict) or set(config) != set(DEFAULT):
         raise ValueError("请提供完整的两个模型、抽查率、升级阈值和只读工具列表。")
     result = copy.deepcopy(config)
+    if result["task_routing"] not in ("local", "llm", "off"):
+        raise ValueError("任务路由请选择本地规则、小模型分类或关闭。")
     if result["review_mode"] not in ("broad", "selective"):
         raise ValueError("未知的审核策略。")
     if type(result["fallback_on_invalid"]) is not bool:
