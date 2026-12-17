@@ -48,16 +48,22 @@ The workspace runs on your machine. Live providers may receive prompts, file con
 
 ## 🧭 How a step gets routed
 
-The main agent manages context, runs tools and tracks task state. At each step, the **SpecHarness Router** uses Python rules to choose a path. The small model can respond directly or draft a response for the large model to review. The large model can also take over the step.
+The main agent manages context, runs tools and tracks task state. Within the **SpecHarness Router**, **task-level routing** chooses the starting model for a new request. **Step-level routing** applies from the first step onward. Even when the small model starts, the large model can review its draft.
 
 ```mermaid
 flowchart TD
     user([User request]) --> agent[Main agent loop]
-    agent --> router["SpecHarness Router<br/>Python rules"]
+    agent -->|Classify on the first step| task
+    agent -->|Later steps or skipped classification| step
 
-    router --> direct["Small model<br/>responds directly"]
-    router --> draft["Small model<br/>drafts a response"]
-    router --> takeover["Large model<br/>takes over"]
+    subgraph router["SpecHarness Router"]
+        task["Task-level routing<br/>Local rules or small model<br/>Task type, complexity<br/>and estimated steps"]
+        task -->|Start with the small or large model| step["Step-level routing<br/>Python rules weigh risk,<br/>tool results and evidence"]
+    end
+
+    step --> direct["Small model<br/>responds directly"]
+    step --> draft["Small model<br/>drafts a response"]
+    step --> takeover["Large model<br/>takes over"]
     draft --> review["Large model<br/>reviews the draft"]
 
     direct ---> decision["Return this step's decision<br/>to the main agent"]
@@ -73,11 +79,13 @@ flowchart TD
     context -->|Next step| agent
 ```
 
-**The first step.** By default, SpecHarness estimates the task's type, complexity and number of steps at the start of each user turn. “Refactor the distributed scheduling architecture across the entire repository” can start on the large model. A file lookup on the next step can go back to the small model.
+**Choosing the starting model.** By default, SpecHarness classifies the new request by task type, complexity and estimated step count. If the host marks the step as high risk, the router skips classification and sends it directly to the large model.
 
 In **Model settings → Routing → Task routing**, choose **Local rules** (default), **Small model (LLM)** or **Off**. Local rules work in English and Chinese without an extra model call. The LLM option adds one potentially billable call per assessment and falls back to local rules if classification fails. [How to check the first step](docs/guide.md#choose-the-starting-model)
 
-**Subsequent steps.** All three modes keep step-by-step routing active. A subagent uses a separate context for read-only investigations. It uses the same router and skips the initial task assessment. The main agent adds tool results or the subagent’s findings and evidence to its context before the next step.
+**Routing each step.** All three modes keep step-level routing active. The main agent adds tool results to its context, and the router chooses the next model without repeating task classification. For example, the large model can start a repository-wide refactor. Once a tool locates the relevant file, the small model can read it on the next step.
+
+A subagent investigates files in a separate context using read-only tools. It skips task classification, uses the same step-level routing and returns its findings and evidence to the main agent.
 
 | Route | What happens |
 | --- | --- |
