@@ -4,7 +4,7 @@
 
 **A local workspace for coding agents.** Attach a project, ask for a fix and review the diff before the agent writes it. SpecHarness chooses a model at each step. You can replay a run to see why the model changed, what the tools returned and how much each call was estimated to cost.
 
-[🚀 Quick start](#quick-start) · [📖 User guide](docs/guide.md) · [📊 Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [📦 Downloads](#downloads)
+[🚀 Quick start](#quick-start) · [🧭 Routing](#routing) · [📖 User guide](docs/guide.md) · [📊 Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [📦 Downloads](#downloads)
 
 ![A new chat with a project picker, task templates and routing preferences](assets/specharness-workbench.png)
 
@@ -44,13 +44,40 @@ Try giving the agent a testable request.
 
 The workspace runs on your machine. Live providers may receive prompts, file contents and tool results. Connection tests and live chats can incur charges. Approved tests run project code locally. [Model setup and permissions](docs/guide.md#connect-your-models)
 
+<a name="routing"></a>
+
 ## 🧭 How a step gets routed
 
-At the start of each turn, SpecHarness estimates the task's type, complexity and number of steps. “Refactor the distributed scheduling architecture across the entire repository” can start on the large model. A file lookup on the next step can go back to the small model.
+The main agent manages context, runs tools and tracks task state. At each step, the **SpecHarness Router** uses Python rules to choose a path. The small model can respond directly or draft a response for the large model to review. The large model can also take over the step.
+
+```mermaid
+flowchart TD
+    user([User request]) --> agent[Main agent loop]
+    agent --> router["SpecHarness Router<br/>Python rules"]
+
+    router --> direct["Small model<br/>responds directly"]
+    router --> draft["Small model<br/>drafts a response"]
+    router --> takeover["Large model<br/>takes over"]
+    draft --> review["Large model<br/>reviews the draft"]
+
+    direct ---> decision["Return this step's decision<br/>to the main agent"]
+    review --> decision
+    takeover ---> decision
+
+    decision --> tool[Run a tool]
+    decision --> delegate[Delegate to a subagent]
+    decision --> reply([Reply to the user])
+    delegate --> sub["Read-only investigation<br/>Same router at each step"]
+    tool --->|Tool result| context[Update context]
+    sub -->|Findings and evidence| context
+    context -->|Next step| agent
+```
+
+**The first step.** By default, SpecHarness estimates the task's type, complexity and number of steps at the start of each user turn. “Refactor the distributed scheduling architecture across the entire repository” can start on the large model. A file lookup on the next step can go back to the small model.
 
 In **Model settings → Routing → Task routing**, choose **Local rules** (default), **Small model (LLM)** or **Off**. Local rules work in English and Chinese without an extra model call. The LLM option adds one potentially billable call per assessment and falls back to local rules if classification fails. [How to check the first step](docs/guide.md#choose-the-starting-model)
 
-Step-by-step routing stays active in all three modes, including inside delegated tasks.
+**Subsequent steps.** All three modes keep step-by-step routing active. A subagent uses a separate context for read-only investigations. It uses the same router and skips the initial task assessment. The main agent adds tool results or the subagent’s findings and evidence to its context before the next step.
 
 | Route | What happens |
 | --- | --- |

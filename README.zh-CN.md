@@ -4,7 +4,7 @@
 
 **SpecHarness 是一款在本机运行的编程智能体工作台。** 绑定项目后，你可以让智能体修复问题，并在它写入文件前核对改动。SpecHarness 每一步都会重新选择模型。回放任务时，你可以看到切换模型的原因、工具返回的结果和每次调用的预估费用。
 
-[🚀 快速开始](#快速开始) · [📖 使用指南](docs/specharness.md) · [📊 实测结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [📦 下载](#下载)
+[🚀 快速开始](#快速开始) · [🧭 路由流程](#routing) · [📖 使用指南](docs/specharness.md) · [📊 实测结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [📦 下载](#下载)
 
 ![新对话中可以绑定项目、插入任务模板和选择路由偏好](assets/zh-CN/specharness-workbench.png)
 
@@ -44,13 +44,40 @@ uv run --locked specharness
 
 工作台在本机运行。调用模型时，服务商可能收到提示词、文件内容和工具结果。测试连接和实际对话都可能产生费用。批准运行测试后，工作台会在本机执行项目代码。[配置模型与授权](docs/specharness.md#开始对话)
 
+<a name="routing"></a>
+
 ## 🧭 每一步如何选择模型
 
-每轮开始时，SpecHarness 会判断任务类型、复杂度并预估步数。例如，“重构整个项目的分布式调度架构”可以由大模型起步，下一步查找文件时又可以交给小模型。
+主 Agent 管理上下文、执行工具并维护任务状态。**SpecHarness Router** 用 Python 规则为每一步选择模型。小模型可以直接给出决策，也可以先起草、再交给大模型审核。大模型也可以直接接手这一步。
+
+```mermaid
+flowchart TD
+    user([用户请求]) --> agent[主 Agent 执行循环]
+    agent --> router["SpecHarness Router<br/>Python 规则"]
+
+    router --> direct[小模型直出]
+    router --> draft[小模型起草]
+    router --> takeover[大模型接手]
+    draft --> review[大模型审核]
+
+    direct ---> decision[返回当前步决策]
+    review --> decision
+    takeover ---> decision
+
+    decision --> tool[执行工具]
+    decision --> delegate[委派子 Agent]
+    decision --> reply([回复用户])
+    delegate --> sub["只读调查<br/>每一步都使用同一个 Router"]
+    tool --->|工具结果| context[更新上下文]
+    sub -->|调查结论和证据| context
+    context -->|下一步| agent
+```
+
+**首步选模。** 默认情况下，每当用户发来新请求，SpecHarness 会判断任务类型、复杂度并预估步数。例如，“重构整个项目的分布式调度架构”可以由大模型起步，下一步查找文件时又可以交给小模型。
 
 打开 **模型配置 → 调度策略 → 任务路由**，可以选择 **本地规则**（默认）、**小模型分类（LLM）** 或 **关闭**。本地规则支持中英文，无需额外调用模型。选择小模型分类后，每次评估会多发一次请求，可能产生额外费用。分类失败时自动改用本地规则。[如何查看首步判断](docs/specharness.md#选择首步模型)
 
-三种设置都保留逐步路由，子 Agent 执行委派任务时也一样。
+**后续步骤。** 三种设置都保留逐步路由。子 Agent 在独立的上下文中做只读调查，每一步都复用同一个 Router，跳过首步任务分类。主 Agent 将工具结果或子 Agent 返回的调查结论和证据写入上下文，再进入下一步。
 
 | 路径 | 处理方式 |
 | --- | --- |
