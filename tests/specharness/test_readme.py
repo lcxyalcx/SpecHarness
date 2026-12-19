@@ -16,7 +16,7 @@ def test_readmes_share_commands_and_link_to_local_screenshots():
     commands = r"```sh\n(.*?)\n```"
     assert re.findall(commands, english, re.S) == re.findall(commands, chinese, re.S)
     for text, folder in ((english, "assets"), (chinese, "assets/zh-CN")):
-        for view in ("workbench", "replay", "routing", "evaluation", "measured"):
+        for view in ("workbench", "replay", "routing", "evaluation", "measured", "acceptance"):
             path = f"{folder}/specharness-{view}.png"
             assert f"]({path})" in text
             assert (ROOT / path).is_file()

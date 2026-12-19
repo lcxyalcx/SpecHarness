@@ -1,5 +1,6 @@
 """Local conversation history, turn ownership and one-use tool approvals."""
 
+import json
 import math
 import sqlite3
 import threading
@@ -10,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from . import acceptance as checks
+from .acceptance_plan import eligible
 from .opencode import executable
 
 POLICIES = ("quality", "balanced", "cost")
@@ -28,8 +31,9 @@ def now():
 
 
 class Turn:
-    def __init__(self, policy):
+    def __init__(self, policy, acceptance=False):
         self.policy = policy
+        self.acceptance = acceptance
         self.stopped = threading.Event()
         self.condition = threading.Condition()
         self.pending = None
@@ -75,6 +79,16 @@ class Chats:
                 "UPDATE events SET decision='denied' "
                 "WHERE permission IS NOT NULL AND decision IS NULL"
             )
+            for row in db.execute(
+                "SELECT id,text FROM events WHERE kind='acceptance' "
+                "AND chat IN (SELECT id FROM chats WHERE status!='idle')"
+            ).fetchall():
+                state = json.loads(row["text"])
+                if state["phase"] in ("planning", "implementing", "checking", "repairing"):
+                    checks.interrupt(state, "stopped")
+                    db.execute(
+                        "UPDATE events SET text=? WHERE id=?", (json.dumps(state), row["id"])
+                    )
             db.execute("UPDATE chats SET status='idle' WHERE status!='idle'")
 
     @contextmanager
@@ -169,6 +183,8 @@ class Chats:
                 (sid,),
             ):
                 event = {k: row[k] for k in ("id", "kind", "text")}
+                if row["kind"] == "acceptance":
+                    event.update(text="", acceptance=json.loads(row["text"]))
                 if row["decision"]:
                     event["decision"] = row["decision"]
                 elif row["permission"]:
@@ -258,7 +274,9 @@ class Chats:
             "priced_steps": sum(type(step.get("cost_usd")) in (float, int) for step in steps),
         }
 
-    def send(self, sid, text, request_id, port):
+    def send(self, sid, text, request_id, port, *, acceptance=False):
+        if not isinstance(acceptance, bool):
+            raise ChatError(400, "自动验收选项必须为布尔值。")
         if not isinstance(text, str) or not text.strip() or len(text) > 12000 or "\0" in text:
             raise ChatError(400, "请输入 1 至 12000 字符的消息。")
         if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
@@ -295,7 +313,9 @@ class Chats:
                     db.execute(
                         "UPDATE chats SET title=? WHERE id=?", (" ".join(text.split())[:55], sid)
                     )
-            turn = Turn(row["policy"] or "balanced")
+            turn = Turn(
+                row["policy"] or "balanced", acceptance and bool(row["project"]) and eligible(text)
+            )
             self.app.stores["live"].register_session(sid)
             self.active[sid] = turn
             threading.Thread(
@@ -396,6 +416,24 @@ class Chats:
                 self.detail(sid)
 
     def _work(self, sid, project, runtime, prompt, port, turn):
+        check_id = None
+
+        def publish(state):
+            nonlocal check_id
+            # Keep the checklist anchored to the user message, ahead of tool receipts.
+            data = json.dumps(state, ensure_ascii=False)
+            with self.db() as db:
+                if check_id is None:
+                    check_id = db.execute(
+                        "INSERT INTO events(chat,kind,text) VALUES (?,'acceptance',?)",
+                        (sid, data),
+                    ).lastrowid
+                else:
+                    db.execute(
+                        "UPDATE events SET text=? WHERE id=? AND chat=?", (data, check_id, sid)
+                    )
+                db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now(), sid))
+
         def emit(kind, text):
             with turn.condition:
                 if not turn.stopped.is_set():
@@ -404,32 +442,45 @@ class Chats:
         def ask(description):
             return self._ask(sid, turn, description)
 
-        try:
+        def run_agent(task, output, approve, attempt):
+            nonlocal runtime
             if runtime == "agent":
                 from .chat_runtime import RuntimeUnavailable, run_turn
 
                 try:
-                    run_turn(
+                    return run_turn(
                         project,
                         sid,
-                        prompt,
+                        task,
                         port,
                         self.app.settings.read(),
-                        emit,
-                        ask,
+                        output,
+                        approve,
                         turn.stopped,
                         state_dir=self.directory / "chat-runtime",
                     )
-                    return
                 except RuntimeUnavailable:
                     # No prompt was dispatched. Continue with the packaged project tools.
+                    runtime = "builtin"
                     with self.db() as db:
                         db.execute("UPDATE chats SET runtime='builtin' WHERE id=?", (sid,))
             from .native_chat import run_turn as native_turn
 
-            native_turn(
-                self.app, self.detail(sid), emit, ask, turn.stopped, incomplete_kind="error"
-            )
+            chat = self.detail(sid)
+            if turn.acceptance:
+                # Only the in-memory request includes the plan and previous failure evidence.
+                user = next(e for e in reversed(chat["events"]) if e["kind"] == "user")
+                user["text"] = task
+                chat["acceptance_attempt"] = attempt
+            native_turn(self.app, chat, output, approve, turn.stopped, incomplete_kind="error")
+
+        try:
+            if turn.acceptance:
+                checks.run(
+                    self.app, sid, project, prompt, run_agent, emit, ask, turn.stopped, publish
+                )
+            else:
+                run_agent(prompt, emit, ask, 0)
         except Exception as exc:
             # Provider errors entering through the gateway have already been sanitized.
             message = (

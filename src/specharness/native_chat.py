@@ -18,6 +18,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from .processes import external_environment
+from .test_receipts import case_command, read_cases
 
 
 def tool(name, description, *, optional=(), **params):
@@ -125,9 +126,13 @@ def _test_receipt(runner, code, output):
                 passed, skipped = counts.get("passed", 0), counts.get("skipped", 0)
         if code == 5:
             ran, passed = 0, 0
+    return _test_outcome(runner, code, output, ran, passed, skipped)
+
+
+def _test_outcome(runner, code, output, ran, passed, skipped, *, failures=False):
     if ran == 0 and code in (0, 5):
         outcome, label = "empty", "未发现可执行测试，验证未完成。"
-    elif code != 0:
+    elif code != 0 or failures:
         outcome, label = "failed", "测试运行失败，验证未完成。"
     elif passed is None:
         outcome, label = "unconfirmed", "无法确认执行过通过的用例，验证未完成。"
@@ -221,7 +226,7 @@ def edit(root, args, ask, stopped):
     return {"ok": True, "changed": True, "output": f"已写入 {label}。"}
 
 
-def run_tests(root, runner, ask, stopped, config):
+def run_tests(root, runner, ask, stopped, config, *, collect_cases=False):
     if runner not in ("pytest", "unittest"):
         raise ValueError("测试运行器应为 pytest 或 unittest。")
     python = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -234,9 +239,39 @@ def run_tests(root, runner, ask, stopped, config):
     if not python:
         raise ValueError("在项目中创建含有测试依赖的 .venv 后可运行 Python 测试。")
     cmd = [str(python), "-m", runner, "-q" if runner == "pytest" else "discover"]
-    command = subprocess.list2cmdline(cmd) if os.name == "nt" else shlex.join(cmd)
-    if not ask(f"在 {root} 执行项目测试\n{command}") or stopped.is_set():
-        return {"declined": True, "output": "用户拒绝了此次测试，未执行。"}
+    with tempfile.TemporaryDirectory(prefix="specharness-pyc-") as cache:
+        prompt = f"在 {root} 执行项目测试\n"
+        if collect_cases:
+            cmd, path = case_command(cmd, Path(cache))
+            prompt += "运行全部测试并记录每个用例的结果，用于逐项验收。\n"
+        command = subprocess.list2cmdline(cmd) if os.name == "nt" else shlex.join(cmd)
+        if not ask(prompt + command) or stopped.is_set():
+            result = {"declined": True, "output": "用户拒绝了此次测试，未执行。"}
+            if collect_cases:
+                result["cases"] = []
+            return result
+        code, output = _run_test_process(root, cmd, stopped, config, cache)
+        if not collect_cases:
+            return _test_receipt(runner, code, output)
+        cases = read_cases(path)
+        if cases is None:
+            return {**_test_outcome(runner, code, output, None, None, None), "cases": []}
+        if code not in (0, 1):
+            cases = [case for case in cases if case["status"] != "passed"]
+        states = [case["status"] for case in cases]
+        result = _test_outcome(
+            runner,
+            code,
+            output,
+            len(states),
+            states.count("passed"),
+            states.count("skipped"),
+            failures="failed" in states or "error" in states,
+        )
+        return {**result, "cases": cases}
+
+
+def _run_test_process(root, cmd, stopped, config, cache):
     env = external_environment()
     env["PYTHONUNBUFFERED"] = "1"
     for role in ("weak", "strong"):
@@ -248,7 +283,6 @@ def run_tests(root, runner, ask, stopped, config):
     )
     with (
         # Disabling writes alone still permits stale reads after a same-second, same-size edit.
-        tempfile.TemporaryDirectory(prefix="specharness-pyc-") as cache,
         tempfile.TemporaryFile() as output,
         subprocess.Popen(
             cmd,
@@ -278,7 +312,7 @@ def run_tests(root, runner, ask, stopped, config):
                 proc.kill()
                 raise ValueError("测试已停止或超时。")
         output.seek(max(0, output.tell() - 10000))
-        return _test_receipt(runner, proc.returncode, output.read().decode("utf-8", "replace"))
+        return proc.returncode, output.read().decode("utf-8", "replace")
 
 
 def execute(name, args, root, ask, stopped, config):
@@ -481,6 +515,7 @@ def delegate_readonly(app, sid, root, args, stopped):
 
 
 def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
+    accepting = "acceptance_attempt" in chat
     try:
         # Temporary directories and project paths may themselves be filesystem aliases.
         root = Path(chat["project"]).resolve(strict=True) if chat["project"] else None
@@ -492,6 +527,8 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
         if root
         else "当前没有绑定项目。若需操作本机文件，请用户新建对话并选择项目。"
     )
+    if accepting:
+        context += "验收测试由工作台在你完成修改后执行，请勿自行运行或预判测试结果。"
     messages = [{"role": "system", "content": "你是 SpecHarness。使用用户的语言。" + context}]
     for e in chat["events"]:
         if e["kind"] in ("user", "assistant"):
@@ -503,10 +540,12 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
     delegations = 0
     edited_paths = []
     incomplete = "验证未完成。当前项目仍有测试未确认通过。"
-    for _ in range(32):
+    for step in range(32):
         if stopped.is_set():
             return
         req = {"model": "specharness", "messages": messages}
+        if chat.get("acceptance_attempt") and step == 0:
+            req["spec_harness"] = {"risk": "high"}
         if pending_tests:
             if recovery_steps >= RECOVERY_STEPS:
                 emit(incomplete_kind, incomplete + "已达到本轮复检步骤上限。")
@@ -531,7 +570,11 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
                 *messages[1:],
             ]
         if root:
-            req["tools"] = TOOLS
+            req["tools"] = (
+                [tool for tool in TOOLS if tool["function"]["name"] != "run_tests"]
+                if accepting
+                else TOOLS
+            )
         response = model_step(app, req, chat["id"], stopped)
         if response is None or stopped.is_set():
             return
@@ -541,7 +584,7 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
         calls = reply.get("tool_calls", [])
         # A preamble attached to a proposed test cannot report its outcome yet.
         testing = any(call["function"]["name"] == "run_tests" for call in calls or ())
-        if content and not pending_tests and not testing:
+        if content and not pending_tests and not testing and not (accepting and calls):
             emit("text", content)
         if not calls:
             if pending_tests and recovery_steps == 1:
@@ -556,6 +599,8 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
             if stopped.is_set():
                 return
             name = call["function"]["name"]
+            if accepting and name == "run_tests":
+                raise ValueError("本轮验收测试由工作台执行。")
             previous_failure, last_failed_runner = last_failed_runner, None
             try:
                 args = json.loads(call["function"]["arguments"])
@@ -638,6 +683,8 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
                         result["recently_edited_paths"] = edited_paths[-4:]
                 if name in ("edit", "run_tests"):
                     emit("tool", result["output"][:3000])
+                    if accepting and result.get("declined"):
+                        return
                     if (pending_tests or name == "run_tests") and result.get("declined"):
                         emit(incomplete_kind, incomplete + "已按你的选择停止本轮复检。")
                         return

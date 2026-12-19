@@ -40,7 +40,7 @@
     balanced:[t("Balanced","均衡"),t("Uses your model settings. By default, review depends on the action's risk, tool results, and reply length.","沿用模型配置。默认根据操作风险、工具结果和回复长度决定哪些内容需要审核。")],
     cost:[t("Economy","成本优先"),t("With selective review, replies over 850 characters don't trigger review on length alone. Standard review skips extra spot checks.","选择性审核时，即使回复超过 850 个字符，也不会只因长度触发审核。常规审核时，省去额外抽查。")]
   };
-  const fresh = () => ({text:"",project:"",policy:"balanced",request:null,sending:false,error:""});
+  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,request:null,sending:false,error:""});
   function draftFor(id) {
     if (!drafts.has(id)) drafts.set(id,fresh());
     return drafts.get(id);
@@ -84,6 +84,12 @@
         </div></div>
         <div class="chat-compose-wrap"><button class="chat-pending" data-chat-action="pending" hidden>${icon("shield")}${t("Approval needed","有操作待确认")}<span>${t("Review action ↑","查看并处理 ↑")}</span></button><div class="chat-notice" role="status" aria-live="polite"></div>
           <form class="chat-compose"><label class="sr-only" for="chat-input">${t("Message","消息")}</label><textarea id="chat-input" rows="2" maxlength="12000" placeholder="${t("Ask a question or paste some code…","输入问题，或粘贴一段代码…")}" autocomplete="off"></textarea>
+          <div class="chat-acceptance-option" hidden>
+            <button type="button" role="switch" aria-checked="true" aria-describedby="acceptance-help" class="chat-acceptance-toggle" data-chat-action="acceptance"><span aria-hidden="true"></span>${t("Auto-check code","自动验收")}</button>
+            <details><summary><span></span>${icon("down")}</summary>
+              <p id="acceptance-help">${t("For coding tasks, an extra small-model call turns your request into checks. You approve each Python test run and file edit, including new regression tests and up to two rounds of fixes.","代码任务会额外调用一次小模型，拆解验收项。运行 Python 测试和修改文件都需你确认，包括补充回归测试和最多两轮修复。")}</p>
+            </details>
+          </div>
           <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>${attachProject}</span></button>
             <button class="chat-policy" type="button" data-chat-action="policy" aria-haspopup="dialog"><span></span>${icon("down")}</button>
             <div class="chat-send-tools"><span class="chat-enter-hint">${t("Enter to send · Shift + Enter for a new line","Enter 发送 · Shift + Enter 换行")}</span><button class="chat-send" type="submit" title="${t("Send message","发送消息")}" aria-label="${t("Send message","发送消息")}">${icon("arrow")}</button><button class="chat-stop" type="button" data-chat-action="stop" title="${t("Stop","停止生成")}" aria-label="${t("Stop","停止生成")}" hidden>${icon("stop")}</button></div></div></form>
@@ -427,7 +433,8 @@
       if(signature!==entry.signature){
         const expanded=!!entry.node.querySelector("details[open]");
         const resolved=entry.pendingPermission && Boolean(e.decision);
-        entry.node.innerHTML=eventHTML(e,expanded);
+        if(e.kind==="acceptance" && e.acceptance) outputs.renderAcceptance(entry.node,e.acceptance);
+        else entry.node.innerHTML=eventHTML(e,expanded);
         if (resolved && !document.hidden) entry.node.classList.add("chat-just-resolved");
         entry.pendingPermission=Boolean(e.permission_id);
         entry.signature=signature;
@@ -450,7 +457,7 @@
   function locate(id,block) {
     const event=nodeCache.get(String(id))?.node;
     if (!event) return;
-    const details=event.querySelector("details");
+    const details=event.querySelector("details.chat-tool");
     if (details) details.open=true;
     const target=(block!=null && event.querySelectorAll(".chat-code")[block]) || event;
     target.tabIndex=-1;
@@ -474,6 +481,13 @@
     send.hidden=running;send.disabled=d.sending || unavailable || !d.text.trim();
     stop.hidden=!running;stop.disabled=stopPending===currentId;
     const path=currentId ? current?.project : d.project;
+    const toggle=find(".chat-acceptance-toggle");
+    toggle.parentElement.hidden=!path;
+    toggle.setAttribute("aria-checked",String(d.acceptance));
+    toggle.disabled=d.sending || unavailable || running;
+    const hint=toggle.parentElement.querySelector("summary span");
+    const hintText=d.acceptance?t("Extra model call","额外模型调用"):t("How checks work","验收说明");
+    if(hint.textContent!==hintText)hint.textContent=hintText;
     const bind=find(".chat-bind");
     bind.disabled=!!currentId || d.sending;
     bind.title=path || (currentId?generalChat:t("Attach a local project to this chat","为新会话绑定本机项目"));
@@ -541,7 +555,10 @@
     const from=currentId, d=draftFor(from), text=d.text.trim(), gen=generation;
     if(!text || d.sending || active(current?.status) || (from && !current))return;
     d.sending=true;d.error="";actionError="";renderComposer();
-    if(!d.request || d.request.text!==text)d.request={text,id:crypto.randomUUID()};
+    const acceptance=(from?current.project:d.project) ? d.acceptance : undefined;
+    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance){
+      d.request={text,id:crypto.randomUUID(),acceptance};
+    }
     let id=from;
     try {
       if(!id){
@@ -552,7 +569,7 @@
         if(drafts.get("")===d)drafts.set("",fresh());
         if(area && generation===gen && !currentId)openChatId(id);
       }
-      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id});
+      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance});
       ++mutation;
       d.text="";d.request=null;
       if(area && id===currentId && result.id===id)showDetail(result);
@@ -638,6 +655,12 @@
       case "open-side":setSide(true);break;
       case "close-side":setSide(false);find(".open-chat-side")?.focus();break;
       case "project":projectDialog();break;
+      case "acceptance":{
+        const draft=draftFor(currentId);
+        draft.acceptance=!draft.acceptance;
+        renderComposer();
+        break;
+      }
       case "policy":find(".chat-policy-dialog").showModal();break;
       case "close-policy":find(".chat-policy-dialog").close();break;
       case "close-project":find(".chat-project-dialog").close();break;

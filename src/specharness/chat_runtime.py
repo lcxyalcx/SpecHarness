@@ -243,7 +243,7 @@ def run_turn(project, session_id, prompt, port, config, emit, ask, stopped, *, s
         or any(ord(c) < 33 or ord(c) > 126 for c in session_id)
     ):
         raise ValueError("编码项目或会话编号无效。")
-    if not isinstance(prompt, str) or not prompt.strip():
+    if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
         raise ValueError("请填写本次编码任务。")
     state = Path(state_dir or Path.home() / ".specharness" / "chat-runtime").resolve()
     state.mkdir(parents=True, exist_ok=True)
@@ -262,7 +262,9 @@ def run_turn(project, session_id, prompt, port, config, emit, ask, stopped, *, s
         except (OSError, KeyError, ValueError) as exc:
             raise RuntimeError("无法恢复此项目的历史编码会话。") from exc
     try:
-        _, args, _, env = launch_spec(str(project), prompt, port, config)
+        # ACP sends the task over session/prompt. The CLI prompt limit applies to user
+        # input at Chats.send, before the host adds acceptance criteria and diagnostics.
+        _, args, _, env = launch_spec(str(project), "acp", port, config)
     except FileNotFoundError as exc:
         if previous:
             raise RuntimeError("此会话使用的本机编码组件暂时不可用。") from exc
@@ -350,6 +352,7 @@ def run_turn(project, session_id, prompt, port, config, emit, ask, stopped, *, s
         if result.get("stopReason") not in ("end_turn", "cancelled"):
             raise RuntimeError("编码服务未正常完成本轮任务。")
         completed = True
+        return result.get("stopReason") == "end_turn"
     except _Stopped:
         pass
     finally:
