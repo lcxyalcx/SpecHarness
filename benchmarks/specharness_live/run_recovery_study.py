@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import subprocess
 import tempfile
 import time
 from contextlib import nullcontext
@@ -183,7 +184,15 @@ def trial(
         # Even withheld answers are graded in the same isolated interpreter.
         start = time.perf_counter()
         grade = live.grade if live else _grade
-        result = grade(root, project, catalog.hidden[cid])
+        try:
+            result = grade(root, project, catalog.hidden[cid])
+        except (OSError, subprocess.SubprocessError, ValueError):
+            if not live:
+                raise
+            # Retain prior pairs and all charges. A missing judge receipt cannot
+            # establish whether the candidate passed or failed.
+            live.stop = live.stop or "judge_failed"
+            return None
         if live and live.stop:
             return None
         return {**identity, **row, **result, "judge_s": round(time.perf_counter() - start, 6)}

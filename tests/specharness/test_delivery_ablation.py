@@ -14,6 +14,21 @@ def bench(monkeypatch):
     return importlib.import_module("run_delivery_ablation")
 
 
+@pytest.mark.parametrize(
+    ("source", "passed"),
+    [
+        ("print('loading')\ndef apply(x):\n    print(x)\n    return x + 1\n", 2),
+        ("raise ImportError('broken candidate')\n", 0),
+    ],
+)
+def test_judge_isolates_output_and_scores_import_errors(bench, tmp_path, source, passed):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "subject.py").write_text(source, encoding="utf-8")
+    result = bench._grade(tmp_path, project, [(1, 2), (2, 3)])
+    assert result == {"hidden_run": 2, "hidden_passed": passed}
+
+
 def test_delivery_uses_real_checks_and_hidden_verdict(bench, tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "secret-must-not-be-used")
     folder = tmp_path / "trial"

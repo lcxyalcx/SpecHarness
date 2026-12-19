@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -196,6 +197,35 @@ def test_mocked_paired_calls_with_external_checks(report, config, tmp_path, monk
     partial = report.summarize(folder)
     assert partial["recorded"] == 1 and not partial["groups"]
     assert partial["settled_usd"] == result["settled_usd"]
+
+
+def test_judge_timeout_keeps_pairs_and_billed_calls(report, config, tmp_path, monkeypatch):
+    runner = importlib.import_module("run_recovery_study")
+    script = importlib.import_module("scripted_recovery")
+    cid = "stock-cartons"
+    live = runner.Live(config, "2")
+    grade = live.grade
+
+    def timeout_on_second_round(*args):
+        if live.identity["round"] == 2:
+            raise subprocess.TimeoutExpired("judge", 15)
+        return grade(*args)
+
+    def reply(url, *, content, **kwargs):
+        req = json.loads(content)
+        answer = script.scripted_provider(report.CASES[cid])(req["model"].split("-")[-1], req)
+        return httpx.Response(200, json=answer, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", reply)
+    monkeypatch.setattr(live, "grade", timeout_on_second_round)
+    folder = tmp_path / "interrupted"
+    result = runner.run(folder, [cid], arms=["F", "I"], rounds=2, live=live)
+    assert not result["complete"] and result["stop_reason"] == "judge_failed"
+    assert result["recorded"] == result["paired_trials"] == 2
+    rows = (folder / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    assert result["settled_usd"] > sum(json.loads(row)["cost_usd"] for row in rows)
+    assert result["settled_usd"] == pytest.approx(float(live.spent))
+    assert report.summarize(folder) == result
 
 
 @pytest.mark.parametrize("reason", ["budget", "unsettled"])

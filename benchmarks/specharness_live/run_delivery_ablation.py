@@ -174,17 +174,21 @@ def _chat(app, project, case, arm):
 def _grade(directory, project, examples):
     """Create the hidden test process only after the last application step."""
     grader = directory / "judge.py"
+    # Import inside the test so a broken candidate is scored as a test error.
+    # Keep ordinary project output separate from the machine-readable receipt.
     checks = "\n".join(
-        f"    def test_{i}(self): self.assertEqual(apply({x!r}), {y!r})"
+        f"    def test_{i}(self):\n"
+        "        from subject import apply\n"
+        f"        self.assertEqual(apply({x!r}), {y!r})"
         for i, (x, y) in enumerate(examples)
     )
     grader.write_text(
-        "import json, sys, unittest\n"
+        "import contextlib, json, sys, unittest\n"
         "sys.path.insert(0, sys.argv[1])\n"
-        "from subject import apply\n"
         "class Hidden(unittest.TestCase):\n"
         f"{checks}\n"
-        "r = unittest.TextTestRunner().run("
+        "with contextlib.redirect_stdout(sys.stderr):\n"
+        "    r = unittest.TextTestRunner().run("
         "unittest.defaultTestLoader.loadTestsFromTestCase(Hidden))\n"
         "print(json.dumps([r.testsRun, len(r.errors)+len(r.failures)+len(r.skipped)]))\n",
         encoding="utf-8",
@@ -196,7 +200,16 @@ def _grade(directory, project, examples):
         timeout=15,
         check=True,
     )
-    ran, failed = json.loads(result.stdout)
+    counts = json.loads(result.stdout)
+    if (
+        not isinstance(counts, list)
+        or len(counts) != 2
+        or not all(type(n) is int for n in counts)
+        or counts[0] != len(examples)
+        or not 0 <= counts[1] <= counts[0]
+    ):
+        raise ValueError("Invalid external judge receipt")
+    ran, failed = counts
     return {"hidden_run": ran, "hidden_passed": ran - failed}
 
 
