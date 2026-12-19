@@ -220,9 +220,10 @@ def test_custom_pytest_discovery_requires_new_approval_even_on_an_unchanged_reru
         ("conftest.py", "def pytest_collection_modifyitems(items): pass\n"),
     ],
 )
-def test_custom_pytest_files_cannot_change_while_awaiting_approval(work, name, content):
+@pytest.mark.parametrize("inherited", [False, True])
+def test_custom_pytest_files_cannot_change_while_awaiting_approval(work, name, content, inherited):
     app, root, _ = work
-    (root / name).write_text(content)
+    ((root.parent if inherited else root) / name).write_text(content)
     check = root / "check_csv.py"
     check.write_text("def test_csv(): assert 0\n")
 
@@ -234,6 +235,40 @@ def test_custom_pytest_files_cannot_change_while_awaiting_approval(work, name, c
     with pytest.raises(ValueError, match="测试范围已变化"):
         native_chat.run_tests(
             root, "pytest", change, threading.Event(), app.settings.read(), collect_cases=True
+        )
+
+
+def test_inherited_pytest_discovery_runs_once_and_rechecks_ancestor_config(work, monkeypatch):
+    app, root, _ = work
+    for variable in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        monkeypatch.delenv(variable, raising=False)
+    config = root.parent / "pytest.ini"
+    config.write_text("[pytest]\npython_files = check_*.py\n")
+    (root / "check_csv.py").write_text("def test_csv(): assert True\n")
+
+    def approve_once(offer):
+        assert offer.kind is None
+        return True
+
+    result = native_chat.run_tests(
+        root, "pytest", approve_once, threading.Event(), app.settings.read(), collect_cases=True
+    )
+    assert result["outcome"] == "passed"
+    assert len(result["cases"]) == 1
+    assert result["cases"][0]["test"].endswith("check_csv.py::test_csv")
+
+    def change_config(offer):
+        config.write_text("[pytest]\npython_files = test_*.py check_*.py\n")
+        return approve_once(offer)
+
+    with pytest.raises(ValueError, match="测试范围已变化"):
+        native_chat.run_tests(
+            root,
+            "pytest",
+            change_config,
+            threading.Event(),
+            app.settings.read(),
+            collect_cases=True,
         )
 
 

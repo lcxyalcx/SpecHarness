@@ -51,7 +51,7 @@ Try giving the agent a testable request.
 
 **Auto-check code → Auto** is on by default for project chats. An independent agent turns up to eight requirements into Python tests for normal inputs, boundaries, invalid inputs and behavior to preserve. For a bug fix it runs the tests before editing. If a bug does not reproduce, the agent can add counterexamples once. If the evidence is still missing, the workbench asks for a failing example before coding.
 
-Open **Outputs → Checks** to compare each scenario before and after edits. The workbench can try two repairs. A single failing assertion with a passing project suite keeps normal routing. Repeated failures, regressions or execution errors trigger the large model. [Check modes](docs/guide.md#automatic-acceptance-checks) · [CSV example](assets/specharness-acceptance.png) · [Earlier four-arm study](docs/delivery-ablation.md)
+Open **Outputs → Checks** to compare each scenario before and after edits. The workbench can try two repairs. A single failing assertion keeps normal routing when the project suite passes and no behavior regressed. Multiple failed scenarios, regressions, execution errors or a second repair trigger the large model. [Check modes](docs/guide.md#automatic-acceptance-checks) · [CSV example](assets/specharness-acceptance.png) · [Earlier four-arm study](docs/delivery-ablation.md)
 
 In this scripted CSV example, the first two checks missed the bug. The added counterexample failed on the original code and passed after the second repair.
 

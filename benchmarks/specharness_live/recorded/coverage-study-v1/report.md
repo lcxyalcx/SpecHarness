@@ -6,7 +6,7 @@ Approvals are simulated. Times include the workbench and tests, excluding the ex
 
 C checks after editing. D also checks the original program. E adds scenarios. F can request one additional set of counterexamples.
 
-Recorded 128/128 trials. Complete sets include 128 trials. All settled estimates total USD 0.653685.
+Recorded 128/128 trials. Complete sets include 128 trials. All settled estimates total USD 0.771074.
 
 ## Functional
 
@@ -19,10 +19,10 @@ Recorded 128/128 trials. Complete sets include 128 trials. All settled estimates
 
 | Arm | USD | USD/delivery | Mean s | Median s | Judge s | Actions | Actions/task | Edit / baseline / independent / suite | Deny / stop | Blocked |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| C | 0.122990 | 0.008785 | 1.084 | 0.858 | 0.137 | 112 | 3.73 | 36 / 0 / 38 / 38 | 0 / 0 | 0 |
-| D | 0.125690 | 0.013966 | 1.571 | 1.393 | 0.158 | 142 | 4.73 | 36 / 30 / 38 / 38 | 0 / 0 | 0 |
-| E | 0.176083 | 0.009268 | 1.949 | 1.922 | 0.146 | 177 | 5.90 | 45 / 30 / 51 / 51 | 0 / 0 | 0 |
-| F | 0.204996 | 0.008913 | 2.071 | 2.015 | 0.146 | 193 | 6.43 | 46 / 37 / 55 / 55 | 0 / 0 | 0 |
+| C | 0.122990 | 0.008785 | 1.175 | 0.936 | 0.153 | 112 | 3.73 | 36 / 0 / 38 / 38 | 0 / 0 | 0 |
+| D | 0.125690 | 0.013966 | 1.547 | 1.280 | 0.152 | 142 | 4.73 | 36 / 30 / 38 / 38 | 0 / 0 | 0 |
+| E | 0.234778 | 0.012357 | 1.912 | 1.944 | 0.141 | 177 | 5.90 | 45 / 30 / 51 / 51 | 0 / 0 | 0 |
+| F | 0.263690 | 0.011465 | 2.049 | 1.973 | 0.137 | 193 | 6.43 | 46 / 37 / 55 / 55 | 0 / 0 | 0 |
 
 ## Controls
 
@@ -35,10 +35,10 @@ Recorded 128/128 trials. Complete sets include 128 trials. All settled estimates
 
 | Arm | USD | USD/delivery | Mean s | Median s | Judge s | Actions | Actions/task | Edit / baseline / independent / suite | Deny / stop | Blocked |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| C | 0.005201 | N/A | 0.075 | 0.075 | 0.146 | 2 | 1.00 | 0 / 0 / 0 / 0 | 1 / 1 | 0 |
-| D | 0.005381 | N/A | 0.428 | 0.428 | 0.133 | 4 | 2.00 | 0 / 2 / 0 / 0 | 1 / 1 | 0 |
-| E | 0.006673 | N/A | 0.485 | 0.485 | 0.138 | 4 | 2.00 | 0 / 2 / 0 / 0 | 1 / 1 | 0 |
-| F | 0.006673 | N/A | 0.487 | 0.487 | 0.143 | 4 | 2.00 | 0 / 2 / 0 / 0 | 1 / 1 | 0 |
+| C | 0.005201 | N/A | 0.074 | 0.074 | 0.136 | 2 | 1.00 | 0 / 0 / 0 / 0 | 1 / 1 | 0 |
+| D | 0.005381 | N/A | 0.435 | 0.435 | 0.127 | 4 | 2.00 | 0 / 2 / 0 / 0 | 1 / 1 | 0 |
+| E | 0.006673 | N/A | 0.451 | 0.451 | 0.154 | 4 | 2.00 | 0 / 2 / 0 / 0 | 1 / 1 | 0 |
+| F | 0.006673 | N/A | 0.483 | 0.483 | 0.134 | 4 | 2.00 | 0 / 2 / 0 / 0 | 1 / 1 | 0 |
 
 ## Paired outcomes
 

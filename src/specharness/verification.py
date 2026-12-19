@@ -12,6 +12,33 @@ _DISCOVERY_OPTIONS = re.compile(
 )
 
 
+def _pytest_ancestors(root):
+    from .delivery import _CONFIG
+
+    # An attached subdirectory can inherit pytest settings and hooks from a
+    # larger checkout. Probe only known names, without reading outside the project.
+    found = {}
+    for parent in root.parents:
+        for name in _CONFIG:
+            path = parent / name
+            try:
+                info = path.stat()
+            except FileNotFoundError:
+                continue
+            except OSError as error:
+                # Unknown discovery rules cannot authorize unattended reruns.
+                found[path] = ("unknown", error.errno)
+            else:
+                found[path] = (
+                    info.st_dev,
+                    info.st_ino,
+                    info.st_size,
+                    info.st_mtime_ns,
+                    info.st_ctime_ns,
+                )
+    return found
+
+
 def _suite_scope(root, runner):
     from .delivery import _is_test, _snapshot
 
@@ -21,12 +48,17 @@ def _suite_scope(root, runner):
     files = _snapshot(root, configs=configs)
     if configs is not None:
         options = (os.getenv("PYTEST_ADDOPTS"), os.getenv("PYTEST_PLUGINS"))
-        if any(options) or any(
-            path.name == "conftest.py" or data is None or _DISCOVERY_OPTIONS.search(data)
-            for path, data in configs.items()
+        inherited = _pytest_ancestors(root)
+        if (
+            inherited
+            or any(options)
+            or any(
+                path.name == "conftest.py" or data is None or _DISCOVERY_OPTIONS.search(data)
+                for path, data in configs.items()
+            )
         ):
             # Even one-time approval must match the files present when it was offered.
-            return None, (files, options)
+            return None, (files, options, inherited)
     return "suite", {name: digest for name, digest in files.items() if _is_test(Path(name))}
 
 
