@@ -2,11 +2,16 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**A local workspace for coding agents.** Attach a project, ask for a fix and review the diff before the agent writes it. SpecHarness chooses a model at each step. You can replay a run to see why the model changed, what the tools returned and how much each call was estimated to cost.
+**SpecHarness is a local workspace for coding agents.** Watch a small model draft a change and a large model review selected edits. Approve the diff, then see whether the tests that reproduced the bug now pass.
 
 [🚀 Quick start](#quick-start) · [🧭 Routing](#routing) · [📖 User guide](docs/guide.md) · [📊 Study results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [📦 Downloads](#downloads)
 
-![A new chat with a project picker, task templates and routing preferences](assets/specharness-workbench.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/specharness-replay.png">
+  <img alt="Offline replay from reading the tests to correcting triple(n) and running the suite" src="assets/specharness-demo.webp" width="100%">
+</picture>
+
+**10 seconds from the offline demo.** The reviewer keeps `double(n)` and changes just one line in `triple(n)`. [Inspect the code change in a still image](assets/specharness-replay.png)
 
 <a name="quick-start"></a>
 
@@ -23,9 +28,7 @@ uv run --locked specharness
 
 Open [the workspace](http://127.0.0.1:18765/) and choose **Chat → Offline demo**. The seven-step demo uses scripted responses, simulated prices and a temporary project. You can try it without an API key. English is the default. Select **中文** in the navigation bar to switch languages.
 
-🎬 **Pause at step 2.** The small model drafts two functions. Both multiply by two. The reviewer leaves `double(n)` alone and changes `triple(n)` to return `n * 3` before the file is written. This is how Draft-Verifier handles a local error.
-
-![The replay shows the reviewer correcting one section of the draft at step 2](assets/specharness-replay.png)
+🎬 **Select step 2** to compare the draft with the reviewer’s correction. Jump to **step 5** for the test result. With a step selected, use ← and → to move through the replay. The player starts paused when your device requests reduced motion.
 
 ## 🗂️ Work on your own project
 
@@ -42,11 +45,15 @@ Try giving the agent a testable request.
 
 > Fix the CSV parser. Keep the empty field in `a,,c` and preserve the trailing field in `a,b,`. Verify both with pytest.
 
+![Scripted workspace with a draft CSV request and other tasks running, waiting for approval and queued](assets/specharness-workbench.png)
+
 ### From bug report to verified change
 
 **Auto-check code → Auto** is on by default for project chats. An independent agent turns up to eight requirements into Python tests for normal inputs, boundaries, invalid inputs and behavior to preserve. For a bug fix it runs the tests before editing. If a bug does not reproduce, the agent can add counterexamples once. If the evidence is still missing, the workbench asks for a failing example before coding.
 
 Open **Outputs → Checks** to compare each scenario before and after edits. The workbench can try two repairs. A single failing assertion with a passing project suite keeps normal routing. Repeated failures, regressions or execution errors trigger the large model. [Check modes](docs/guide.md#automatic-acceptance-checks) · [CSV example](assets/specharness-acceptance.png) · [Earlier four-arm study](docs/delivery-ablation.md)
+
+In this scripted CSV example, the first two checks missed the bug. The added counterexample failed on the original code and passed after the second repair.
 
 ![Scripted CSV example with the added counterexample and both repair decisions](assets/specharness-scenarios.png)
 
@@ -69,6 +76,13 @@ The workspace runs on your machine. Live providers may receive prompts, file con
 ## 🧭 How a step gets routed
 
 The main agent manages context, runs tools and tracks task state. Within the **SpecHarness Router**, **task-level routing** chooses the starting model for a new request. **Step-level routing** applies from the first step onward. Even when the small model starts, the large model can review its draft.
+
+In **Overview**, select a route on the diagram or its bar to filter the activity heatmap. Select it again to see all steps.
+
+![Seven steps split between four small-model calls, two reviews and one takeover](assets/specharness-routing.png)
+
+<details>
+<summary>Follow a request through both routing stages</summary>
 
 ```mermaid
 flowchart TD
@@ -99,6 +113,8 @@ flowchart TD
     context -->|Next step| agent
 ```
 
+</details>
+
 **Choosing the starting model.** By default, SpecHarness classifies the new request by task type, complexity and estimated step count. If the host marks the step as high risk, the router skips classification and sends it directly to the large model.
 
 In **Model settings → Routing → Task routing**, choose **Local rules** (default), **Small model (LLM)** or **Off**. Local rules work in English and Chinese without an extra model call. The LLM option adds one potentially billable call per assessment and falls back to local rules if classification fails. [How to check the first step](docs/guide.md#choose-the-starting-model)
@@ -113,7 +129,7 @@ A subagent investigates files in a separate context using read-only tools. It sk
 | **Review** | The small model drafts a response. The large model checks selected sections and can accept them, correct them or take over the step. |
 | **Takeover** | The large model can open a complex task or take over when an action is risky, tools fail repeatedly or the agent lacks evidence. |
 
-**Balanced** follows the saved routing settings. **Quality** sends every draft section for review. **Economy** skips some optional reviews. All three keep the same approval requirements. [Routing overview](assets/specharness-routing.png) · [Preference details](docs/guide.md#make-and-verify-a-change)
+**Balanced** follows the saved routing settings. **Quality** sends every draft section for review. **Economy** skips some optional reviews. All three keep the same approval requirements. [Preference details](docs/guide.md#make-and-verify-a-change)
 
 ## 📊 When does switching models help?
 
@@ -132,7 +148,7 @@ When the sixth step gathered new evidence and the subagent had read file content
 | Small only | 23/24 | $0.00200 | 9.40 s |
 | Large only | 22/24 | $0.01065 | 7.64 s |
 
-**Small only** tied for the most passes at the lowest cost. **Adaptive** passed one fewer trial than **Fixed per subagent** and cost 7.4% more per pass. Estimates include failed trials. Under **Paired outcomes**, select **Fixed wins** to inspect the two cases where only the fixed strategy passed.
+**Small only** tied for the most passes at the lowest cost. **Adaptive** passed one fewer trial than **Fixed per subagent** and cost 7.4% more per pass. Estimates include failed trials. Under **Paired outcomes**, select **Fixed wins** to inspect the two cases where only the fixed strategy passed. Select any cell in the matrix to inspect that pair of runs.
 
 ![Adaptive and Fixed per subagent compared on the same 24 task and round pairs](assets/specharness-measured.png)
 

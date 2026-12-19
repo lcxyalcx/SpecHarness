@@ -56,6 +56,7 @@ for asset, mime in {
     "chat.css": "text/css",
     "chat.js": "text/javascript",
     "tasks.js": "text/javascript",
+    "studio.css": "text/css",
     "chat-router.js": "text/javascript",
     "chat-router.css": "text/css",
     "motion.css": "text/css",

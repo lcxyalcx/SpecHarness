@@ -3,15 +3,15 @@
   const { t } = window.SpecI18n;
 
   const lanes = [
-    {id:"weak", label:t("Small model", "小模型直出"), face:"DIRECT", color:"#aa502b", pale:"#f7d4a0",
+    {id:"weak", label:t("Small model", "小模型直出"), face:"DIRECT", color:"#b9481d", pale:"#ffce8b",
       info:t("The small model handles routine work like reading files.", "读取文件等简单操作，可以直接交给小模型。"),
       socket:[112,108], route:"M272 147 237 164H210L153 135H133L112 124",
       point:-151, glyph:"M2 -9 -7 1h5l-1 8 10-12H1z"},
-    {id:"review", label:t("Review", "大模型审核"), face:t("VERIFY", "REVIEW"), color:"#387557", pale:"#c2e3b4",
+    {id:"review", label:t("Review", "大模型审核"), face:"VERIFY", color:"#12775f", pale:"#9de8cd",
       info:t("The small model drafts a response. The large model checks selected parts and fixes errors.", "小模型先起草，大模型复核选中的片段，只修改有问题的地方。"),
       socket:[535,56], route:"M374 136 407 117H437L485 89H508L535 74",
       point:-35, glyph:"M-6 -5h10v9H-6z M-1 -8h9v8"},
-    {id:"strong", label:t("Takeover", "大模型接手"), face:"EXPERT", color:"#75568c", pale:"#e4c9f4",
+    {id:"strong", label:t("Takeover", "大模型接手"), face:"EXPERT", color:"#7651a0", pale:"#e1c7ff",
       info:t("The large model can start complex tasks, handle risky steps or take over after repeated tool failures.", "大模型可以处理复杂任务的首步、高风险操作，也能在工具连续出错后接手。"),
       socket:[540,165], route:"M389 158 414 172H438L471 191H509L540 181",
       point:33, glyph:"m0 -8 8 4v8l-8 4-8-4v-8z M-8 -4 0 0l8-4 M0 0v8"}
@@ -56,10 +56,20 @@
     ].map(d=>path(d,"#af9e83",.85)).join("");
     const vias=[[226,98],[258,177],[282,62],[418,51],[449,137],[542,153],[156,182],[202,84],[388,73],[458,188]]
       .map(([x,y])=>ellipse(x,y,2.2,1.4,"#fff9ea",'stroke="#aa9470" stroke-width=".85"')).join("");
-    return ellipse(325,132,291,98,"url(#@aura)")+
+    return '<g class="ri-ground" pointer-events="none">'+ellipse(325,132,291,98,"url(#@aura)")+
       '<g mask="url(#@field)"><path d="M0 12h650v220H0z" fill="url(#@mesh)"/>'+ghost+vias+
       ellipse(322,149,128,62,"none",'stroke="#b7ac93" stroke-width=".75" stroke-dasharray="1 4"')+
-      ellipse(322,149,118,57,"none",'stroke="#b7ac93" stroke-width=".65" stroke-dasharray="40 6 3 6"')+'</g>';
+      ellipse(322,149,118,57,"none",'stroke="#b7ac93" stroke-width=".65" stroke-dasharray="40 6 3 6"')+'</g></g>';
+  }
+  function orbit() {
+    // Rotate inside a flattened plane so the light follows the dial's perspective.
+    const arcs=lanes.map((lane,i)=>'<g transform="rotate('+(120*i)+')">'+
+      path("M-125 0A125 125 0 0 1-62.5 -108.25",lane.color,1.2,'opacity=".54"')+
+      '<circle cx="-62.5" cy="-108.25" r="8" fill="'+lane.color+'" opacity=".15"/>'+
+      '<circle cx="-62.5" cy="-108.25" r="4" fill="'+lane.color+'" stroke="#fffefa" stroke-width="1.4"/></g>').join("");
+    return '<g transform="translate(322 109) scale(1 .44)" class="ri-orbit" pointer-events="none">'+
+      '<circle r="125" fill="none" stroke="#af8963" stroke-opacity=".38" stroke-width=".85" stroke-dasharray="2 6"/>'+
+      '<g class="ri-orbit-track">'+arcs+'</g></g>';
   }
   function traces(lane) {
     // All layers share a phase and a 68-unit cycle on a normalised 100-unit path.
@@ -86,6 +96,7 @@
       ellipse(x,y+4,87,48,'url(#@glow-'+lane.id+')','class="ri-aura" pointer-events="none"')+
       ellipse(x+3,y+19,29,9,"#695037",'opacity=".25" filter="url(#@soft)"')+
       ellipse(x,y+9,34,17,"none",'class="ri-port-halo" stroke="'+outline+'" stroke-width="1.05" stroke-dasharray="2.5 3.5"')+
+      ellipse(x,y+8,35,17,"none",'class="ri-ping" stroke="'+outline+'" stroke-width="1.5" pointer-events="none"')+
       band(x,y+10,28,11,5,"url(#@rim)")+
       ellipse(x,y+10,28,11,"#dfdac8",'stroke="#827d6b" stroke-width=".85"')+fin+
       band(x,y+6,24,10,4,"url(#@dark)")+
@@ -170,7 +181,7 @@
     return '<g class="ri-branch" data-branch="'+lane.id+'">'+traces(lane)+socket(lane)+'</g>';
   }
   function scene() {
-    return '<svg class="ri-scene" viewBox="0 12 650 211" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">'+defs()+field()+
+    return '<svg class="ri-scene" viewBox="0 12 650 211" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">'+defs()+field()+orbit()+
       lanes.map(branch).join("")+router()+'</svg>';
   }
   function button(lane) {
@@ -187,7 +198,7 @@
       if(!this.hasChildNodes()){
         const id="ri-"+(++serial)+"-";
         const art=scene().replaceAll("@",id);
-        this.innerHTML='<div class="ri-frame" role="group" aria-label=t("Select a route to see how the models work together", "选择一条路径，了解模型如何分工")>'+art+'<div class="ri-choices">'+lanes.map(button).join("")+'</div></div><div class="ri-readout" aria-live="polite" aria-atomic="true"></div>';
+        this.innerHTML='<div class="ri-frame" role="group">'+art+'<div class="ri-choices">'+lanes.map(button).join("")+'</div></div><div class="ri-readout" aria-live="polite" aria-atomic="true"></div>';
       }
       this.configureMode();
       this.life?.abort();
@@ -213,6 +224,19 @@
         this.activate(lanes[n].id,false);
       },options);
       this.motion=matchMedia("(prefers-reduced-motion: reduce)");
+      const frame=this.querySelector(".ri-frame");
+      frame.addEventListener("pointermove",event=>{
+        if(event.pointerType!=="mouse" || !this.hasAttribute("data-moving"))return;
+        const bounds=frame.getBoundingClientRect();
+        const x=(event.clientX-bounds.left)/bounds.width-.5;
+        const y=(event.clientY-bounds.top)/bounds.height-.5;
+        frame.style.setProperty("--tilt-x",(-y*8).toFixed(1)+"deg");
+        frame.style.setProperty("--tilt-y",(x*10).toFixed(1)+"deg");
+        frame.style.setProperty("--shift",(x*-18).toFixed(1)+"px");
+      },options);
+      frame.addEventListener("pointerleave",()=>{
+        for(const p of ["--tilt-x","--tilt-y","--shift"])frame.style.removeProperty(p);
+      },options);
       this.motion.addEventListener("change",()=>this.syncMotion(),options);
       document.addEventListener("visibilitychange",()=>this.syncMotion(),options);
       this.observer?.disconnect();

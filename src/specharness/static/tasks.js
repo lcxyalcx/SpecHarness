@@ -9,16 +9,16 @@
       const el=document.createElement("dialog");
       el.className="task-dialog "+name;
       el.setAttribute("aria-labelledby",name+"-title");
-      el.innerHTML=`<div class="chat-dialog-head"><h2 id="${name}-title">${title}</h2>
+      el.innerHTML=`<div class="chat-dialog-head"><h2 id="${name}-title">${icon(name==="task-queue"?"activity":"pen")}${title}</h2>
         <button class="chat-quiet" aria-label="${t("Close","关闭")}">${icon("close")}</button></div>${body}`;
       el.querySelector(".chat-quiet").onclick=()=>el.close();
       find(".chat-layout").append(el);
       return el;
     }
     const queueDialog=dialog("task-queue",tasksTitle,`
-      <p>${t("Run up to three tasks at once, including tasks awaiting approval. Tasks in the same or nested folders run one at a time.",
-        "最多并行 3 个任务，待确认的任务也占用名额。同一项目或上下级目录的任务按顺序执行。")}</p>
-      <div class="task-load"><strong></strong><span></span></div><div class="slot-meter" aria-hidden="true"></div>
+      <div class="task-capacity"><div class="task-load"><strong></strong><span></span></div><div class="slot-meter" aria-hidden="true"></div>
+      <p>${t("Tasks awaiting approval keep their slot. Tasks in the same or nested folders run one at a time.",
+        "待确认的任务占用并行名额。同一目录或上下级目录中的任务依次执行。")}</p></div>
       <div class="task-list"></div><p role="alert"></p>
       <button class="btn primary" data-start>${icon("plus")}${t("Start another chat","新建对话")}</button>`);
     const list=queueDialog.querySelector(".task-list"),queueError=queueDialog.querySelector("[role=alert]");
@@ -45,17 +45,20 @@
       if(key===queueKey)return;
       queueKey=key;
       find(".chat-background b").textContent=rows.length;
+      find(".chat-background").dataset.busy=String(rows.length>0);
       queueDialog.querySelector(".task-load strong").textContent=t(`${running.length} of 3 slots in use`,`使用中 ${running.length}/3`);
       queueDialog.querySelector(".task-load span").textContent=t(`${waiting.length} queued`,`排队中 ${waiting.length}`);
       queueDialog.querySelector(".slot-meter").innerHTML=[0,1,2].map(i=>
-        `<i data-state="${running[i]?.status || "free"}"></i>`).join("");
+        `<i data-state="${esc(running[i]?.status || "free")}"></i>`).join("");
       const focus=list.contains(document.activeElement)?document.activeElement:null;
       list.innerHTML=rows.map(c=>{
         const queued=c.status==="queued";
         const action=queued?t("Cancel","取消排队"):t("Stop","停止");
-        const status=queued?[labels.queued,c.queue_position,queueReason(c)].filter(Boolean).join(" · "):labels[c.status];
-        return `<div data-task-state="${c.status}">
+        const status=queued?[labels.queued,c.queue_position,queueReason(c)].filter(Boolean).join(" · "):
+          c.status==="waiting"?t("Approval needed","待确认"):labels[c.status];
+        return `<div data-task-state="${esc(c.status)}">
           <a href="#chat/${encodeURIComponent(c.id)}">
+            <i>${icon(queued?"history":c.status==="waiting"?"shield":"activity")}</i>
             <span>${esc(status)}</span><strong>${esc(c.title)}</strong><small>${esc(c.project || t("General chat","普通对话"))}</small>
           </a><button data-stop-task="${esc(c.id)}" aria-label="${esc(action+" · "+c.title)}">${action}</button></div>`;
       }).join("") || `<p>${t("No active tasks. Start another chat to submit a task.","暂无进行中的任务。新建对话即可提交任务。")}</p>`;
@@ -67,9 +70,9 @@
 
     const notes=dialog("project-notes",notesTitle,`
       <p class="notes-project"></p>
-      <p>${t("Saved locally for this project. When enabled, all notes go to the coding agent with your next message only. Independent checks ignore them.",
-        "记忆仅保存在本机，与此项目的其他会话共享。勾选后，全部记忆只随下一条消息发给编码 Agent。独立验收不使用这些记忆。")}</p>
-      <label class="notes-use"><input type="checkbox">${t("Include notes in my next message","下一条消息使用项目记忆")}</label>
+      <p>${t("Notes stay on this device until you include them in a message. Only the coding agent receives them.",
+        "记忆保存在本机。勾选后仅随下一条消息发给编码 Agent，独立验收不会读取。")}</p>
+      <label class="notes-use"><input type="checkbox">${t("Include all notes in my next message","下一条消息使用全部项目记忆")}</label>
       <div class="notes-list"></div>
       <form><div class="note-editor"><label for="note-draft">${t("New note","新记忆")}</label>
         <textarea id="note-draft" rows="3" maxlength="400" required placeholder="${t("A project convention or a verified fix","项目约定或已验证的修复经验")}"></textarea>
@@ -97,7 +100,7 @@
       if(draft.notes && draft.notes!==key)draft.notes=null;
       if(version!==key){
         version=key;
-        noteList.innerHTML=memory.map(n=>`<div><p>${esc(n.text)}</p>
+        noteList.innerHTML=memory.map(n=>`<div>${icon("folder")}<p>${esc(n.text)}</p>
           ${chat?`<button data-remove="${esc(n.id)}">${t("Delete","删除")}</button>`:""}</div>`).join("") ||
           `<p>${t("No notes saved yet.","尚未保存项目记忆。")}</p>`;
       }

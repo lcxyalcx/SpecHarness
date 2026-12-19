@@ -15,7 +15,7 @@ Open [the workspace](http://127.0.0.1:18765/) if needed. The service stores data
 
 English is the default. Select **中文** or **English** in the navigation menu to switch. Copy unsent drafts before the page reloads.
 
-Try **Chat → Offline demo** in a new conversation. It uses scripted replies in a temporary project. No API key or model calls are needed.
+Try **Chat → Offline demo** in a new conversation. It uses scripted replies in a temporary project. No API key or model calls are needed. Select **2** to compare the draft with the corrected line, **5** for the test result and **7** for the final check. Use ← and → to step through the replay or Home and End to jump to either end. With reduced motion enabled, playback starts paused.
 
 ## Connect your models
 
@@ -58,6 +58,8 @@ SpecHarness chooses a model at each step. The large model can take over risky ac
 4. Check **Outputs → Tools** for write receipts and test results. Each runner used that turn must finish successfully with at least one passing test. Rerun tests after a later edit or if tests failed, none ran or all were skipped.
 
 Open **Run trace** for routing decisions, usage and estimated costs. Replay earlier steps in **Run history** without rerunning tools. After a task, use **Outputs → Feedback & export** to rate the outcome or download a de-identified summary.
+
+In **Overview**, switch between **Live runs** and **Offline demo**. Pick a route on the diagram or in the list of step counts to filter the activity heatmap. Pick it again to clear the filter.
 
 ### Automatic acceptance checks
 
@@ -138,7 +140,7 @@ Send `POST /v1/chat/completions` to `http://127.0.0.1:18765` with model `spechar
 **Overview → Compare strategies** makes no model calls.
 
 - **Run offline demo** compares three strategies on five scripted tasks with simulated costs. In a terminal, run `uv run --locked specharness lab --json`.
-- **View study** opens [recorded provider runs](https://github.com/lcxyalcx/SpecHarness/blob/main/benchmarks/specharness_live/recorded/2026-12-15/README.md). **Six steps** gives subagents six steps to investigate and report. **Extra summary** allows one more summary without tools if step six gathered evidence and the investigation read nonempty file contents. The [paired results](https://github.com/lcxyalcx/SpecHarness/blob/main/benchmarks/specharness_live/recorded/2026-12-15/comparison.md) cover the same 12 tasks in both versions.
+- **View study** opens [recorded provider runs](https://github.com/lcxyalcx/SpecHarness/blob/main/benchmarks/specharness_live/recorded/2026-12-15/README.md). **Six steps** gives subagents six steps to investigate and report. **Extra summary** allows one more summary without tools if step six gathered evidence and the investigation read nonempty file contents. The [paired results](https://github.com/lcxyalcx/SpecHarness/blob/main/benchmarks/specharness_live/recorded/2026-12-15/comparison.md) cover the same 12 tasks in both versions. Each column under **Paired outcomes** compares the same task and round. Use the arrow keys to preview a pair and Enter to see the two runs.
 - **Import JSON** reads reports locally. Their source is unverified.
 
 **Paid runs** use separate commands. `uv run --locked specharness lab --live --json` compares three strategies using saved endpoints. Supply keys through the CLI environment. The server's temporary keys are unavailable.

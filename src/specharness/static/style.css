@@ -30,6 +30,7 @@
   --red: #9d4039;
   --serif: "Literata", "Noto Serif SC", Georgia, "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", SimSun, serif;
   --display: var(--serif);
+  --ui: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
   --data-font: Bahnschrift, "Inter", "Segoe UI", Arial, sans-serif;
   --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
   --page-width: 1176px;

@@ -48,7 +48,7 @@ let v2, v3Requests = 0;
     const fit = async () => {
       if (en) await checkEnglish();
       const blocks = [".ev-scroll",".ev-toolbar",".ev-versions",".ev-controls",
-        ".ev-plots",".ev-choices",".ev-filters",".ev-cases"];
+        ".ev-plots",".ev-choices",".ev-map-grid",".ev-filters",".ev-cases"];
       for (const s of blocks) {
         assert(await el(s).evaluate(e=>e.scrollWidth<=e.clientWidth+1), s);
       }
@@ -84,6 +84,9 @@ let v2, v3Requests = 0;
     assert.match(await el(".ev-plots").innerText(),/20\/24.*83\.3%/s);
     assert.match(await el(".ev-plots").innerText(),/22\/24.*91\.7%/s);
     assert.deepEqual(await el(".ev-choices b").allTextContents(),["1","3","19","1"]);
+    assert.equal(await el("[data-pair]").count(),24);
+    assert.equal(await el(".ev-map-grid .adaptive.miss").count(),4);
+    assert.equal(await el(".ev-map-grid .fixed_agent.miss").count(),2);
     await fit();
     await click("[data-outcome=baseline]");
     assert.equal(await el(".ev-cases details").count(),3);
@@ -140,6 +143,20 @@ let v2, v3Requests = 0;
     assert.equal(await el(".ev-baseline").inputValue(),"fixed_agent");
     assert.equal(await el(".ev-alert").textContent(),"");
     await fit();
+    // The last pages remain reachable from the matrix with reduced motion.
+    assert.equal(await el(".ev-map-grid").evaluate(grid =>
+      grid.getAnimations({subtree:true}).length),0);
+    await el("[data-pair]").first().focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.pair),"21");
+    assert.match(await el(".ev-pair-hint").innerText(),en ? /Adaptive wins/ : /仅自适应成功/);
+    await page.keyboard.press("Enter");
+    assert.match(await el(".ev-cases details[open] summary").innerText(),/stable-rank-r2/);
+    assert(await el(".ev-cases details[open] summary").evaluate(s=>s===document.activeElement));
+    await fit();
+    await click("[data-ev=top]");
     await click("[data-version=v2]");
     await el(".ev-info").getByText(en ? /Read-only tasks v2/ : /只读任务 v2/).waitFor();
     assert.equal(v3Requests,3);

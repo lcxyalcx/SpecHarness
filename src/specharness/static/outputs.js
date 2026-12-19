@@ -127,6 +127,30 @@
     return {metrics,files,text:[metrics.map(([label,value])=>label+" "+value).join(" · "),...files].join("\n")};
   }
 
+  // A counterexample can trigger a second baseline. Count only the last receipt
+  // for each independent test in a run. Keep both receipts in the evidence.
+  function verificationSteps(data) {
+    const groups=new Map();
+    for(const item of data.items || []){
+      for(const e of item.evidence || []){
+        if(!e.independent || !Number.isInteger(e.attempt))continue;
+        if(!groups.has(e.attempt))groups.set(e.attempt,new Map());
+        groups.get(e.attempt).set(e.test,resultState(e.status));
+      }
+    }
+    if(groups.size<2)return [];
+    return [...groups.keys()].sort((a,b)=>a-b).map(index=>{
+      const outcomes=[...groups.get(index).values()];
+      const failed=outcomes.filter(s=>s==="failed").length;
+      const title=index<0?t("Before edits","修改前"):index===0?t("First edit","首次修改")
+        :t(`Repair ${index}`,`第 ${index} 轮修复`);
+      if(outcomes.includes("error"))return {title,state:"error",text:states.error};
+      if(failed)return {title,state:"failed",text:t(`${failed} failed`,`${failed} 项失败`)};
+      if(outcomes.some(s=>s!=="passed"))return {title,state:"unverified",text:states.unverified};
+      return {title,state:"passed",text:t(`${outcomes.length} passed`,`${outcomes.length} 项通过`)};
+    });
+  }
+
   function acceptanceRecord(data) {
     const mode=Object.hasOwn(modes,data.mode)?data.mode:null;
     const heading=mode?t("Delivery report","交付报告"):checksTitle;
@@ -143,7 +167,8 @@
     }
     // A project-wide failure can coexist with green results for every named requirement.
     if(phase==="complete" && (warnings.length || !items.length || passed!==items.length || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
-    const count=items.length ? t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`) : "";
+    const count=!items.length?"":mode?t(`${passed}/${items.length} checks passed`,`验收项 ${passed}/${items.length} 通过`)
+      :t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`);
     const delivery=data.delivery && finished?deliveryRecord(data.delivery):null;
     const recovery=(data.recovery || []).map(recoveryRecord);
     const totals=data.delivery?.suite_counts;
@@ -170,7 +195,8 @@
     ])].filter(Boolean).join("\n");
     const note=[t("Verified","已验证"),data.runner,...items.filter(i=>i.status==="passed").map(i=>i.text)].filter(Boolean).join(" · ")+
       (recovery.length?"\n"+[t("Repair causes","修复原因"),...new Set(recovery.map(r=>r.cause))].join(" · "):"");
-    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,note,suite:mode && suite};
+    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,note,
+      suite:mode && suite,steps:verificationSteps(data)};
   }
 
   function interventions(stats) {
@@ -261,7 +287,7 @@
         <header><span>${t("Independent tests","独立用例")}</span>${before?`<span>${t("Before","修改前")}</span>`:""}<span>${t("After","修改后")}</span></header>
         ${item.scenarios.map((s,i)=>{
           const key=item.id+"-"+i;
-          return `<details data-check="${esc(key)}" ${open.has(key)?"open":""}>
+          return `<details data-check="${esc(key)}" data-repaired="${s.before==="failed" && s.after==="passed"}" ${open.has(key)?"open":""}>
             <summary><span>${esc(s.title)}</span>${before?result(s.before):""}${result(s.after)}${icon("down")}</summary>
             <section><code>${esc(s.test)}</code>${s.code?`<code class="check-source">${esc(s.code)}</code>`:""}
               ${evidenceHTML(s.runs) || t("No test results yet.","暂无测试结果。")}</section>
@@ -276,12 +302,17 @@
       const glyph={pending:"history",passed:"check",failed:"close",unverified:"alert",error:"alert",skipped:"history"};
       target.innerHTML=`<section class="acceptance-card" data-phase="${phase}" aria-label="${heading}">
         <div class="acceptance-title" role="status">${icon("flask")}<h3>${heading}</h3><span>${record.stage}</span><strong>${esc(count)}</strong></div>
-        <div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>
         <p class="acceptance-meta">${esc(meta)}${record.suite?`<br>${esc(record.suite)}`:""}</p>
+        ${record.steps.length?`<section class="check-journey">
+          <h4>${t("Independent test results","独立用例结果")}</h4>
+          <ol>${record.steps.map(step=>`<li data-result="${step.state}">
+            <i>${icon(glyph[step.state])}</i><span>${step.title}</span><strong>${step.text}</strong>
+          </li>`).join("")}</ol></section>`
+          :`<div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>`}
         ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
         ${record.delivery?deliveryHTML(record.delivery,open):""}
         ${record.recovery.length?`<ol class="check-recovery">${record.recovery.map(r=>
-          `<li><span>${esc(r.title)}</span>${esc(r.cause)}<b data-strong="${r.escalated}">${esc(r.model)}</b></li>`).join("")}</ol>`:""}
+          `<li><span>${esc(r.title)}</span>${esc(r.cause)}<b data-strong="${r.escalated}">${icon(r.escalated?"arrow":"trace")}${esc(r.model)}</b></li>`).join("")}</ol>`:""}
         ${items.map(item=>`<details class="acceptance-item" data-check="${esc(item.id)}" data-result="${item.status}" ${open.has(String(item.id))?"open":""}>
           <summary><span class="check-state">${icon(glyph[item.status])}${states[item.status]}</span>
             <span class="check-text"><b>${esc(item.id)}</b> ${esc(item.text)}

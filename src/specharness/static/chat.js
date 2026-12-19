@@ -228,7 +228,7 @@
       const empty=t("No chats match your filters.","没找到符合条件的会话");
       const message=query ? empty : stageFilter ? t("No chats with this status.",`没有${labels[stageFilter]}的会话`)
         : t("Send a message to start your first chat.","发出第一条消息后，会话会出现在这里。");
-      content=`<div class="chat-list-empty">${icon("history")}${message}</div>`;
+      content=`<div class="chat-list-empty" ${!query && !stageFilter?"data-first":""}>${icon("history")}${message}</div>`;
     }
     const focus = document.activeElement;
     const restore = target.contains(focus) && focus.matches("a,[data-group]");
@@ -311,7 +311,8 @@
       updateRouteStrip(toggle, current.recent_routes || []);
       if (!drawer.hidden) drawer.sync(current);
     } else {
-      trace.querySelector(".chat-preview").setAttribute("aria-expanded","false");
+      const playing=find("route-replay:not([hidden])");
+      trace.querySelector(".chat-preview").setAttribute("aria-expanded",String(!!playing));
     }
   }
   function updateRouteStrip(link, steps) {
@@ -356,8 +357,8 @@
     const folder=project ? `<strong title="${esc(project)}">${esc(basename(project))}</strong>` : "";
     return `<div class="chat-welcome"><chat-route-instrument></chat-route-instrument>
       <div class="welcome-caption">
-        <h1>${project?t("Where should we start in the project?","想先看项目的哪一部分？"):t("What are you working on?","今天从哪儿开始？")}</h1>
-        <p>${project?t(`Attached ${folder}. Ask how the code works or describe what to change.`,`已绑定 ${folder}。可以问问代码怎么运行，也可以直接说要改哪里。`):t("Ask a question or attach a project to read code, edit files, and run tests.","直接提问，或绑定项目来读代码、改文件、跑测试。")}</p>
+        <h1>${project?t("What should we change?","想改进项目的哪一处？"):t("What are you working on?","今天从哪儿开始？")}</h1>
+        <p>${project?t(`Working in ${folder}. Describe what should happen and what should stay the same.`,`已绑定 ${folder}。说说期望的结果，以及哪些行为需要保留。`):t("Attach a project to review changes, run tests and verify each requirement.","绑定项目后，可以审查改动、运行测试，逐项核对交付结果。")}</p>
       </div>
       <route-replay hidden></route-replay>
     </div>`;

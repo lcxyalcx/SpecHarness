@@ -41,8 +41,13 @@ async function exercise(browser,zh){
       ])
     ]
   };
-  const requestText="在 "+project+" 执行项目测试\n修改后运行独立验收用例。\npython /tmp/run_tests.py unittest\n\n"+report.items[0].check_code;
-  const chat={id:sid,project,title,policy:"balanced",status:"idle",updated_at:1,memory:[],test_grants:[],
+  const requestText="在 "+project+" 执行项目测试\n修改后运行独立验收用例。\n"+
+    ".venv/bin/python /tmp/check/run_tests.py unittest discover -s /tmp/check -p test_specharness_delivery.py\n\n"+
+    'import unittest\nfrom reader import parse\n\nclass IndependentChecks(unittest.TestCase):\n'+
+    '    def test_ac1_3(self):\n        self.assertEqual(parse("a,,c"), ["a", "", "c"])';
+  const memory=[{id:"fixture",text:t("Keep CSV fixtures in tests/data/ and save them as UTF-8.",
+    "CSV 样本保存在 tests/data/，统一使用 UTF-8 编码。")}];
+  const chat={id:sid,project,title,policy:"balanced",status:"idle",updated_at:1,memory,test_grants:[],
     interventions:{allowed:6,denied:0,interrupted:0,confirmation_ms:8200,complete:true},
     events:[{id:1,kind:"user",text:title},{id:2,kind:"acceptance",text:"",acceptance:report},
       {id:3,kind:"tool",text:"未复现缺陷，独立验收 Agent 正在补充反例。"},
@@ -54,7 +59,9 @@ async function exercise(browser,zh){
       title:t(["Round invoice totals","Check JSON exports","Parse quoted CSV rows"][i],["调整发票舍入规则","验证 JSON 导出","解析带引号的 CSV 行"][i]),
       status:i===1?"waiting":"running"}))
   ];
+  const capture=process.env.README_SHOTS==="1";
   const calls=[],errors=[],page=await browser.newPage({viewport:{width:1280,height:864},reducedMotion:"reduce",
+    deviceScaleFactor:capture?2:1,
     permissions:["clipboard-write","clipboard-read"]});
   page.on("pageerror",e=>errors.push(e.message));
   page.setDefaultTimeout(5000);
@@ -109,10 +116,26 @@ async function exercise(browser,zh){
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     await Promise.allSettled(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));
   });
-  async function shot(name){
-    if(!process.env.SHOTS)return;
+  async function shot(name,selector){
+    if(!capture && !process.env.SHOTS)return;
+    const previous=page.viewportSize();
+    await page.setViewportSize({width:1280,height:1780});
+    await page.mouse.move(0,0);
+    const target=loc(selector);
     await wait();
-    await page.screenshot({path:"outputs/acceptance-qa/"+name+"-"+lang+".png",animations:"disabled"});
+    await target.evaluate(el=>el.scrollIntoView({block:"center"}));
+    await wait();
+    const clip=await target.boundingBox(),pad=12;
+    assert.ok(await target.evaluate(el=>{
+      const {x,width,top,bottom}=el.getBoundingClientRect();
+      return [top+2,bottom-2].every(y=>el.contains(document.elementFromPoint(x+width/2,y)));
+    }),name+" should fit without clipping");
+    const path=capture?"assets/"+(zh?"zh-CN/":"")+"specharness-"+name+".png":
+      "outputs/acceptance-qa/"+name+"-"+lang+".png";
+    await page.screenshot({path,animations:"disabled",clip:{x:clip.x-pad,y:clip.y-pad,
+      width:clip.width+pad*2,height:clip.height+pad*2}});
+    await page.setViewportSize(previous);
+    await wait();
   }
   const fits=async (...selectors)=>{
     await wait();
@@ -132,15 +155,22 @@ async function exercise(browser,zh){
     await click(".chat-background");
     assert.match(await text(".task-load"),/3/);
     assert.match(await text("[data-task-state=queued]"),t(/free slot/,/空闲执行/));
-    await shot("background");
+    await shot("background",".task-queue");
     await page.keyboard.press("Escape");
+    const inline=".chat-stream .acceptance-card";
+    assert.equal(await text(inline+" .acceptance-title strong"),t("2/2 checks passed","验收项 2/2 通过"));
+    assert.deepEqual(await loc(inline+" .check-journey strong").allTextContents(),
+      zh?["1 项失败","1 项失败","1 项失败","4 项通过"]:["1 failed","1 failed","1 failed","4 passed"]);
+    await click(inline+" [data-check=AC1] > summary");
+    await shot("scenarios",inline);
+    await click(inline+" [data-check=AC1-2] summary");
+    await shot("acceptance",inline);
     await click(".chat-outputs");
     await click("[data-category=acceptance]");
     const ac=".output-checks [data-check=AC1]";
     await click(ac+" > summary");
     assert.equal(await loc(ac+" .check-scenarios details").count(),3);
     assert.match(await text(ac),t(/Counterexample.*Added after first run/,/反例.*补充验证/));
-    await shot("scenarios");
     await click(ac+" [data-check=AC1-2] summary");
     assert.match(await text(ac),t(/Before edits · Run 2/,/修改前 · 第 2 次/));
     assert.match(await text(ac),/AssertionError/);
@@ -155,10 +185,11 @@ async function exercise(browser,zh){
     assert.ok(draft.includes(report.items[0].text));
     assert.doesNotMatch(draft,/AssertionError|self.assertEqual|from reader/);
     assert.equal(calls.length,0);
-    await shot("notes");
+    await click(".notes-use input");
+    await shot("notes",".project-notes");
     await loc("#note-draft").fill(draft+" <img src=x>");
     await click(".project-notes [type=submit]");
-    await loc(".notes-list [data-remove]").waitFor();
+    await loc(".notes-list [data-remove]").nth(1).waitFor();
     assert.equal(await loc(".notes-list img").count(),0);
     assert.equal(await loc(".notes-use input").isChecked(),false);
     await fits(".project-notes",".notes-actions");
@@ -173,7 +204,7 @@ async function exercise(browser,zh){
     assert.deepEqual(calls.at(-1).payload.memory_ids,chat.memory.map(n=>n.id));
     assert.match(await text(".chat-scope"),t(/same independent test script.*code may change/,/同一独立测试脚本.*代码可能不同/));
     await fits(".chat-permission",".chat-approval");
-    await shot("approval");
+    await shot("approval",".chat-permission");
     await click("[data-answer=task]");
     await loc(".chat-grants").waitFor();
     assert.deepEqual(calls.at(-1).payload,{allow:true,scope:"task"});
@@ -193,9 +224,12 @@ async function exercise(browser,zh){
     await loc(".chat-permission-result").waitFor();
     assert.deepEqual(calls.at(-1).payload,{allow:true});
     await click(".chat-notes");
-    await click(".notes-list [data-remove]");
-    await click(".notes-list [data-remove]");
-    await loc(".notes-list [data-remove]").waitFor({state:"detached"});
+    for(const index of [1,0]){
+      const remove=loc(".notes-list [data-remove]").nth(index);
+      await remove.click();
+      await remove.click();
+      await remove.waitFor({state:"detached"});
+    }
     assert.equal(chat.memory.length,0);
     await click("[data-done]");
     await click(".open-chat-side");
