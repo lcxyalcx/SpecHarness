@@ -52,29 +52,54 @@ _INSTRUCTION = (
 )
 
 
-def _calls(source):
-    return [
-        node
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and not (isinstance(node.func, ast.Attribute) and node.func.attr.startswith("assert"))
-    ]
+def _call_keys(source):
+    """Compare project calls across validated test bodies without importing the project."""
+    targets, values = {}, {}
 
+    def target(node):
+        if isinstance(node, ast.Name):
+            return targets.get(node.id, node.id)
+        if isinstance(node, ast.Attribute):
+            return f"{target(node.value)}.{node.attr}"
+        return ast.dump(node)
 
-def _call_key(call):
     def literal(node):
+        if isinstance(node, ast.Name) and node.id in values:
+            return values[node.id]
         try:
             # The same typed input can be written as 10, +10 or 0xa.
             return repr(ast.literal_eval(node))
         except (ValueError, TypeError):
-            # Original acceptance tests can also use local variables or nested calls.
+            # Never evaluate a project expression to infer the value of its result.
             return ast.dump(node)
 
-    return (
-        ast.dump(call.func),
-        tuple(map(literal, call.args)),
-        tuple(sorted((arg.arg, literal(arg.value)) for arg in call.keywords)),
-    )
+    for statement in ast.parse(source).body:
+        if isinstance(statement, ast.ImportFrom):
+            for alias in statement.names:
+                targets[alias.asname or alias.name] = f"{statement.module}.{alias.name}"
+        elif isinstance(statement, ast.Import):
+            for alias in statement.names:
+                root = alias.name.split(".")[0]
+                targets[alias.asname or root] = alias.name if alias.asname else root
+        elif isinstance(statement, ast.Assign):
+            name = statement.targets[0].id
+            values[name] = literal(statement.value)
+            targets[name] = target(statement.value)
+        for call in ast.walk(statement):
+            if not isinstance(call, ast.Call):
+                continue
+            func, args = call.func, call.args
+            if (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "self"
+            ):
+                # The context-manager form has its own nested project call.
+                if func.attr != "assertRaises" or len(args) < 2:
+                    continue
+                func, args = args[1], args[2:]
+            kwargs = tuple(sorted((arg.arg, literal(arg.value)) for arg in call.keywords))
+            yield target(func), tuple(map(literal, args)), kwargs
 
 
 def _check_source(source, examples, used):
@@ -95,14 +120,14 @@ def _check_source(source, examples, used):
     for arg in [*call.args, *(kw.value for kw in call.keywords)]:
         ast.literal_eval(arg)
     # Rewriting an expected value, comments or whitespace isn't a new input.
-    request = _call_key(call)
+    request = next(_call_keys(source))
     if request in used:
         raise ValueError("Duplicate challenge")
     bindings = {ast.dump(node) for node in imports}
     for example in examples:
         if not bindings <= {ast.dump(node) for node in ast.parse(example).body}:
             continue
-        if any(ast.dump(c.func) == ast.dump(call.func) for c in _calls(example)):
+        if any(key[0] == request[0] for key in _call_keys(example)):
             used.add(request)
             return
     raise ValueError("Challenge uses unknown API")
@@ -139,10 +164,10 @@ def design(app, sid, stopped, prompt, items, scenarios):
     if bool(tests) == bool(question):
         raise ValueError("Inconsistent challenge response")
     used = {
-        _call_key(call)
+        key
         for examples in data["examples"].values()
         for source in examples
-        for call in _calls(source)
+        for key in _call_keys(source)
     }
     for test in tests:
         _check_source(test["source"], data["examples"][test["id"]], used)

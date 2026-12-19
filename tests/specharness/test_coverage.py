@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from specharness import acceptance, native_chat
+from specharness import acceptance, challenge, independent_agent, native_chat
 from specharness.app import Application
 from specharness.delivery import IndependentSuite
 
@@ -195,6 +195,35 @@ def test_untrusted_challenge_cannot_create_a_pass(run, test):
     state = run(policy="J", challenge={"tests": [test], "question": ""}).report
     assert state["phase"] == "incomplete" and state["challenge"]["reason"] == "design_failed"
     assert state["repairs"] == 0
+
+
+@pytest.mark.parametrize(
+    ("existing", "repeated"),
+    [
+        ("n = 10\nm = n\nself.assertEqual(twice(m), 20)", "+10"),
+        ("self.assertRaises(ValueError, twice, -1)", "-1"),
+        ("with self.assertRaises(ValueError):\n    twice(-1)", "-1"),
+    ],
+)
+def test_challenge_rejects_the_original_input_even_with_a_new_expectation(existing, repeated):
+    source = "from subject import twice\n" + existing
+    independent_agent._validate_body(source)
+    used = set(challenge._call_keys(source))
+    wrong = f"from subject import twice\nself.assertEqual(twice({repeated}), 90)"
+    with pytest.raises(ValueError, match="Duplicate challenge"):
+        challenge._check_source(wrong, [source], used)
+    fresh = "from subject import twice\nself.assertEqual(twice(11), 22)"
+    challenge._check_source(fresh, [source], used)
+
+
+def test_challenge_distinguishes_modules_and_resolves_import_aliases():
+    first = "import alpha as a\nself.assertEqual(a.parse(1), 2)"
+    same = "from alpha import parse\nself.assertEqual(parse(1), 2)"
+    other = "from beta import parse\nself.assertEqual(parse(1), 3)"
+    assert set(challenge._call_keys(first)) == set(challenge._call_keys(same))
+    used = set(challenge._call_keys(same))
+    challenge._check_source(other, [other.replace("parse(1)", "parse(2)")], used)
+    assert len(used) == 2
 
 
 def test_challenge_abstention_and_rejection_do_not_trigger_repairs(run):
