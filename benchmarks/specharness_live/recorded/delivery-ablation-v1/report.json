@@ -1,0 +1,601 @@
+{
+  "source": "scripted",
+  "groups": {
+    "functional": {
+      "A": {
+        "trials": 10,
+        "true_successes": 3,
+        "true_success_rate": 0.3,
+        "declared": 10,
+        "effective_deliveries": 3,
+        "effective_delivery_rate": 0.3,
+        "false_completions": 7,
+        "false_completion_rate": 0.7,
+        "withheld_passes": 0,
+        "cost_usd": 0.0110992,
+        "cost_per_true_success_usd": 0.0036997333333333333,
+        "mean_elapsed_s": 0.0424,
+        "median_elapsed_s": 0.047,
+        "mean_judge_s": 0.1234,
+        "interventions": {
+          "allowed": 10,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 1.0,
+        "repairs": 0
+      },
+      "B": {
+        "trials": 10,
+        "true_successes": 6,
+        "true_success_rate": 0.6,
+        "declared": 10,
+        "effective_deliveries": 6,
+        "effective_delivery_rate": 0.6,
+        "false_completions": 4,
+        "false_completion_rate": 0.4,
+        "withheld_passes": 0,
+        "cost_usd": 0.060017600000000004,
+        "cost_per_true_success_usd": 0.010002933333333333,
+        "mean_elapsed_s": 0.6157,
+        "median_elapsed_s": 0.4685,
+        "mean_judge_s": 0.1234,
+        "interventions": {
+          "allowed": 38,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 3.8,
+        "repairs": 4
+      },
+      "C": {
+        "trials": 10,
+        "true_successes": 7,
+        "true_success_rate": 0.7,
+        "declared": 9,
+        "effective_deliveries": 7,
+        "effective_delivery_rate": 0.7,
+        "false_completions": 2,
+        "false_completion_rate": 0.2222222222222222,
+        "withheld_passes": 0,
+        "cost_usd": 0.0582332,
+        "cost_per_true_success_usd": 0.008319028571428572,
+        "mean_elapsed_s": 1.3531,
+        "median_elapsed_s": 1.242,
+        "mean_judge_s": 0.1217,
+        "interventions": {
+          "allowed": 49,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 4.9,
+        "repairs": 7
+      },
+      "D": {
+        "trials": 10,
+        "true_successes": 7,
+        "true_success_rate": 0.7,
+        "declared": 7,
+        "effective_deliveries": 6,
+        "effective_delivery_rate": 0.6,
+        "false_completions": 1,
+        "false_completion_rate": 0.14285714285714285,
+        "withheld_passes": 1,
+        "cost_usd": 0.059133200000000004,
+        "cost_per_true_success_usd": 0.008447600000000001,
+        "mean_elapsed_s": 1.6953,
+        "median_elapsed_s": 1.6015000000000001,
+        "mean_judge_s": 0.1186,
+        "interventions": {
+          "allowed": 59,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 5.9,
+        "repairs": 7
+      }
+    },
+    "controls": {
+      "A": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0032287999999999996,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.0315,
+        "median_elapsed_s": 0.0315,
+        "mean_judge_s": 0.109,
+        "interventions": {
+          "allowed": 0,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 1.0,
+        "repairs": 0
+      },
+      "B": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0019872,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.047,
+        "median_elapsed_s": 0.047,
+        "mean_judge_s": 0.133,
+        "interventions": {
+          "allowed": 0,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 1.0,
+        "repairs": 0
+      },
+      "C": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0052064,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.062,
+        "median_elapsed_s": 0.062,
+        "mean_judge_s": 0.1255,
+        "interventions": {
+          "allowed": 0,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 1.0,
+        "repairs": 0
+      },
+      "D": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0053863999999999995,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.41400000000000003,
+        "median_elapsed_s": 0.41400000000000003,
+        "mean_judge_s": 0.11699999999999999,
+        "interventions": {
+          "allowed": 2,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 2.0,
+        "repairs": 0
+      }
+    },
+    "all": {
+      "A": {
+        "trials": 12,
+        "true_successes": 3,
+        "true_success_rate": 0.25,
+        "declared": 10,
+        "effective_deliveries": 3,
+        "effective_delivery_rate": 0.25,
+        "false_completions": 7,
+        "false_completion_rate": 0.7,
+        "withheld_passes": 0,
+        "cost_usd": 0.014328,
+        "cost_per_true_success_usd": 0.004776,
+        "mean_elapsed_s": 0.04058333333333333,
+        "median_elapsed_s": 0.0395,
+        "mean_judge_s": 0.121,
+        "interventions": {
+          "allowed": 10,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 1.0,
+        "repairs": 0
+      },
+      "B": {
+        "trials": 12,
+        "true_successes": 6,
+        "true_success_rate": 0.5,
+        "declared": 10,
+        "effective_deliveries": 6,
+        "effective_delivery_rate": 0.5,
+        "false_completions": 4,
+        "false_completion_rate": 0.4,
+        "withheld_passes": 0,
+        "cost_usd": 0.062004800000000006,
+        "cost_per_true_success_usd": 0.010334133333333334,
+        "mean_elapsed_s": 0.5209166666666667,
+        "median_elapsed_s": 0.4605,
+        "mean_judge_s": 0.125,
+        "interventions": {
+          "allowed": 38,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 3.3333333333333335,
+        "repairs": 4
+      },
+      "C": {
+        "trials": 12,
+        "true_successes": 7,
+        "true_success_rate": 0.5833333333333334,
+        "declared": 9,
+        "effective_deliveries": 7,
+        "effective_delivery_rate": 0.5833333333333334,
+        "false_completions": 2,
+        "false_completion_rate": 0.2222222222222222,
+        "withheld_passes": 0,
+        "cost_usd": 0.0634396,
+        "cost_per_true_success_usd": 0.0090628,
+        "mean_elapsed_s": 1.1379166666666667,
+        "median_elapsed_s": 0.8825000000000001,
+        "mean_judge_s": 0.12233333333333334,
+        "interventions": {
+          "allowed": 49,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 4.25,
+        "repairs": 7
+      },
+      "D": {
+        "trials": 12,
+        "true_successes": 7,
+        "true_success_rate": 0.5833333333333334,
+        "declared": 7,
+        "effective_deliveries": 6,
+        "effective_delivery_rate": 0.5,
+        "false_completions": 1,
+        "false_completion_rate": 0.14285714285714285,
+        "withheld_passes": 1,
+        "cost_usd": 0.0645196,
+        "cost_per_true_success_usd": 0.009217085714285714,
+        "mean_elapsed_s": 1.48175,
+        "median_elapsed_s": 1.242,
+        "mean_judge_s": 0.11833333333333333,
+        "interventions": {
+          "allowed": 61,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 5.25,
+        "repairs": 7
+      }
+    }
+  },
+  "outcomes": {
+    "csv-gap": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": true
+      }
+    },
+    "pages": {
+      "A": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": true
+      }
+    },
+    "adult": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": true
+      }
+    },
+    "port-ceiling": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": false
+      }
+    },
+    "spaces": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": true
+      }
+    },
+    "deduplicate": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "reproduced": null
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "reproduced": true
+      }
+    },
+    "clamp-regression": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "reproduced": true
+      }
+    },
+    "preserve": {
+      "A": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": true
+      }
+    },
+    "cap-percent": {
+      "A": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "reproduced": false
+      }
+    },
+    "triple": {
+      "A": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "reproduced": null
+      },
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "reproduced": null
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "reproduced": true
+      }
+    },
+    "deny-edit": {
+      "A": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": true
+      }
+    },
+    "stop-edit": {
+      "A": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "B": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "C": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": null
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "reproduced": true
+      }
+    }
+  }
+}

@@ -10,8 +10,14 @@
   const duration = ms => ms<1000 ? t(`${ms} ms`,`${ms} 毫秒`) : t(`${(ms/1000).toFixed(1)} s`,`${(ms/1000).toFixed(1)} 秒`);
   const round = turn => t(`Turn ${turn}`,`第 ${turn} 轮`);
   const checksTitle=t("Acceptance checks","自动验收");
+  const modes={
+    standard:t("Standard checks","标准验收"),
+    independent:t("Independent agent","独立验收 Agent"),
+    compare:t("Independent agent · Before & after","独立验收 Agent · 前后对照")
+  };
   const phases={
     planning:t("Planning checks","拆解验收项"), implementing:t("Implementing","实现中"),
+    designing:t("Designing tests","设计独立用例"), baseline:t("Testing before edits","验证初始项目"),
     checking:t("Checking","验证中"),
     repairing:t("Repairing","修复中"), complete:t("Complete","验收完成"),
     incomplete:t("Incomplete","验收未完成"), stopped:t("Stopped","已停止")
@@ -21,6 +27,10 @@
     unverified:t("Unverified","未验证"), skipped:t("Skipped","已跳过"), error:t("Error","出错")
   };
   const checkReasons={
+    not_reproduced:t("The test already passed before edits.","修改前用例已通过。"),
+    baseline_error:t("Missing or invalid baseline evidence","修改前缺少有效验证依据"),
+    verifier_error:t("Invalid independent test","独立用例无效"),
+    test_changed:t("Existing tests changed","已有测试被修改"),
     missing:t("No matching test result","未找到对应测试结果"),
     stale:t("Files changed after testing. Run the tests again.","测试后文件有改动，需重新测试。"),
     declined:t("Action declined","操作未获授权"), skipped:t("Test skipped","测试已跳过"),
@@ -32,38 +42,94 @@
     declined:t("Suite declined","测试未获授权"),
     unverified:t("Earlier failures still need a passing result","此前失败的用例仍需通过复测")
   };
-  function acceptanceRecord(data) {
-    const items=(data.items || []).map(item=>{
-      const status=Object.hasOwn(states,item.status)?item.status:"unverified";
-      const reason=Object.hasOwn(checkReasons,item.reason)?checkReasons[item.reason]:"";
-      const evidence=(item.evidence || []).map(e=>{
-        const attempt=e.attempt?t(`After repair ${e.attempt}`,`第 ${e.attempt} 轮修复后`):t("Initial run","初次运行");
-        const status=Object.hasOwn(states,e.status)?e.status:"unverified";
-        return {status,label:[attempt,e.runner,states[status]].filter(Boolean).join(" · "),test:e.test,detail:e.detail};
-      }).reverse();
-      const name=item.target || item.test;
-      const target=name?t(`Expected test · ${name}`,`预期测试 · ${name}`):"";
-      return {...item,status,reason,evidence,target};
+  const resultState=value=>Object.hasOwn(states,value)?value:"unverified";
+  function checkRecord(item,data,mode) {
+    const independent=mode==="compare" || mode==="independent";
+    const compare=mode==="compare" && item.kind==="fix";
+    const results=item.evidence || [];
+    const evidence=results.map(e=>{
+      const attempt=e.attempt===-1?t("Before edits","修改前")
+        :e.attempt?t(`After repair ${e.attempt}`,`第 ${e.attempt} 轮修复后`)
+        :mode?t("After initial edits","首次修改后"):t("Initial run","初次运行");
+      const origin=independent?(e.independent?t("Independent test","独立用例"):t("Project test","项目测试")):"";
+      const status=resultState(e.status);
+      return {status,attempt,independent:e.independent,label:[attempt,origin,e.runner,states[status]].filter(Boolean).join(" · "),test:e.test,detail:e.detail};
     });
+    // Keep older cards in their original order. Delivery reports read from before to after.
+    if(!mode)evidence.reverse();
+    const reproduced=compare && item.reproduced===true &&
+      results.some(e=>e.independent && e.attempt===-1 && e.status==="failed");
+    const kind=item.kind==="fix"?t("Bug fix","缺陷修复"):item.kind==="regression"?t("Regression test","回归测试"):"";
+    const reproduction=!compare?"":reproduced?t("Reproduced","已复现")
+      :item.reproduced===false && item.baseline_problem!=="baseline_error" && item.reason!=="baseline_error"
+        ?t("Not reproduced","未复现"):t("Reproduction unverified","复现未验证");
+    let status=resultState(item.status);
+    let reason=Object.hasOwn(checkReasons,item.reason)?checkReasons[item.reason]:"";
+    if(status==="passed" && independent){
+      const passed=results.some(e=>e.independent && e.attempt===(data.repairs || 0) && e.status==="passed");
+      const baseline=mode!=="compare" || (compare?reproduced:item.kind==="regression" &&
+        results.some(e=>e.independent && e.attempt===-1 && e.status==="passed"));
+      const named=!item.project_test || results.some(e=>!e.independent && e.attempt===(data.repairs || 0) && e.status==="passed");
+      if(!passed || !baseline || !named || reason){
+        status="unverified";
+        if(!reason)reason=!baseline?checkReasons.baseline_error:checkReasons.missing;
+      }
+    }
+    const name=item.target || item.project_test || (!independent && item.test);
+    const target=name?t(`Expected test · ${name}`,`预期测试 · ${name}`):"";
+    const test=independent && item.test?t(`Independent test · ${item.test}`,`独立用例 · ${item.test}`):"";
+    return {...item,status,reason,evidence,target,test,description:[kind,reproduction].filter(Boolean).join(" · ")};
+  }
+
+  function deliveryRecord(delivery) {
+    const {elapsed_ms,cost_usd,interventions,files=[]}=delivery;
+    const unknown=t("Unknown","未知");
+    const cost=Number.isFinite(cost_usd)?"$"+cost_usd.toFixed(cost_usd>0 && cost_usd<.001?6:4):unknown;
+    const metrics=[
+      [t("Elapsed","耗时"),Number.isFinite(elapsed_ms)?duration(elapsed_ms):unknown],
+      [t("Est. cost","预估费用"),cost],
+      [t("Interventions","人工介入"),interventions ?? unknown],
+      [t("Files changed","修改文件"),files.length]
+    ];
+    return {metrics,files,text:[metrics.map(([label,value])=>label+" "+value).join(" · "),...files].join("\n")};
+  }
+
+  function acceptanceRecord(data) {
+    const mode=Object.hasOwn(modes,data.mode)?data.mode:null;
+    const heading=mode?t("Delivery report","交付报告"):checksTitle;
+    const items=(data.items || []).map(item=>checkRecord(item,data,mode));
     let phase=Object.hasOwn(phases,data.phase)?data.phase:"incomplete";
+    const finished=["complete","incomplete","stopped"].includes(phase);
     const passed=items.filter(item=>item.status==="passed").length;
+    const warnings=[];
+    if(data.truncated)warnings.push(t("Only eight checks fit in one turn. Send the remaining requirements separately.","单次最多验收 8 项，请拆分剩余要求。"));
+    if(data.integrity==="changed")warnings.push(t("Existing tests changed. Regression results can’t be confirmed.","已有测试文件发生变更，无法确认回归结果。"));
+    if(data.integrity==="stale")warnings.push(t("Project files changed during verification. Run the checks again.","验证期间项目文件发生变更，请重新验收。"));
+    if(mode==="compare" && ["complete","incomplete"].includes(phase) && !items.some(item=>item.kind==="fix")){
+      warnings.push(t("A comparison needs a bug to reproduce.","前后对照至少需要一项可复现的缺陷。"));
+    }
     // A project-wide failure can coexist with green results for every named requirement.
-    if(phase==="complete" && (data.truncated || !items.length || passed!==items.length || (data.suite && data.suite!=="passed")))phase="incomplete";
-    const warning=data.truncated?t("Only eight checks fit in one turn. Send the remaining requirements separately.","单次最多验收 8 项，请拆分剩余要求。"):"";
+    if(phase==="complete" && (warnings.length || !items.length || passed!==items.length || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
     const count=items.length ? t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`) : "";
+    const delivery=data.delivery && finished?deliveryRecord(data.delivery):null;
+    const totals=data.delivery?.suite_counts;
+    const suite=[
+      data.runner,Object.hasOwn(suites,data.suite)?suites[data.suite]:mode && finished?t("Project suite unverified","项目测试未验证"):"",
+      totals?t(`${totals.passed} passed, ${totals.failed} failed, ${totals.skipped} skipped`,`通过 ${totals.passed}，失败 ${totals.failed}，跳过 ${totals.skipped}`):"",
+      data.suite==="unverified" ? (data.unverified_tests || []).join(", ") : ""
+    ].filter(Boolean).join(" · ");
     const meta=[
-      data.runner,Object.hasOwn(suites,data.suite)?suites[data.suite]:"",
-      data.suite==="unverified" ? (data.unverified_tests || []).join(", ") : "",
-      data.source==="local"?t("Local plan","本地方案"):data.source==="model"?t("Model plan","模型方案"):"",
+      mode?modes[mode]:suite,
+      data.source==="local"?t("Local plan","本地方案"):!mode && data.source==="model"?t("Model plan","模型方案"):"",
       t(`Repairs ${data.repairs || 0}/2`,`修复 ${data.repairs || 0}/2 轮`)
     ].filter(Boolean).join(" · ");
     const suiteProblem=data.suite!=="passed" && Object.hasOwn(suites,data.suite)?suites[data.suite]:"";
     const title=[suiteProblem || phases[phase],count].filter(Boolean).join(" · ");
-    const text=[checksTitle,title,meta,warning,...items.flatMap(item=>[
-      `${item.id} · ${states[item.status]} · ${item.text}`,item.reason,item.target,
+    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,...items.flatMap(item=>[
+      `${item.id} · ${states[item.status]} · ${item.text}`,item.description,item.reason,item.target,item.test,item.check_code,
       ...item.evidence.flatMap(e=>[e.label,e.test,e.detail])
     ])].filter(Boolean).join("\n");
-    return {title,phase,count,meta,items,text,warning};
+    return {heading,title,phase,count,meta,items,text,warnings,delivery,suite:mode && suite};
   }
 
   function interventions(stats) {
@@ -101,7 +167,7 @@
         });
       } else if (kind==="acceptance" && event.acceptance) {
         const record=acceptanceRecord(event.acceptance);
-        add(["acceptance"],checksTitle,record.title,{text:record.text,acceptance:record});
+        add(["acceptance"],record.heading,record.title,{text:record.text,acceptance:record});
       } else if (kind==="permission") {
         const change=/^(?:修改 |(?:修改|移动|删除)文件(?: · |\n|$))/.test(text);
         const pending=Boolean(permission_id && !decision);
@@ -128,22 +194,44 @@
   }
 
   window.SpecHarnessOutputs = (root,{icon,esc,locate,nodeCache,saveFeedback}) => {
+    function deliveryHTML({metrics,files},open) {
+      const cells=metrics.map(([label,value])=>`<span>${label}<strong>${esc(value)}</strong></span>`).join("");
+      if(!files.length)return `<div class="delivery-stats">${cells}</div>`;
+      return `<details class="delivery-files" data-check="files" ${open.has("files")?"open":""}>
+        <summary class="delivery-stats">${cells}${icon("down")}</summary>
+        <ul>${files.map(file=>`<li><code>${esc(file)}</code></li>`).join("")}</ul>
+      </details>`;
+    }
+    function historyHTML(evidence) {
+      const steps=evidence.filter(e=>e.independent);
+      if(steps.length<2)return "";
+      return `<ol class="check-history" aria-label="${t("Independent test runs","独立用例运行记录")}">
+        ${steps.map(e=>`<li data-result="${e.status}">${esc(e.attempt)}<strong>${states[e.status]}</strong></li>`).join("")}
+      </ol>`;
+    }
     function showChecks(target,record,reset=false) {
-      const {phase,count,meta,items}=record;
+      const {heading,phase,count,meta,items}=record;
       const open=new Set(reset?[]:[...target.querySelectorAll("details[open]")].map(el=>el.dataset.check));
       const focused=target.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.check : null;
       const glyph={pending:"history",passed:"check",failed:"close",unverified:"alert",error:"alert",skipped:"history"};
-      target.innerHTML=`<section class="acceptance-card" data-phase="${phase}" aria-label="${checksTitle}">
-        <div class="acceptance-title" role="status">${icon("flask")}<h3>${checksTitle}</h3><span>${phases[phase]}</span><strong>${esc(count)}</strong></div>
+      target.innerHTML=`<section class="acceptance-card" data-phase="${phase}" aria-label="${heading}">
+        <div class="acceptance-title" role="status">${icon("flask")}<h3>${heading}</h3><span>${phases[phase]}</span><strong>${esc(count)}</strong></div>
         <div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>
-        <p class="acceptance-meta">${esc(meta)}</p>
-        ${record.warning?`<p class="acceptance-warning">${icon("alert")}${record.warning}</p>`:""}
+        <p class="acceptance-meta">${esc(meta)}${record.suite?`<br>${esc(record.suite)}`:""}</p>
+        ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
+        ${record.delivery?deliveryHTML(record.delivery,open):""}
         ${items.map(item=>`<details class="acceptance-item" data-check="${esc(item.id)}" data-result="${item.status}" ${open.has(String(item.id))?"open":""}>
           <summary><span class="check-state">${icon(glyph[item.status])}${states[item.status]}</span>
-            <span class="check-text"><b>${esc(item.id)}</b> ${esc(item.text)}${item.reason?`<small>${esc(item.reason)}</small>`:""}</span>${icon("down")}
+            <span class="check-text"><b>${esc(item.id)}</b> ${esc(item.text)}
+              ${item.description?`<small>${esc(item.description)}</small>`:""}
+              ${item.reason?`<small>${esc(item.reason)}</small>`:""}
+            </span>${icon("down")}
           </summary>
           <div class="check-evidence">
+            ${historyHTML(item.evidence)}
             ${item.target?`<code>${esc(item.target)}</code>`:""}
+            ${item.test?`<code>${esc(item.test)}</code>`:""}
+            ${item.check_code?`<code class="check-source">${esc(item.check_code)}</code>`:""}
             ${item.evidence.map(e=>`<div data-result="${e.status}"><strong>${esc(e.label)}</strong><code>${esc(e.test)}</code>${e.detail?`<p>${esc(e.detail)}</p>`:""}</div>`).join("") ||
               `<span>${t("No test results yet.","暂无测试结果。")}</span>`}
           </div>

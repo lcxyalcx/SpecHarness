@@ -80,6 +80,16 @@
     ["用户拒绝了此次测试，未执行。","The test request was denied. No tests ran."],
     ["自动验收未完成，请查看各项验证依据。","Acceptance checks are incomplete. Review the evidence for each requirement."],
     ["自动验收选项必须为布尔值。","The automatic check setting must be true or false."],
+    ["请选择有效的验收方式。","Choose a valid verification mode."],
+    ["独立验收 Agent 正在设计用例。","The independent agent is designing tests."],
+    ["正在运行修改前的独立验收用例。","Running independent tests before edits."],
+    ["正在运行修改后的独立验收用例。","Running independent tests after edits."],
+    ["修改前运行独立验收用例。","Run independent tests before edits."],
+    ["修改后运行独立验收用例。","Run independent tests after edits."],
+    ["独立验收用例生成失败。","Couldn’t generate independent tests."],
+    ["已有测试文件发生变更，无法确认回归结果。","Existing tests changed. Regression results can’t be confirmed."],
+    ["验证期间项目文件发生变更，请重新验收。","Project files changed during verification. Run the checks again."],
+    ["未能获取有效的独立验收回执。","No valid independent test results were received."],
     ["自动验收最多支持 8 项，请拆分剩余要求。","Only eight checks fit in one turn. Send the remaining requirements separately."],
     ["本轮验收测试由工作台执行。","The workbench runs the acceptance tests for this turn."],
     ["正在运行验收测试 · pytest","Running acceptance tests · pytest"],
@@ -211,7 +221,9 @@
     const testApproval=/^在 .+ 执行项目测试$/.test(lines[0]);
     lines[0]=systemLine(lines[0]);
     if (testReport && lines.length>2) lines[2]=lines[2].split(/ (?=跳过 \d+ 个用例。$)/).map(systemLine).join(" ");
-    if (testApproval && lines[2]==="运行全部测试并记录每个用例的结果，用于逐项验收。") lines[2]=systemLine(lines[2]);
+    if (testApproval && ["运行全部测试并记录每个用例的结果，用于逐项验收。","修改前运行独立验收用例。","修改后运行独立验收用例。"].includes(lines[2])) {
+      lines[2]=systemLine(lines[2]);
+    }
     return lines.join("");
   }
   window.SpecI18n = Object.freeze({t, en, locale, systemText});

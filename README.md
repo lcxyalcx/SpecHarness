@@ -42,7 +42,9 @@ Try giving the agent a testable request.
 
 > Fix the CSV parser. Keep the empty field in `a,,c` and preserve the trailing field in `a,b,`. Verify both with pytest.
 
-**Auto-check code** is on by default for project chats. For coding requests, one extra small-model call extracts up to eight checks. Approve the proposed edits and Python test runs. In **Outputs → Checks**, expand a requirement to compare its initial test result with the results after up to two repair attempts. [How checks work](docs/guide.md#automatic-acceptance-checks) · [CSV test results before and after a fix](assets/specharness-acceptance.png)
+**Auto-check code** is on by default for project chats. In **Auto**, an independent agent designs Python tests before the first edit. For bug fixes, **Before & after** requires each bug to reproduce first. Other coding tasks use **Independent** checks after edits. Choose **Standard** to rely on project tests alone.
+
+Review up to eight checks and approve each edit and test run separately. Open **Outputs → Checks** for the delivery report, including evidence from up to two repair rounds. [How checks work](docs/guide.md#automatic-acceptance-checks) · [CSV test results before and after a fix](assets/specharness-acceptance.png) · [Scripted offline comparison](docs/delivery-ablation.md)
 
 The workspace runs on your machine. Live providers may receive prompts, file contents and tool results. Connection tests and live chats can incur charges. Approved tests run project code locally. [Model setup and permissions](docs/guide.md#connect-your-models)
 
