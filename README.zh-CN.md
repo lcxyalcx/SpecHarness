@@ -57,6 +57,17 @@ uv run --locked specharness
 
 ![离线 CSV 示例，展示补充反例、修改前后结果和两轮修复的模型选择](assets/zh-CN/specharness-scenarios.png)
 
+### 修复卡住时怎么办？
+
+绑定项目并开启独立验收后，展开 **失败恢复 · F**。默认 F 最多修复两轮。G 检测到停滞后交还用户，H 会先让独立 Agent 分析失败原因，I 还会制定替代方案。如果一次修复引入回归且没有修好原问题，I 可以在你单独确认差异后恢复较优版本。检查点只覆盖内置工具可核对的单个已有 Python 文件。诊断和规划可能增加模型费用。
+
+<details>
+<summary>查看一次 CSV 修复如何从两个失败恢复到全部通过</summary>
+
+![离线示例中第一轮修复破坏了带引号字段，用户批准恢复后，第二轮按替代方案修复了两个场景](assets/zh-CN/specharness-recovery.png)
+
+</details>
+
 | 对话入口 | 可以做什么 |
 | --- | --- |
 | [本轮授权](assets/zh-CN/specharness-approval.png) | 独立用例和项目测试分别授权，同一轮可自动复跑。随时撤销后续授权，文件修改仍须逐次确认。 |
@@ -161,6 +172,24 @@ flowchart TD
 [首步路由消融实验](docs/routing-ablation.md)另选 9 道多文件题和 3 道常规对照题，固定逐步路由，对比 `off`、`local`、`llm`。可先用离线脚本验证流程，再决定是否运行付费实测。
 
 [研究设计与结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [逐题变化](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [分题型编码结果](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [未通过的检查](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
+
+### 哪种策略能救回停滞任务？
+
+[12 个多文件项目](benchmarks/specharness_live/recorded/recovery-study-v1/report.md)和 [2 个仓库历史缺陷](benchmarks/specharness_live/recorded/recovery-repo-v1/report.md)分别配对运行 F、G、H、I，共 56 个离线试次。每次都执行真实文件修改、独立验收和外部隐藏测试。模型回复、授权和用量由脚本模拟。有效交付要求隐藏测试全部通过且工作台确认完成。
+
+| 策略 | 多文件项目有效交付 | 误报 / 完成声明 | 每次有效交付模拟费用 | 仓库回放有效交付 |
+| --- | ---: | ---: | ---: | ---: |
+| F 常规修复 | 5/12 | 1/6 | $0.042762 | 1/2 |
+| G 检测停滞 | 4/12 | 1/5 | $0.038179 | 1/2 |
+| H 增加独立诊断 | 7/12 | 1/8 | $0.035966 | 2/2 |
+| I 增加重规划和检查点恢复 | 10/12 | 1/11 | $0.027324 | 2/2 |
+
+G 在 `parking-pass` 上过早停止。I 在两题上经模拟授权恢复了较优版本，四组都漏掉 `voucher-tiers`。脚本预设了修复候选，结果无法外推到真实模型。[实验设计、实测限制和运行命令](docs/recovery-study.md)
+
+```sh
+uv run --offline --locked python benchmarks/specharness_live/run_recovery_study.py outputs/recovery-demo
+uv run --offline --locked python benchmarks/specharness_live/run_repo_recovery.py outputs/repo-replay
+```
 
 ## 💻 终端与 API
 

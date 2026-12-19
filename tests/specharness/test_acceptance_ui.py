@@ -11,7 +11,9 @@ from specharness.app import Application, Handler, WorkbenchServer
 
 
 @pytest.mark.skipif(os.environ.get("SPECHARNESS_BROWSER") != "1", reason="requires Playwright")
-@pytest.mark.parametrize("script", ["test_acceptance_ui.cjs", "test_tasks_ui.cjs"])
+@pytest.mark.parametrize(
+    "script", ["test_acceptance_ui.cjs", "test_tasks_ui.cjs", "test_recovery_ui.cjs"]
+)
 def test_acceptance_ui(tmp_path, monkeypatch, script):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr("specharness.app.provider_client", lambda *_: pytest.fail("provider"))

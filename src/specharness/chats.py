@@ -16,6 +16,7 @@ from uuid import uuid4
 from . import acceptance as checks
 from .acceptance_plan import eligible
 from .opencode import executable
+from .recovery import POLICIES as RECOVERY_POLICIES
 from .verification import Verification
 
 POLICIES = ("quality", "balanced", "cost")
@@ -41,8 +42,11 @@ def now():
 
 
 class Turn:
-    def __init__(self, policy, acceptance, acceptance_mode, project, runtime, prompt, port):
+    def __init__(
+        self, policy, acceptance, acceptance_mode, project, runtime, prompt, port, recovery_policy
+    ):
         self.policy = policy
+        self.recovery_policy = recovery_policy
         self.acceptance = acceptance
         self.acceptance_mode = acceptance_mode
         self.stopped = threading.Event()
@@ -480,11 +484,16 @@ class Chats:
         *,
         acceptance=False,
         acceptance_mode="standard",
+        recovery_policy="F",
         use_memory=False,
         memory_ids=None,
     ):
         if not isinstance(acceptance, bool):
             raise ChatError(400, "自动验收选项必须为布尔值。")
+        if recovery_policy not in RECOVERY_POLICIES:
+            raise ChatError(400, "请选择有效的修复策略。")
+        if recovery_policy != "F" and (not acceptance or acceptance_mode == "standard"):
+            raise ChatError(400, "智能恢复需要启用独立验收。")
         if not isinstance(use_memory, bool):
             raise ChatError(400, "项目记忆选项必须为布尔值。")
         if acceptance_mode not in (
@@ -516,6 +525,8 @@ class Chats:
                     return self.detail(sid)
                 if sid in self.active:
                     raise ChatError(409, "请等待当前回复结束。")
+                if recovery_policy != "F" and not row["project"]:
+                    raise ChatError(400, "智能恢复需要启用独立验收。")
                 if use_memory and not row["project"]:
                     raise ChatError(400, "请先绑定本机项目。")
                 if sum(t.queued for t in self.active.values()) >= MAX_QUEUED:
@@ -548,6 +559,7 @@ class Chats:
                 row["runtime"],
                 text,
                 port,
+                recovery_policy,
             )
             turn.memory = {note["id"]: note["text"] for note in notes}
             self.app.stores["live"].register_session(sid)
@@ -804,6 +816,7 @@ class Chats:
                     turn.stopped,
                     publish,
                     mode=turn.acceptance_mode,
+                    recovery_policy=turn.recovery_policy,
                 )
             else:
                 run_agent(prompt, emit, ask, 0)

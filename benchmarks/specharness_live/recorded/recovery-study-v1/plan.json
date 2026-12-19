@@ -1,0 +1,297 @@
+{
+  "suite": "recovery-study-v1",
+  "source": "scripted",
+  "arms": [
+    "F",
+    "G",
+    "H",
+    "I"
+  ],
+  "cases": [
+    "stock-cartons",
+    "mail-alias",
+    "parcel-breaks",
+    "ticket-bucket",
+    "parking-pass",
+    "release-track",
+    "invoice-credit",
+    "region-rules",
+    "image-chunks",
+    "path-root",
+    "voucher-tiers",
+    "journal-key"
+  ],
+  "rounds": 1,
+  "schedule": [
+    [
+      1,
+      "stock-cartons",
+      "F"
+    ],
+    [
+      1,
+      "stock-cartons",
+      "G"
+    ],
+    [
+      1,
+      "stock-cartons",
+      "H"
+    ],
+    [
+      1,
+      "stock-cartons",
+      "I"
+    ],
+    [
+      1,
+      "mail-alias",
+      "G"
+    ],
+    [
+      1,
+      "mail-alias",
+      "H"
+    ],
+    [
+      1,
+      "mail-alias",
+      "I"
+    ],
+    [
+      1,
+      "mail-alias",
+      "F"
+    ],
+    [
+      1,
+      "parcel-breaks",
+      "H"
+    ],
+    [
+      1,
+      "parcel-breaks",
+      "I"
+    ],
+    [
+      1,
+      "parcel-breaks",
+      "F"
+    ],
+    [
+      1,
+      "parcel-breaks",
+      "G"
+    ],
+    [
+      1,
+      "ticket-bucket",
+      "I"
+    ],
+    [
+      1,
+      "ticket-bucket",
+      "F"
+    ],
+    [
+      1,
+      "ticket-bucket",
+      "G"
+    ],
+    [
+      1,
+      "ticket-bucket",
+      "H"
+    ],
+    [
+      1,
+      "parking-pass",
+      "F"
+    ],
+    [
+      1,
+      "parking-pass",
+      "G"
+    ],
+    [
+      1,
+      "parking-pass",
+      "H"
+    ],
+    [
+      1,
+      "parking-pass",
+      "I"
+    ],
+    [
+      1,
+      "release-track",
+      "G"
+    ],
+    [
+      1,
+      "release-track",
+      "H"
+    ],
+    [
+      1,
+      "release-track",
+      "I"
+    ],
+    [
+      1,
+      "release-track",
+      "F"
+    ],
+    [
+      1,
+      "invoice-credit",
+      "H"
+    ],
+    [
+      1,
+      "invoice-credit",
+      "I"
+    ],
+    [
+      1,
+      "invoice-credit",
+      "F"
+    ],
+    [
+      1,
+      "invoice-credit",
+      "G"
+    ],
+    [
+      1,
+      "region-rules",
+      "I"
+    ],
+    [
+      1,
+      "region-rules",
+      "F"
+    ],
+    [
+      1,
+      "region-rules",
+      "G"
+    ],
+    [
+      1,
+      "region-rules",
+      "H"
+    ],
+    [
+      1,
+      "image-chunks",
+      "F"
+    ],
+    [
+      1,
+      "image-chunks",
+      "G"
+    ],
+    [
+      1,
+      "image-chunks",
+      "H"
+    ],
+    [
+      1,
+      "image-chunks",
+      "I"
+    ],
+    [
+      1,
+      "path-root",
+      "G"
+    ],
+    [
+      1,
+      "path-root",
+      "H"
+    ],
+    [
+      1,
+      "path-root",
+      "I"
+    ],
+    [
+      1,
+      "path-root",
+      "F"
+    ],
+    [
+      1,
+      "voucher-tiers",
+      "H"
+    ],
+    [
+      1,
+      "voucher-tiers",
+      "I"
+    ],
+    [
+      1,
+      "voucher-tiers",
+      "F"
+    ],
+    [
+      1,
+      "voucher-tiers",
+      "G"
+    ],
+    [
+      1,
+      "journal-key",
+      "I"
+    ],
+    [
+      1,
+      "journal-key",
+      "F"
+    ],
+    [
+      1,
+      "journal-key",
+      "G"
+    ],
+    [
+      1,
+      "journal-key",
+      "H"
+    ]
+  ],
+  "fixture_sha256": {
+    "stock-cartons": "7fb736aa16cb585bd34bfa568efa3e81ed1db47b0dd65b0a2666bf550b7be211",
+    "mail-alias": "9aa64f118f7f578ac62df7831b5c6a8c66716c2ff86f07debe1fca159f366736",
+    "parcel-breaks": "08d33436362759f71ed9ce9841c4c06a214ce082b0eca6a14ab48b5c3f3a5bae",
+    "ticket-bucket": "d627dd84e5dff1e5b44b65dd4868e4f73e41fd09cc2a596b5f9a385879cac345",
+    "parking-pass": "9d5c9bf77ccd21a9ac0fd879f5c7b40dbcd9498de161ae3876ed070b715928c0",
+    "release-track": "8871e40a521a3e923c7b918d4652a81c2157c4c33dea6c67d61c74ee7a0bea45",
+    "invoice-credit": "ab0055b3f4813f30e3c293a16a2080e5a6acb41d78421b08d929691f2880c725",
+    "region-rules": "65f3ce4484ea086f9abf811b2d10c2d4f5e1919eed828c607f4591a9988252ec",
+    "image-chunks": "92bb28161e57fd194e5ab682cd1e8c0393393f337e69e630d850536b9223aaa8",
+    "path-root": "9bdc697a53ae08db4a7f05a77b4de3ea1bfa03bf98fda2a27ffd8a17f73d973c",
+    "voucher-tiers": "477016675c45fe975494b86fcd3fca6cfb9af8571eaba256ceb1d0cda4d45661",
+    "journal-key": "9c03a42e03d18169602f3f59bf1ec08b90a4cd094fde60724ddb960444b95566"
+  },
+  "policy": "builtin / adaptive checks / local / selective / sample 0 / per-action approval",
+  "max_calls": 40,
+  "max_repairs": 2,
+  "usd_per_million": {
+    "weak": {
+      "input": 0.4,
+      "output": 1.6
+    },
+    "strong": {
+      "input": 2,
+      "output": 8
+    }
+  },
+  "usage": "ceil(compact JSON bytes / 4) per input and output",
+  "live_options": null,
+  "stop_reason": null
+}

@@ -1,5 +1,7 @@
 """Select a repair policy using structured receipts, never diagnostic prose."""
 
+POLICIES = ("F", "G", "H", "I")
+
 
 def recovery_decision(state, diagnostics, attempt):
     problems = {entry["problem"] for entry in diagnostics["outstanding"]}

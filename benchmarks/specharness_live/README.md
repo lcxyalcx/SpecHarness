@@ -1,5 +1,9 @@
 # SpecHarness 配对评测
 
+## 失败恢复与历史缺陷回放
+
+[设计、离线复现和可选实测命令](../../docs/recovery-study.md)介绍 F、G、H、I 四组的试次配对、隐藏判题和预算限制。`run_recovery_study.py` 运行 [12 个跨模块合成任务](recorded/recovery-study-v1/report.md)，`run_repo_recovery.py` 运行 [2 个仓库历史缺陷](recorded/recovery-repo-v1/report.md)。归档均使用脚本模拟模型回复与审批，两套结果分开统计。
+
 ## 多场景验收和任务授权
 
 在仓库根目录运行以下命令。第一条以脚本模拟模型，在临时 Python 项目上运行 C/D/E/F 四种策略，第二条复跑归档的 F 组并比较权限确认次数。请指定尚未创建的输出位置。

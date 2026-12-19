@@ -111,6 +111,8 @@ def test_background_submission_is_noninteractive(tmp_path, capsys, monkeypatch):
                     "--background",
                     "--checks",
                     "adaptive",
+                    "--recovery",
+                    "I",
                     "--use-memory",
                     "Fix the CSV parser",
                 ]
@@ -121,10 +123,18 @@ def test_background_submission_is_noninteractive(tmp_path, capsys, monkeypatch):
     payload = requests[-1][1]
     assert payload["acceptance"] and payload["acceptance_mode"] == "adaptive"
     assert payload["use_memory"] is True
+    assert payload["recovery_policy"] == "I"
 
 
 @pytest.mark.parametrize(
-    "option", [["--checks", "auto"], ["--use-memory"], ["--headless", "--background"]]
+    "option",
+    [
+        ["--checks", "auto"],
+        ["--use-memory"],
+        ["--headless", "--background"],
+        ["--recovery", "H"],
+        ["--checks", "standard", "--recovery", "G"],
+    ],
 )
 def test_background_options_are_validated(option):
     with pytest.raises(SystemExit, match="2"):

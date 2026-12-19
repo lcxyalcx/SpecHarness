@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 from contextlib import nullcontext
+from contextvars import ContextVar
 from pathlib import Path
 
 from .processes import external_environment
@@ -93,6 +94,8 @@ TOOLS = [
 ]
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
 WRITE_LOCK = threading.Lock()
+# Bound only while a coding tool is executing. Never share rollback state across chats.
+EDIT_OBSERVER = ContextVar("specharness_edit_observer", default=None)
 RECOVERY_STEPS = 6
 DELEGATE_STEPS = 6
 DELEGATIONS_PER_TURN = 3
@@ -190,6 +193,15 @@ def edit(root, args, ask, stopped):
     result = original.replace(old, new, 1) if exists else new
     if exists and result == original:
         return {"changed": False, "output": "文件已是请求的内容。"}
+    outcome = _write_text(root, args["path"], path, exists, baseline, result, ask, stopped)
+    observer = EDIT_OBSERVER.get()
+    if observer and outcome.get("changed"):
+        observer(path, baseline if exists else None, result.encode())
+    return outcome
+
+
+def _write_text(root, relative, path, exists, baseline, result, ask, stopped, *, restore=False):
+    original = baseline.decode("utf-8")
     label = str(path.relative_to(root))
     diff = "\n".join(
         difflib.unified_diff(
@@ -198,13 +210,16 @@ def edit(root, args, ask, stopped):
     )
     if not diff:
         diff = "调整文件末尾换行。" if exists else "创建空文件。"
-    if not ask(f"修改 {label}\n{diff}") or stopped.is_set():
+    action = "恢复检查点" if restore else "修改"
+    if not ask(f"{action} {label}\n{diff}") or stopped.is_set():
         return {"declined": True, "output": "用户拒绝了此次写入，文件未修改。"}
     with WRITE_LOCK:
         if (
-            within(root, args["path"]) != path
+            stopped.is_set()
+            or within(root, relative) != path
             or exists != path.exists()
             or (exists and path.read_bytes() != baseline)
+            or (restore and (path.is_symlink() or path.stat().st_nlink != 1))
         ):
             raise ValueError("文件在确认期间已更改，请重新读取。")
         path.parent.mkdir(parents=True, exist_ok=True)

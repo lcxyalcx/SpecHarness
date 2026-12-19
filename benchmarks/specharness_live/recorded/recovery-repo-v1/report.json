@@ -1,0 +1,287 @@
+{
+  "suite": "recovery-repo-v1",
+  "source": "scripted",
+  "complete": true,
+  "stop_reason": null,
+  "expected": 8,
+  "recorded": 8,
+  "paired_trials": 8,
+  "settled_usd": 0.20889600000000003,
+  "unresolved_upper_usd": 0,
+  "groups": {
+    "F": {
+      "trials": 2,
+      "true_successes": 1,
+      "true_success_rate": 0.5,
+      "declared": 1,
+      "effective_deliveries": 1,
+      "effective_delivery_rate": 0.5,
+      "false_completions": 0,
+      "false_completion_rate": 0.0,
+      "withheld_passes": 0,
+      "cost_usd": 0.044164,
+      "cost_per_true_success_usd": 0.044164,
+      "mean_elapsed_s": 2.748635,
+      "median_elapsed_s": 2.748635,
+      "mean_judge_s": 0.1731185,
+      "interventions": {
+        "allowed": 15,
+        "denied": 0,
+        "interrupted": 0
+      },
+      "interventions_per_trial": 7.5,
+      "repairs": 3,
+      "cost_per_effective_delivery_usd": 0.044164,
+      "p95_elapsed_s": 2.809148,
+      "action_count": 15,
+      "actions": {
+        "baseline": 2,
+        "edit": 3,
+        "independent": 5,
+        "restore": 0,
+        "suite": 5
+      },
+      "calls": 20,
+      "handoffs": 0,
+      "incomplete": 1,
+      "blocked_trials": 0,
+      "no_edit_repairs": 2,
+      "stalls": 0,
+      "diagnoses": 0,
+      "plans": 0,
+      "restores": 0,
+      "blocked": 0,
+      "no_edit_repair_rate": 0.6666666666666666
+    },
+    "G": {
+      "trials": 2,
+      "true_successes": 1,
+      "true_success_rate": 0.5,
+      "declared": 1,
+      "effective_deliveries": 1,
+      "effective_delivery_rate": 0.5,
+      "false_completions": 0,
+      "false_completion_rate": 0.0,
+      "withheld_passes": 0,
+      "cost_usd": 0.037792000000000006,
+      "cost_per_true_success_usd": 0.037792000000000006,
+      "mean_elapsed_s": 1.8376095000000001,
+      "median_elapsed_s": 1.8376095000000001,
+      "mean_judge_s": 0.17662699999999998,
+      "interventions": {
+        "allowed": 11,
+        "denied": 0,
+        "interrupted": 0
+      },
+      "interventions_per_trial": 5.5,
+      "repairs": 2,
+      "cost_per_effective_delivery_usd": 0.037792000000000006,
+      "p95_elapsed_s": 2.466149,
+      "action_count": 11,
+      "actions": {
+        "baseline": 2,
+        "edit": 3,
+        "independent": 3,
+        "restore": 0,
+        "suite": 3
+      },
+      "calls": 18,
+      "handoffs": 1,
+      "incomplete": 1,
+      "blocked_trials": 0,
+      "no_edit_repairs": 1,
+      "stalls": 1,
+      "diagnoses": 0,
+      "plans": 0,
+      "restores": 0,
+      "blocked": 0,
+      "no_edit_repair_rate": 0.5
+    },
+    "H": {
+      "trials": 2,
+      "true_successes": 2,
+      "true_success_rate": 1.0,
+      "declared": 2,
+      "effective_deliveries": 2,
+      "effective_delivery_rate": 1.0,
+      "false_completions": 0,
+      "false_completion_rate": 0.0,
+      "withheld_passes": 0,
+      "cost_usd": 0.06223400000000001,
+      "cost_per_true_success_usd": 0.031117000000000006,
+      "mean_elapsed_s": 2.2845155,
+      "median_elapsed_s": 2.2845155,
+      "mean_judge_s": 0.1771585,
+      "interventions": {
+        "allowed": 14,
+        "denied": 0,
+        "interrupted": 0
+      },
+      "interventions_per_trial": 7.0,
+      "repairs": 3,
+      "cost_per_effective_delivery_usd": 0.031117000000000006,
+      "p95_elapsed_s": 2.663693,
+      "action_count": 14,
+      "actions": {
+        "baseline": 2,
+        "edit": 4,
+        "independent": 4,
+        "restore": 0,
+        "suite": 4
+      },
+      "calls": 22,
+      "handoffs": 0,
+      "incomplete": 0,
+      "blocked_trials": 0,
+      "no_edit_repairs": 1,
+      "stalls": 1,
+      "diagnoses": 1,
+      "plans": 0,
+      "restores": 0,
+      "blocked": 0,
+      "no_edit_repair_rate": 0.3333333333333333
+    },
+    "I": {
+      "trials": 2,
+      "true_successes": 2,
+      "true_success_rate": 1.0,
+      "declared": 2,
+      "effective_deliveries": 2,
+      "effective_delivery_rate": 1.0,
+      "false_completions": 0,
+      "false_completion_rate": 0.0,
+      "withheld_passes": 0,
+      "cost_usd": 0.064706,
+      "cost_per_true_success_usd": 0.032353,
+      "mean_elapsed_s": 2.2589315,
+      "median_elapsed_s": 2.2589315,
+      "mean_judge_s": 0.1723345,
+      "interventions": {
+        "allowed": 14,
+        "denied": 0,
+        "interrupted": 0
+      },
+      "interventions_per_trial": 7.0,
+      "repairs": 3,
+      "cost_per_effective_delivery_usd": 0.032353,
+      "p95_elapsed_s": 2.576644,
+      "action_count": 14,
+      "actions": {
+        "baseline": 2,
+        "edit": 4,
+        "independent": 4,
+        "restore": 0,
+        "suite": 4
+      },
+      "calls": 23,
+      "handoffs": 0,
+      "incomplete": 0,
+      "blocked_trials": 0,
+      "no_edit_repairs": 1,
+      "stalls": 1,
+      "diagnoses": 1,
+      "plans": 1,
+      "restores": 0,
+      "blocked": 0,
+      "no_edit_repair_rate": 0.3333333333333333
+    }
+  },
+  "contrasts": {
+    "F to G": {
+      "gained": 0,
+      "lost": 0,
+      "both": 1,
+      "neither": 1,
+      "extra_calls": -2
+    },
+    "F to H": {
+      "gained": 1,
+      "lost": 0,
+      "both": 1,
+      "neither": 0,
+      "extra_calls": 2
+    },
+    "F to I": {
+      "gained": 1,
+      "lost": 0,
+      "both": 1,
+      "neither": 0,
+      "extra_calls": 3
+    },
+    "G to H": {
+      "gained": 1,
+      "lost": 0,
+      "both": 1,
+      "neither": 0,
+      "extra_calls": 4
+    },
+    "G to I": {
+      "gained": 1,
+      "lost": 0,
+      "both": 1,
+      "neither": 0,
+      "extra_calls": 5
+    },
+    "H to I": {
+      "gained": 0,
+      "lost": 0,
+      "both": 2,
+      "neither": 0,
+      "extra_calls": 1
+    }
+  },
+  "outcomes": {
+    "same-requirement r1": {
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "handoff": false
+      },
+      "G": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 1,
+        "handoff": true
+      },
+      "H": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "handoff": false
+      },
+      "I": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "handoff": false
+      }
+    },
+    "inherited-discovery r1": {
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "handoff": false
+      },
+      "G": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "handoff": false
+      },
+      "H": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "handoff": false
+      },
+      "I": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "handoff": false
+      }
+    }
+  }
+}

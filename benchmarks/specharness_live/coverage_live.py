@@ -85,9 +85,16 @@ def check_test(source):
     _literal(expected)
 
 
-def check_subject(source):
+def check_subject(source, *, max_multiplier=100):
     """Only first-order operations on small, plain literals supplied by the study."""
-    require(len(source) <= 1024 and "#" not in source and source.startswith("def apply(value):"))
+    require(len(source) <= 1024 and source.startswith("def apply(value):"))
+    if "#" in source:
+        # A literal hash is valid data in some fixtures. Comments are still disallowed.
+        import io
+        import tokenize
+
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        require(all(token.type != tokenize.COMMENT for token in tokens))
     module = ast.parse(source.encode("utf-8"))
     require(len(module.body) == 1)
     fn = module.body[0]
@@ -157,7 +164,7 @@ def check_subject(source):
                 require(
                     isinstance(node.right, ast.Constant)
                     and type(node.right.value) is int
-                    and abs(node.right.value) <= 100
+                    and abs(node.right.value) <= max_multiplier
                     and sum(isinstance(n, ast.Mult) for n in ast.walk(value)) <= 1
                 )
             else:
@@ -175,6 +182,19 @@ def check_subject(source):
 
 
 class Live:
+    max_calls = MAX_CALLS
+    editable = frozenset({"subject.py"})
+    instructions = INSTRUCTIONS
+    checks = CHECKS
+    max_multiplier = 100
+
+    @property
+    def readable(self):
+        return self.editable | {"test_smoke.py", "subject.py"}
+
+    def validate_edit(self, source):
+        check_subject(source, max_multiplier=self.max_multiplier)
+
     def __init__(self, path, limit):
         try:
             self.limit = Decimal(str(limit))
@@ -198,7 +218,7 @@ class Live:
         self.options = dict(
             model_sha256=models,
             limit_usd=str(self.limit),
-            max_calls=MAX_CALLS,
+            max_calls=self.max_calls,
             max_output=MAX_OUTPUT,
         )
         self.spent = Decimal(0)
@@ -218,7 +238,7 @@ class Live:
         raise ValueError("Study halted")
 
     def __call__(self, role, request):
-        if self.stop or self.calls >= MAX_CALLS:
+        if self.stop or self.calls >= self.max_calls:
             self._fail(self.stop or "call_limit")
         endpoint = self.config[role]
         request.update(model=endpoint["model"], stream=False)
@@ -228,7 +248,9 @@ class Live:
         )
         schema = request.get("response_format", {}).get("json_schema", {}).get("name")
         if schema == "independent_tests" or request.get("tools") and not schema:
-            request["messages"][0]["content"] += CHECKS if schema else INSTRUCTIONS
+            first, *rest = request["messages"]
+            hint = self.checks if schema else self.instructions
+            request["messages"] = [{**first, "content": first["content"] + hint}, *rest]
         body = json.dumps(request, ensure_ascii=False, allow_nan=False).encode()
         prices = self.prices[role]
 
@@ -296,13 +318,13 @@ class Live:
             try:
                 require(root == project.resolve() and name in SAFE_TOOLS)
                 if name == "edit":
-                    require(args["path"] == "subject.py")
-                    current = (project / "subject.py").read_text(encoding="utf-8")
+                    require(args["path"] in self.editable)
+                    current = (project / args["path"]).read_text(encoding="utf-8")
                     old, new = [args[k].replace("\r\n", "\n") for k in ("oldString", "newString")]
                     require(old and current.count(old) == 1 and "\r" not in new)
-                    check_subject(current.replace(old, new, 1))
+                    self.validate_edit(current.replace(old, new, 1))
                 if name == "read_file":
-                    require(args["path"] in ("test_smoke.py", "subject.py"))
+                    require(args["path"] in self.readable)
             except Exception:
                 self.blocked += 1
                 raise ValueError("Use the restricted study grammar") from None

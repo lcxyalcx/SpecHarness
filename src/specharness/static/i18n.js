@@ -8,6 +8,12 @@
   const en = (requested || saved) !== "zh-CN";
   const locale = en ? "en-US" : "zh-CN";
   const t = (english, chinese) => en ? english : chinese;
+  const recoveryNames = {
+    F:t("Standard repairs","常规修复"),
+    G:t("Detect stalls","识别停滞"),
+    H:t("Independent diagnosis","独立诊断"),
+    I:t("Diagnose & replan","诊断与重新规划")
+  };
   document.documentElement.lang = en ? "en" : locale;
   if (!en) {
     document.querySelectorAll("[data-zh]").forEach(el => el.textContent = el.dataset.zh);
@@ -81,6 +87,15 @@
     ["自动验收未完成，请查看各项验证依据。","Acceptance checks are incomplete. Review the evidence for each requirement."],
     ["自动验收选项必须为布尔值。","The automatic check setting must be true or false."],
     ["请选择有效的验收方式。","Choose a valid verification mode."],
+    ["请选择有效的修复策略。","Choose a valid repair strategy."],
+    ["智能恢复需要启用独立验收。","Enable independent verification to use this repair strategy."],
+    ["独立诊断 Agent 正在分析停滞原因。","An independent agent is investigating why the repair stalled."],
+    ["正在制定替代修复方案。","Planning a different repair."],
+    ["已恢复较优的检查点，仍需重新验收。","Restored a better checkpoint. Run the checks again to verify it."],
+    ["修复没有进展，请核对失败证据并补充样例。","The repair stalled. Review the failed checks and add a failing example."],
+    ["无法安全恢复检查点，请核对项目中的改动。","Couldn’t safely restore the checkpoint. Review the changes in your project."],
+    ["未能获得有效的独立诊断。","The independent agent couldn’t provide a valid diagnosis."],
+    ["未能获得有效的替代修复方案。","The agent couldn’t provide a valid alternative plan."],
     ["独立验收 Agent 正在设计用例。","The independent agent is designing tests."],
     ["未复现缺陷，独立验收 Agent 正在补充反例。","The defect didn’t reproduce. The independent agent is adding counterexamples."],
     ["未能复现缺陷，尚未修改代码。请补充失败输入、实际结果和预期结果。","The defect didn’t reproduce. No code was changed. Provide the failing input, actual result and expected result."],
@@ -192,6 +207,7 @@
   const patterns = [
     [/^本轮使用了 (\d+) 条项目记忆。$/, (_,n)=>`Used ${n} project ${n==="1"?"note":"notes"} for this task.`],
     [/^修改 (.+)$/, (_,path)=>`Edit ${path}`],
+    [/^恢复检查点 (.+)$/, (_,path)=>`Restore checkpoint for ${path}`],
     [/^已写入 (.+)。$/, (_,path)=>`Wrote ${path}.`],
     [/^在 (.+) 执行项目测试$/, (_,path)=>`Run project tests in ${path}`],
     [/^测试退出码 (-?\d+)$/, (_,code)=>`Test exit code ${code}`],
@@ -243,5 +259,5 @@
     }
     return lines.join("");
   }
-  window.SpecI18n = Object.freeze({t, en, locale, systemText});
+  window.SpecI18n = Object.freeze({t, en, locale, systemText, recoveryNames});
 })();
