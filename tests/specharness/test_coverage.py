@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from specharness import acceptance
+from specharness import acceptance, native_chat
 from specharness.app import Application
 from specharness.delivery import IndependentSuite
 
@@ -62,17 +62,33 @@ def run(tmp_path, monkeypatch):
         extra=(COUNTER,),
         edits=(FIX,),
         approve=None,
+        policy="F",
+        invalid=None,
+        native=False,
+        test_log=False,
     ):
         path = root / "subject.py"
         path.write_text(initial)
+        if test_log:
+            (root / "test_public.py").write_text(
+                PROJECT + "\nfrom pathlib import Path\nPath('report.log').write_text('done')\n"
+            )
         sid = app.chats.create(str(root))["id"]
         stopped = threading.Event()
-        log = SimpleNamespace(designs=[], approvals=[], tasks=[], messages=[], states=[])
+        log = SimpleNamespace(designs=[], approvals=[], tasks=[], messages=[], states=[], advice=[])
 
         def provider(role, request):
             schema = request["response_format"]["json_schema"]["name"]
             if schema == "acceptance_plan":
                 data = {"criteria": criteria}
+            elif schema.startswith("recovery_"):
+                log.advice.append((schema, role, request))
+                if schema == invalid:
+                    data = {"cause": "", "claim_success": True}
+                elif schema == "recovery_diagnosis":
+                    data = dict(cause="special case", evidence="two fails", suggestion="remove it")
+                else:
+                    data = dict(approach="remove exception", steps=["use the same multiplier"])
             else:
                 assert schema == "independent_tests" and role == "strong"
                 payload = json.loads(request["messages"][1]["content"])
@@ -90,7 +106,19 @@ def run(tmp_path, monkeypatch):
 
         def code(task, emit, ask, attempt):
             log.tasks.append(task)
-            path.write_text(edits[attempt])
+            if native:
+                native_chat.edit(
+                    root,
+                    {
+                        "path": "subject.py",
+                        "oldString": path.read_text(),
+                        "newString": edits[attempt],
+                    },
+                    ask,
+                    stopped,
+                )
+            else:
+                path.write_text(edits[attempt])
             emit("text", "Ready")
             return True
 
@@ -110,6 +138,7 @@ def run(tmp_path, monkeypatch):
             stopped,
             log.states.append,
             mode=mode,
+            recovery_policy=policy,
         )
         log.report = log.states[-1]
         log.final = path.read_text()
@@ -118,6 +147,95 @@ def run(tmp_path, monkeypatch):
     yield invoke
     for store in app.stores.values():
         store.close()
+
+
+@pytest.mark.parametrize("policy,checks,repairs", [("F", 3, 2), ("G", 1, 1)])
+def test_unchanged_repair_skips_duplicate_checks_but_never_claims_delivery(
+    run, policy, checks, repairs
+):
+    log = run(edits=(BUG, BUG, BUG), policy=policy, test_log=True)
+    state = log.report
+    assert state["phase"] == "incomplete" and state["repairs"] == repairs
+    assert state["repair_edits"] == [False] * repairs
+    assert sum("运行全部测试" in p for p in log.approvals) == checks
+    assert not log.advice
+    if policy == "G":
+        assert state["handoff"] == "stalled"
+        assert state["recovery"][0]["progress"] == "unchanged"
+
+
+@pytest.mark.parametrize("policy,count", [("H", 1), ("I", 2)])
+def test_advice_is_isolated_and_new_code_is_verified(run, policy, count):
+    log = run(edits=(BUG, BUG, FIX), policy=policy)
+    assert log.report["phase"] == "complete" and log.final == FIX
+    assert log.report["repair_edits"] == [False, True]
+    assert [r["progress"] for r in log.report["recovery"]] == ["unchanged", "resolved"]
+    assert len(log.advice) == count
+    for _, role, request in log.advice:
+        assert role == "strong" and "tools" not in request
+        assert [m["role"] for m in request["messages"]] == ["system", "user"]
+        payload = json.loads(request["messages"][1]["content"])
+        assert payload["task"] == PROMPT and payload["failures"]
+        assert "Ready" not in str(payload) and "check_code" not in str(payload)
+    diagnostics = json.loads(log.tasks[-1].splitlines()[-1])["diagnostics"]
+    assert diagnostics["diagnosis"]["cause"] == "special case"
+    assert ("plan" in diagnostics) == (policy == "I")
+    assert sum("运行全部测试" in p for p in log.approvals) == 2
+
+
+@pytest.mark.parametrize("name", ["diagnosis", "plan"])
+def test_rejected_advice_cannot_claim_success_or_trigger_more_edits(run, name):
+    log = run(edits=(BUG, BUG), policy="I", invalid="recovery_" + name)
+    assert log.report["handoff"] == name + "_failed"
+    assert ("diagnosis" in log.report["recovery"][0]) == (name == "plan")
+    assert log.report["phase"] == "incomplete"
+    assert len(log.tasks) == 2 and log.final == BUG
+
+
+@pytest.mark.parametrize("allow", [False, True])
+def test_rollback_has_separate_consent_and_needs_a_new_test(run, allow):
+    worse = BUG.replace("n == 2", "n in (1, 2)")
+    # One original baseline, its expansion, two pairs of checks and one write.
+    log = run(
+        edits=(BUG, worse, FIX), policy="I", native=True, approve=lambda n, _: allow or n != 8
+    )
+    restores = [p for p in log.approvals if p.startswith("恢复检查点")]
+    assert len(restores) == 1 and "n in (1, 2)" in restores[0]
+    assert not getattr(restores[0], "kind", None)
+    decision = log.report["recovery"][0]
+    assert decision["progress"] == "regressed"
+    if allow:
+        assert decision["restore"] == "restored"
+        payload = json.loads(log.advice[0][2]["messages"][1]["content"])
+        assert payload["checkpoint"] == "restored" and payload["requires_retest"]
+        assert payload["project_result"] == "passed"
+        assert payload["reverted_failures"] != payload["failures"]
+        assert log.report["phase"] == "complete" and log.final == FIX
+        assert "运行全部测试" in log.approvals[-1]
+    else:
+        assert decision["restore"] == "declined"
+        assert log.report["phase"] == "incomplete" and log.final == worse
+        assert not log.advice
+
+
+def test_untracked_editor_is_not_a_checkpoint(run):
+    worse = BUG.replace("n == 2", "n in (1, 2)")
+    log = run(edits=(BUG, worse), policy="I")
+    assert log.report["handoff"] == "unsafe_restore"
+    assert log.report["recovery"][0]["restore"] == "unavailable"
+    assert log.report["phase"] == "incomplete" and log.final == worse
+    assert all(not p.startswith("恢复检查点") for p in log.approvals)
+
+
+def test_second_restore_is_not_a_delivery(run):
+    worse = BUG.replace("n == 2", "n in (1, 2)")
+    log = run(edits=(BUG, BUG, worse), policy="I", native=True)
+    assert log.final == BUG
+    assert log.report["phase"] == "incomplete"
+    assert log.report["suite"] is None and not log.report["delivery"]["suite_counts"]
+    assert log.report["recovery"][-1]["restore"] == "restored"
+    assert log.report["handoff"] == "exhausted"
+    assert all(item["status"] == "unverified" for item in log.report["items"])
 
 
 @pytest.mark.parametrize("mode", ["adaptive", "auto"])

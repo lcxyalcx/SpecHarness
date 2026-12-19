@@ -485,6 +485,7 @@ class Handler(BaseHTTPRequestHandler):
                                 self.server.server_port,
                                 acceptance=body.get("acceptance", False),
                                 acceptance_mode=body.get("acceptance_mode", "standard"),
+                                recovery_policy=body.get("recovery_policy", "F"),
                                 use_memory=body.get("use_memory", False),
                                 memory_ids=body.get("memory_ids"),
                             ),

@@ -1,7 +1,7 @@
 // Index only the current conversation. A proposed diff and a tool receipt are separate evidence.
 (() => {
   "use strict";
-  const {t,systemText} = window.SpecI18n;
+  const {t,systemText,recoveryNames} = window.SpecI18n;
   const categories = {
     all:t("All","全部"),acceptance:t("Checks","验收"),change:t("Changes","变更"),code:t("Code","代码"),
     permission:t("Approvals","授权"),tool:t("Tools","工具"),assistant:t("Replies","回复")
@@ -53,11 +53,52 @@
     missing:t("Missing test result","缺少测试结果"), skipped:t("Test skipped","用例被跳过"),
     runtime:t("Execution error","运行出错"), repeated:t("Repeated failure","重复失败")
   };
-  function recoveryRecord({attempt,reason,route}) {
+  const progressLabels={
+    unchanged:t("No code change · Tests not rerun","代码未改变 · 未重复测试"),
+    stalled:t("No progress","修复停滞"),
+    regressed:t("New failures","出现新的失败"),
+    improved:t("Fewer failures","失败减少"),
+    resolved:t("Checks passed","验收通过")
+  };
+  const restoreLabels={
+    restored:t("Restored the better checkpoint with your approval.","已获单独授权，恢复了较优检查点。"),
+    declined:t("Restore not approved.","恢复操作未获授权。"),
+    unavailable:t("No suitable checkpoint to restore.","没有可恢复的合适检查点。"),
+    changed:t("Files changed. Checkpoint restore blocked.","文件已变更，已阻止恢复。")
+  };
+  const handoffs={
+    stalled:t("The repair stalled. Check the failing examples and send a minimal input with its expected result.",
+      "修复没有进展。请核对失败用例，补充能复现问题的最小输入和预期结果。"),
+    exhausted:t("Both attempts are complete. Review the remaining failures and the latest diff before continuing.",
+      "已用完两轮修复。请先核对剩余失败项和最新代码差异，再继续。"),
+    diagnosis_failed:t("The diagnosis was inconclusive. Check the failure evidence and add any missing project context.",
+      "独立诊断未得出有效结论。请核对失败依据并补充项目背景。"),
+    plan_failed:t("There’s no valid alternative plan yet. Review the failures and specify which behavior must stay intact.",
+      "尚未获得有效替代方案。请核对失败用例，说明哪些行为必须保留。"),
+    unsafe_restore:t("A safe restore couldn’t be confirmed. Review the current files and rerun the checks before continuing.",
+      "无法确认能安全恢复。请先核对当前文件并重新验收，再继续。")
+  };
+  function recoveryRecord({attempt,reason,route,progress,edited,restore,diagnosis,plan}) {
     const title=t(`Repair ${attempt}`,`第 ${attempt} 轮修复`);
     const cause=Object.hasOwn(causes,reason)?causes[reason]:t("Verification failed","验证失败");
     const model=route==="strong"?t("Escalated to large model","升级至大模型"):t("Automatic routing","自动路由");
-    return {title,cause,model,escalated:route==="strong",text:[title,cause,model].join(" · ")};
+    const outcome=Object.hasOwn(progressLabels,progress)?progressLabels[progress]:"";
+    const change=typeof edited!=="boolean" || progress==="unchanged"?""
+      :edited?t("Code changed","有代码改动"):t("No code change","代码未改变");
+    const checkpoint=Object.hasOwn(restoreLabels,restore)?restoreLabels[restore]:"";
+    const findings=[
+      [t("Possible cause","可能原因"),diagnosis?.cause],
+      [t("Evidence","诊断依据"),diagnosis?.evidence],
+      [t("Suggestion","修复建议"),diagnosis?.suggestion]
+    ].filter(([,v])=>v);
+    const approach=plan?.approach;
+    const steps=Array.isArray(plan?.steps)?plan.steps:[];
+    const detail=findings.length?t("Independent diagnosis","独立诊断"):"";
+    const alternative=approach?t("New plan","替代方案"):"";
+    const text=[[title,cause,model,outcome,change].filter(Boolean).join(" · "),checkpoint,detail,
+      ...findings.map(pair=>pair.join(" · ")),alternative,approach,...steps].filter(Boolean).join("\n");
+    return {title,cause,model,escalated:route==="strong",text,outcome,change,checkpoint,
+      restored:restore==="restored",resolved:progress==="resolved",detail,findings,alternative,approach,steps};
   }
   function scenarioRecord(s,evidence,data) {
     const name=Object.hasOwn(scenarioNames,s.scenario)?scenarioNames[s.scenario]:t("Test case","测试场景");
@@ -66,7 +107,9 @@
     const runs=evidence.filter(e=>e.independent && e.test?.split(".").at(-1)===s.test);
     const at=attempt=>runs.filter(e=>e.index===attempt).at(-1)?.status ||
       (["complete","incomplete","stopped"].includes(data.phase)?"unverified":"pending");
-    const before=data.mode==="compare"?at(-1):null, after=at(data.repairs || 0);
+    // Keep historical receipts visible, but never treat pre-restore results as current.
+    const restored=data.recovery?.at(-1)?.restore==="restored";
+    const before=data.mode==="compare"?at(-1):null, after=restored?"unverified":at(data.repairs || 0);
     return {title,before,after,runs,test:s.test,code:s.check_code,kind:s.kind};
   }
   function checkRecord(item,data,mode) {
@@ -94,6 +137,10 @@
         ?t("Not reproduced","未复现"):t("Reproduction unverified","复现未验证");
     let status=resultState(item.status);
     let reason=Object.hasOwn(checkReasons,item.reason)?checkReasons[item.reason]:"";
+    // An intentional handoff ends the repair without running the tests again.
+    if(data.handoff && item.reason==="error" && data.recovery?.at(-1)?.progress==="unchanged"){
+      reason=t("No file changes to retest","文件无变化，未重新验证");
+    }
     if(status==="passed" && independent){
       const passed=results.some(e=>e.independent && e.attempt===(data.repairs || 0) && e.status==="passed");
       const baseline=mode!=="compare" || (compare?reproduced:item.kind==="regression" &&
@@ -138,12 +185,16 @@
         groups.get(e.attempt).set(e.test,resultState(e.status));
       }
     }
+    for(const r of data.recovery || []){
+      if(r.progress==="unchanged" && !groups.has(r.attempt))groups.set(r.attempt,new Map());
+    }
     if(groups.size<2)return [];
     return [...groups.keys()].sort((a,b)=>a-b).map(index=>{
       const outcomes=[...groups.get(index).values()];
       const failed=outcomes.filter(s=>s==="failed").length;
       const title=index<0?t("Before edits","修改前"):index===0?t("First edit","首次修改")
         :t(`Repair ${index}`,`第 ${index} 轮修复`);
+      if(!outcomes.length)return {title,state:"unverified",text:t("No rerun","未复跑")};
       if(outcomes.includes("error"))return {title,state:"error",text:states.error};
       if(failed)return {title,state:"failed",text:t(`${failed} failed`,`${failed} 项失败`)};
       if(outcomes.some(s=>s!=="passed"))return {title,state:"unverified",text:states.unverified};
@@ -161,16 +212,17 @@
     const warnings=[];
     if(data.truncated)warnings.push(t("Only eight checks fit in one turn. Send the remaining requirements separately.","单次最多验收 8 项，请拆分剩余要求。"));
     if(data.integrity==="changed")warnings.push(t("Existing tests changed. Regression results can’t be confirmed.","已有测试文件发生变更，无法确认回归结果。"));
-    if(data.integrity==="stale")warnings.push(t("Project files changed during verification. Run the checks again.","验证期间项目文件发生变更，请重新验收。"));
+    if(data.integrity==="stale" && data.handoff!=="unsafe_restore")warnings.push(t("Project files changed during verification. Run the checks again.","验证期间项目文件发生变更，请重新验收。"));
     if(mode==="compare" && ["complete","incomplete"].includes(phase) && !items.some(item=>item.kind==="fix")){
       warnings.push(t("A comparison needs a bug to reproduce.","前后对照至少需要一项可复现的缺陷。"));
     }
     // A project-wide failure can coexist with green results for every named requirement.
-    if(phase==="complete" && (warnings.length || !items.length || passed!==items.length || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
+    if(phase==="complete" && (data.handoff || warnings.length || !items.length || passed!==items.length || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
     const count=!items.length?"":mode?t(`${passed}/${items.length} checks passed`,`验收项 ${passed}/${items.length} 通过`)
       :t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`);
     const delivery=data.delivery && finished?deliveryRecord(data.delivery):null;
     const recovery=(data.recovery || []).map(recoveryRecord);
+    const handoff=phase==="incomplete" && Object.hasOwn(handoffs,data.handoff)?handoffs[data.handoff]:"";
     const totals=data.delivery?.suite_counts;
     const suite=[
       data.runner,Object.hasOwn(suites,data.suite)?suites[data.suite]:mode && finished?t("Project suite unverified","项目测试未验证"):"",
@@ -181,6 +233,7 @@
       mode?modes[mode]:suite,
       data.strengthened?t("Extra counterexamples","已补充反例"):data.coverage?t("Multiple scenarios","多场景"):"",
       data.source==="local"?t("Local plan","本地方案"):!mode && data.source==="model"?t("Model plan","模型方案"):"",
+      mode && mode!=="standard" && Object.hasOwn(recoveryNames,data.recovery_policy)?data.recovery_policy+" · "+recoveryNames[data.recovery_policy]:"",
       t(`Repairs ${data.repairs || 0}/2`,`修复 ${data.repairs || 0}/2 轮`)
     ].filter(Boolean).join(" · ");
     const suiteProblem=data.suite!=="passed" && Object.hasOwn(suites,data.suite)?suites[data.suite]:"";
@@ -188,14 +241,14 @@
       ? t("Adding counterexamples","补充反例中"):phases[phase];
     const title=[suiteProblem || stage,count].filter(Boolean).join(" · ");
     const proof=e=>[e.label,e.test,e.detail];
-    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,...recovery.map(r=>r.text),...items.flatMap(item=>[
+    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
       `${item.id} · ${states[item.status]} · ${item.text}`,item.description,item.reason,item.target,item.test,item.check_code,
       ...item.scenarios.flatMap(s=>[s.title,s.test,s.code,...s.runs.flatMap(proof)]),
       ...item.evidence.flatMap(proof)
     ])].filter(Boolean).join("\n");
     const note=[t("Verified","已验证"),data.runner,...items.filter(i=>i.status==="passed").map(i=>i.text)].filter(Boolean).join(" · ")+
       (recovery.length?"\n"+[t("Repair causes","修复原因"),...new Set(recovery.map(r=>r.cause))].join(" · "):"");
-    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,note,
+    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,
       suite:mode && suite,steps:verificationSteps(data)};
   }
 
@@ -236,7 +289,7 @@
         const record=acceptanceRecord(event.acceptance);
         add(["acceptance"],record.heading,record.title,{text:record.text,acceptance:record});
       } else if (kind==="permission") {
-        const change=/^(?:修改 |(?:修改|移动|删除)文件(?: · |\n|$))/.test(text);
+        const change=/^(?:修改 |恢复检查点 |(?:修改|移动|删除)文件(?: · |\n|$))/.test(text);
         const pending=Boolean(permission_id && !decision);
         const state=pending?t("Pending","待确认"):event.scope==="automatic"?t("Automatic rerun","自动复跑")
           :event.scope==="task" && decision==="allowed"?t("Allowed for this task","本轮已授权")
@@ -295,6 +348,27 @@
         }).join("")}
       </section>`;
     }
+    function recoveryHTML(recovery,open) {
+      if(!recovery.length)return "";
+      return `<ol class="check-recovery">${recovery.map((r,i)=>{
+        const key="repair-"+i;
+        return `<li>
+          <span>${esc(r.title)}</span>${esc(r.cause)}
+          <b data-strong="${r.escalated}">${icon(r.escalated?"arrow":"trace")}${esc(r.model)}</b>
+          ${r.detail || r.alternative?`<details data-check="${key}" class="repair-analysis" ${open.has(key)?"open":""}>
+            <summary>${icon("search")}${[r.detail,r.alternative].filter(Boolean).join(" · ")}${icon("down")}</summary>
+            <div>
+              ${r.findings.length?`<dl>${r.findings.map(([label,value])=>`<dt>${label}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`:""}
+              ${r.alternative?`<section><h4>${icon("map")}${r.alternative}</h4><p>${esc(r.approach)}</p>
+                <ol>${r.steps.map(step=>`<li>${esc(step)}</li>`).join("")}</ol></section>`:""}
+            </div>
+          </details>`:""}
+          ${r.outcome || r.change?`<p class="repair-progress" data-ok="${r.resolved}">${icon(r.resolved?"check":"activity")}
+            ${[r.outcome,r.change].filter(Boolean).join(" · ")}</p>`:""}
+          ${r.checkpoint?`<p class="repair-restore" data-ok="${r.restored}">${icon("history")}${r.checkpoint}</p>`:""}
+        </li>`;
+      }).join("")}</ol>`;
+    }
     function showChecks(target,record,reset=false) {
       const {heading,phase,count,meta,items}=record;
       const open=new Set(reset?[]:[...target.querySelectorAll("details[open]")].map(el=>el.dataset.check));
@@ -311,8 +385,8 @@
           :`<div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>`}
         ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
         ${record.delivery?deliveryHTML(record.delivery,open):""}
-        ${record.recovery.length?`<ol class="check-recovery">${record.recovery.map(r=>
-          `<li><span>${esc(r.title)}</span>${esc(r.cause)}<b data-strong="${r.escalated}">${icon(r.escalated?"arrow":"trace")}${esc(r.model)}</b></li>`).join("")}</ol>`:""}
+        ${recoveryHTML(record.recovery,open)}
+        ${record.handoff?`<section class="repair-handoff"><h4>${icon("alert")}${t("Your next step","下一步")}</h4>${record.handoff}</section>`:""}
         ${items.map(item=>`<details class="acceptance-item" data-check="${esc(item.id)}" data-result="${item.status}" ${open.has(String(item.id))?"open":""}>
           <summary><span class="check-state">${icon(glyph[item.status])}${states[item.status]}</span>
             <span class="check-text"><b>${esc(item.id)}</b> ${esc(item.text)}

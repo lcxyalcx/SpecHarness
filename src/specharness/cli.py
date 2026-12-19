@@ -57,11 +57,20 @@ def _run_chat(argv):
         help="Request acceptance checks for a project coding task.",
     )
     parser.add_argument(
+        "--recovery",
+        choices=("F", "G", "H", "I"),
+        default="F",
+        help="Repair policy for independent checks. F keeps the current retries, G detects "
+        "stalls, H adds diagnosis, I adds replanning and approved checkpoint restoration.",
+    )
+    parser.add_argument(
         "--use-memory",
         action="store_true",
         help="Include the project's saved notes in this coding turn.",
     )
     args = parser.parse_args(argv)
+    if args.recovery != "F" and args.checks in (None, "standard"):
+        parser.error("--recovery G/H/I requires independent checks, e.g. --checks auto.")
     if (args.checks or args.use_memory) and args.project is None:
         parser.error("--checks and --use-memory require --project.")
     if not 1 <= args.port <= 65535:
@@ -86,6 +95,8 @@ def _run_chat(argv):
         message = {"text": args.prompt, "request_id": str(uuid4())}
         if args.checks:
             message.update(acceptance=True, acceptance_mode=args.checks)
+            if args.recovery != "F":
+                message["recovery_policy"] = args.recovery
         if args.use_memory:
             message["use_memory"] = True
         _local(args.port, path + "/messages", message)

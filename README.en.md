@@ -57,6 +57,17 @@ In this scripted CSV example, the first two checks missed the bug. The added cou
 
 ![Scripted CSV example with the added counterexample and both repair decisions](assets/specharness-scenarios.png)
 
+### When a repair stalls
+
+With independent checks enabled on a project, open **Recovery · F**. The default **F** allows two repairs. **G** hands a stalled repair back to you. **H** asks an independent agent for a diagnosis. **I** also proposes a different plan. If a repair breaks working behavior without fixing a failure, I can offer to undo that repair. Review the diff and approve it separately. This requires a verified edit to a single existing Python file by the built-in tools. Diagnosis and planning can add model charges.
+
+<details>
+<summary>See how a CSV fix recovers after breaking a second check</summary>
+
+![Scripted CSV report showing a regression, an approved restore, an independent diagnosis and a verified second repair](assets/specharness-recovery.png)
+
+</details>
+
 | In Chat | What you control |
 | --- | --- |
 | [Allow for this task](assets/specharness-approval.png) | Approve reruns of the same independent tests or project suite separately. Revoke future reruns at any time. File edits still require individual approval. |
@@ -161,6 +172,24 @@ The [paired coverage study](benchmarks/specharness_live/recorded/coverage-study-
 The [first-step routing experiment](docs/routing-ablation.md) compares `off`, `local` and `llm` on nine multi-file tasks and three controls. It keeps step-level routing fixed. Run the scripted rehearsal locally to check the setup before starting a paid study.
 
 [Study design and results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Paired changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Coding results by task type](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failed checks](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
+
+### Which repairs recovered?
+
+We ran F, G, H and I on [12 multi-file projects](benchmarks/specharness_live/recorded/recovery-study-v1/report.md) and [two historical SpecHarness defects](benchmarks/specharness_live/recorded/recovery-repo-v1/report.md) in separate matched sets. All 56 offline trials used the workbench, real files, independent checks and an external judge. Model replies, usage and approvals were scripted. Delivery requires both a completion claim and a clean hidden test run.
+
+| Policy | Multi-file deliveries | False claims / claims | Simulated USD / delivery | Historical deliveries |
+| --- | ---: | ---: | ---: | ---: |
+| F · Standard repairs | 5/12 | 1/6 | $0.042762 | 1/2 |
+| G · Detect stalls | 4/12 | 1/5 | $0.038179 | 1/2 |
+| H · Add independent diagnosis | 7/12 | 1/8 | $0.035966 | 2/2 |
+| I · Add replanning and restore | 10/12 | 1/11 | $0.027324 | 2/2 |
+
+G stopped too early on `parking-pass`. I restored two checkpoints with simulated approval. All four policies missed `voucher-tiers`. The scripted fixes are predefined, so these outcomes cannot predict live model performance. [Protocol, safeguards and live commands](docs/recovery-study.md)
+
+```sh
+uv run --offline --locked python benchmarks/specharness_live/run_recovery_study.py outputs/recovery-demo
+uv run --offline --locked python benchmarks/specharness_live/run_repo_recovery.py outputs/repo-replay
+```
 
 ## 💻 Terminal and API
 

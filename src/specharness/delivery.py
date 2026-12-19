@@ -103,8 +103,9 @@ class Delivery:
         self.checkpoint = current
         return True
 
-    def unchanged(self):
-        current = _snapshot(self.root)
+    def unchanged(self, current=None):
+        if current is None:
+            current = _snapshot(self.root)
         return all(
             self.checkpoint.get(k) == current.get(k)
             for k in self.checkpoint.keys() | current.keys()

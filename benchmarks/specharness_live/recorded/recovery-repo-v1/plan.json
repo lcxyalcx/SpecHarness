@@ -1,0 +1,77 @@
+{
+  "suite": "recovery-repo-v1",
+  "source": "scripted",
+  "arms": [
+    "F",
+    "G",
+    "H",
+    "I"
+  ],
+  "cases": [
+    "same-requirement",
+    "inherited-discovery"
+  ],
+  "rounds": 1,
+  "schedule": [
+    [
+      1,
+      "same-requirement",
+      "F"
+    ],
+    [
+      1,
+      "same-requirement",
+      "G"
+    ],
+    [
+      1,
+      "same-requirement",
+      "H"
+    ],
+    [
+      1,
+      "same-requirement",
+      "I"
+    ],
+    [
+      1,
+      "inherited-discovery",
+      "G"
+    ],
+    [
+      1,
+      "inherited-discovery",
+      "H"
+    ],
+    [
+      1,
+      "inherited-discovery",
+      "I"
+    ],
+    [
+      1,
+      "inherited-discovery",
+      "F"
+    ]
+  ],
+  "fixture_sha256": {
+    "same-requirement": "2bb7565f74954e214aa2258b9aff16c0e48da9123bb2b6727b6690e8dba7b854",
+    "inherited-discovery": "f760f940e6d82a06a000489fc4c79747e91aabfcb6e295972bfa016d1411967f"
+  },
+  "policy": "builtin / adaptive checks / local / selective / sample 0 / per-action approval",
+  "max_calls": 40,
+  "max_repairs": 2,
+  "usd_per_million": {
+    "weak": {
+      "input": 0.4,
+      "output": 1.6
+    },
+    "strong": {
+      "input": 2,
+      "output": 8
+    }
+  },
+  "usage": "ceil(compact JSON bytes / 4) per input and output",
+  "live_options": null,
+  "stop_reason": null
+}

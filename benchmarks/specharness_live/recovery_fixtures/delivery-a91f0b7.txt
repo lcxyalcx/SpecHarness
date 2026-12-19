@@ -1,0 +1,56 @@
+import hashlib
+import os
+from pathlib import Path
+
+SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+PYTEST_CONFIGS = {"pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml"}
+_CONFIG = PYTEST_CONFIGS | {"conftest.py", "setup.cfg", "tox.ini", "pyproject.toml"}
+_SKIP = SKIP_DIRS | {"venv", ".mypy_cache", ".ruff_cache", ".tox", "dist", "build"}
+
+
+def _link(path):
+    return path.is_symlink() or (
+        path.exists() and bool(getattr(path.lstat(), "st_file_attributes", 0) & 1024)
+    )
+
+
+def _is_test(path):
+    return (
+        path.name in _CONFIG
+        or path.match("test*.py")
+        or path.match("*_test.py")
+        or (path.suffix == ".py" and bool({"tests", "test"}.intersection(path.parts[:-1])))
+    )
+
+
+def _snapshot(root, *, configs=None):
+    """Hash Python sources and test configuration, never follow project links."""
+
+    def onerror(error):
+        raise error
+
+    files = {}
+    for folder, dirs, names in os.walk(root, onerror=onerror):
+        dirs[:] = [d for d in dirs if d not in _SKIP and not _link(Path(folder, d))]
+        for name in names:
+            path = Path(folder, name)
+            if _link(path) or not path.is_file() or name.endswith((".pyc", ".pyo")):
+                continue
+            rel = path.relative_to(root)
+            if path.suffix == ".py" or name in _CONFIG:
+                digest = hashlib.sha256()
+                with path.open("rb") as file:
+                    if configs is not None and name in _CONFIG:
+                        # Inspect the exact bytes included in this approval's hash.
+                        # Oversized configs are opaque and cannot authorize reruns.
+                        raw = file.read(65537)
+                        configs[rel] = raw if len(raw) <= 65536 else None
+                        digest.update(raw)
+                    for chunk in iter(lambda: file.read(128 * 1024), b""):
+                        digest.update(chunk)
+                files[rel.as_posix()] = digest.digest()
+            elif not any(p.startswith(".") for p in rel.parts):
+                # Other files only contribute to the change summary. Avoid reading their contents.
+                stat = path.stat()
+                files[rel.as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return files

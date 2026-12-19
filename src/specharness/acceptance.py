@@ -2,12 +2,13 @@
 
 import json
 import re
+from contextlib import nullcontext
 from itertools import chain, islice
 from pathlib import Path
 
-from . import acceptance_plan, independent_agent, native_chat
-from .delivery import PYTEST_CONFIGS, Delivery, IndependentSuite, resolve_mode
-from .recovery import recovery_decision
+from . import acceptance_plan, diagnosis, independent_agent, native_chat, repair_progress
+from .delivery import PYTEST_CONFIGS, Delivery, IndependentSuite, _snapshot, resolve_mode
+from .recovery import POLICIES, recovery_decision
 
 MAX_REPAIRS = 2
 INCOMPLETE = "自动验收未完成，请查看各项验证依据。"
@@ -71,6 +72,12 @@ def _instruction(prompt, state, diagnostics):
         if diagnostics
         else "Implement the request in the project."
     )
+    if diagnostics and "diagnosis" in diagnostics:
+        task += (
+            " The previous strategy stalled. Independently check the proposed diagnosis "
+            "and try a different approach. Follow useful parts of the alternative plan "
+            "only if consistent with the original requirements and current source."
+        )
     if state["mode"] != "standard":
         # Reveal requested behavior, never the verifier's source or pre-edit outcome.
         checks = [
@@ -219,12 +226,28 @@ def interrupt(state, reason):
             item.update(status="unverified", reason=reason)
 
 
-def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mode="standard"):
+def run(
+    app,
+    sid,
+    project,
+    prompt,
+    run_agent,
+    emit,
+    ask,
+    stopped,
+    publish,
+    *,
+    mode="standard",
+    recovery_policy="F",
+):
     """Keep model proposals separate from host observations and the final verdict."""
     root = Path(project)
     auto = mode == "auto"
     coverage = {"auto": "adaptive", "adaptive": "adaptive", "coverage": "coverage"}.get(mode)
     mode = resolve_mode(mode, prompt)
+    if recovery_policy not in POLICIES or (recovery_policy != "F" and mode == "standard"):
+        raise ValueError("请选择有效的修复策略。")
+    monitor = recovery_policy != "F"
     report = Delivery(app, sid, root)
     state = {
         "phase": "planning",
@@ -234,6 +257,8 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
         "runner": None,
         "suite": None,
         "repairs": 0,
+        "recovery_policy": recovery_policy,
+        "repair_edits": [],
         "source": None,
     }
     if coverage:
@@ -258,6 +283,58 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
         else:
             failed |= kind == "error"
             emit(kind, text)
+
+    def recover(decision, edit, diagnostics, prior_changes, *, prior_diagnostics=None):
+        """Decide whether the remaining repair is justified. Advice has no tools or vote."""
+        if decision["progress"] == "regressed" and recovery_policy == "I":
+            publish(state)
+            status = decision["restore"] = edit.restore(approve, stopped)
+            if status != "restored":
+                if status != "declined":
+                    state["handoff"] = "unsafe_restore"
+                    state["integrity"] = "stale"
+                    emit("error", "无法安全恢复检查点，请核对项目中的改动。")
+                return None
+            # A restore never counts as a passed check, even at the retry limit.
+            state["suite"] = None
+            report.summary["suite_counts"] = None
+            for item in state["items"]:
+                item.update(status="unverified", reason="stale")
+                for scenario in item.get("scenarios", []):
+                    scenario["after"] = None
+            emit("tool", "已恢复较优的检查点，仍需重新验收。")
+            if not report.start_check() or report.checkpoint != edit.before:
+                state["integrity"] = "stale"
+                state["handoff"] = "unsafe_restore"
+                return None
+        if stopped.is_set():
+            return None
+        if decision["attempt"] == MAX_REPAIRS:
+            state["handoff"] = "exhausted"
+            return None
+        if decision["progress"] == "improved":
+            return {}
+        if recovery_policy == "G":
+            state["handoff"] = "stalled"
+            emit("error", "修复没有进展，请核对失败证据并补充样例。")
+            return None
+        publish(state)
+        restored = decision.get("restore") == "restored"
+        reference = prior_diagnostics if restored else diagnostics
+        context = {
+            "task": prompt,
+            "progress": decision["progress"],
+            "checkpoint": decision.get("restore", "current"),
+            "changes": edit.summary(),
+            "initial_changes": prior_changes,
+            "failures": reference["outstanding"],
+            "project_result": reference["suite"],
+            "project_output": reference["output"],
+        }
+        if restored:
+            context["reverted_failures"] = diagnostics["outstanding"]
+            context["requires_retest"] = True
+        return diagnosis.consult(app, sid, stopped, emit, state, context)
 
     def verify(*, before):
         emit(
@@ -389,13 +466,17 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
                 return
         diagnostics = None
         expected = {}
+        advice = {}
+        previous = None
+        initial_changes = []
         for attempt in range(MAX_REPAIRS + 1):
             if stopped.is_set():
                 return
             if attempt:
-                state.setdefault("recovery", []).append(
-                    recovery_decision(state, diagnostics, attempt)
-                )
+                decision = recovery_decision(state, diagnostics, attempt)
+                decision.update(advice)
+                state.setdefault("recovery", []).append(decision)
+                diagnostics = {**diagnostics, **advice}
                 # Keep the last failure visible while the user reviews the proposed fix.
                 state.update(phase="repairing", repairs=attempt, suite=None)
                 report.summary["suite_counts"] = None
@@ -408,19 +489,42 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
                 state["phase"] = "implementing"
             publish(state)
             reply.clear()
-            completed = run_agent(
-                _instruction(prompt, state, diagnostics), capture, approve, attempt
-            )
+            # A test run may have emitted logs or reports since the last check.
+            # Only compare files across the coding step itself.
+            before = _snapshot(root) if independent and attempt else report.before
+            if monitor and attempt and not report.unchanged(before):
+                state["integrity"] = "stale"
+                raise ValueError("验证期间项目文件发生变更，请重新验收。")
+            edit = repair_progress.Attempt(root, before)
+            with edit.record() if recovery_policy in ("H", "I") else nullcontext():
+                completed = run_agent(
+                    _instruction(prompt, state, diagnostics), capture, approve, attempt
+                )
             if stopped.is_set() or failed or declined or completed is False:
                 break
+            if independent:
+                if not report.start_check():
+                    state["integrity"] = "changed"
+                    raise ValueError("已有测试文件发生变更，无法确认回归结果。")
+                edited = edit.finish(report.checkpoint)
+                if not attempt and monitor:
+                    initial_changes = edit.summary()
+                if attempt:
+                    state["repair_edits"].append(edited)
+                    if monitor:
+                        decision["edited"] = edited
+                    if monitor and not edited:
+                        # Keep the previous failed receipts. Never turn a no-op into a pass.
+                        decision["progress"] = "unchanged"
+                        advice = recover(decision, edit, diagnostics, initial_changes)
+                        if advice is None:
+                            break
+                        continue
             state["phase"] = "checking"
             for item in state["items"]:
                 item.update(status="pending", reason=None)
             publish(state)
             if independent:
-                if not report.start_check():
-                    state["integrity"] = "changed"
-                    raise ValueError("已有测试文件发生变更，无法确认回归结果。")
                 if not verify(before=False):
                     break
                 publish(state)
@@ -442,11 +546,14 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
                 if state["truncated"]:
                     emit("error", "自动验收最多支持 8 项，请拆分剩余要求。")
                     return
+                if monitor and attempt:
+                    decision["progress"] = "resolved"
                 state["phase"] = "complete"
                 emit("text", "".join(reply))
                 return
             if state["suite"] == "error":
                 break
+            prior_diagnostics = diagnostics
             diagnostics = _diagnostics(state, receipt, expected)
             # No later edit can make an already-green baseline reproduce a defect.
             if state["suite"] == "passed" and all(
@@ -454,6 +561,23 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
                 for p in diagnostics["outstanding"]
             ):
                 break
+            if monitor:
+                current = repair_progress.outcomes(state, receipt)
+                if attempt:
+                    decision["progress"] = repair_progress.compare(previous, current)
+                    advice = recover(
+                        decision,
+                        edit,
+                        diagnostics,
+                        initial_changes,
+                        prior_diagnostics=prior_diagnostics,
+                    )
+                    if advice is None:
+                        break
+                    if decision.get("restore") == "restored":
+                        diagnostics = {**prior_diagnostics, "checkpoint": "restored"}
+                        continue
+                previous = current
         if not stopped.is_set() and not failed:
             emit("error", INCOMPLETE)
     finally:

@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const {t,systemText} = window.SpecI18n;
+  const {t,systemText,recoveryNames} = window.SpecI18n;
   const paths = {
     play:'<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
     code:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
@@ -48,7 +48,15 @@
     independent:[t("Independent","独立验收"),t("An independent agent designs additional tests to run after edits.","独立验收 Agent 设计额外用例，在修改后运行。")],
     compare:[t("Before & after","前后对照"),t("Run independent tests before and after edits. Each bug must fail before and pass after.","修改前后都运行独立用例。每项缺陷都需先复现，再通过复测。")]
   };
-  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",request:null,sending:false,error:""});
+  const recoveryHelp = {
+    F:t("Retry up to twice. Repeated failures can switch to the large model.","最多修复两轮。重复失败时可切换到大模型。"),
+    G:t("Stop and ask for your input if the first repair makes no progress.","首轮修复没有进展时停止，请你补充信息。"),
+    H:t("If progress stalls, ask a separate agent to diagnose the failure before retrying. This adds a model call.",
+        "若进展停滞，先请独立 Agent 诊断，再尝试修复。这会增加模型调用。"),
+    I:t("If progress stalls, diagnose and try a new plan. Extra model calls may cost more. Restoring a better checkpoint always needs separate approval.",
+        "若进展停滞，先独立诊断，再按新计划修复。额外模型调用可能增加费用。恢复更好的检查点始终需要单独确认。")
+  };
+  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",recovery:"F",request:null,sending:false,error:""});
   function draftFor(id) {
     if (!drafts.has(id)) drafts.set(id,fresh());
     return drafts.get(id);
@@ -101,6 +109,13 @@
               ${Object.entries(checkModes).map(([key,[label]])=>`<option value="${key}">${label}</option>`).join("")}
             </select>
             <details><summary><span></span>${icon("down")}</summary>
+              <div class="chat-recovery-option" hidden>
+                <label for="chat-recovery-policy">${t("Repair strategy","失败恢复策略")}</label>
+                <select id="chat-recovery-policy" aria-describedby="recovery-help">
+                  ${Object.entries(recoveryNames).map(([key,label])=>`<option value="${key}">${key} · ${label}</option>`).join("")}
+                </select>
+                <p id="recovery-help" aria-live="polite"></p>
+              </div>
               <p id="acceptance-help"><strong></strong> ${t("Coding tasks use an extra small-model call to plan checks. Independent tests require additional model calls. By default you approve each edit and Python test run separately, including up to two rounds of fixes. You can allow repeat tests for one task.","代码任务会额外调用一次小模型拆解验收项，设计独立用例还会调用模型。默认逐次确认修改和 Python 测试，包括最多两轮修复。可单独授权本轮重复测试。")}</p>
             </details>
             <button type="button" data-chat-action="notes" class="chat-preview-notes" aria-haspopup="dialog" hidden>${icon("pen")}<span></span></button>
@@ -428,15 +443,17 @@
           <summary>${icon("shield")}<span>${esc(decision)}${action?" · "+esc(action):""}</span>${icon("down")}</summary>
           <pre>${esc(body)}</pre></details>`;
       }
-      const offer=e.scope_offer==="independent"?t("the same independent test script","同一独立测试脚本")
+      const restore=text.startsWith("恢复检查点 ");
+      const offer=restore?"":e.scope_offer==="independent"?t("the same independent test script","同一独立测试脚本")
         :e.scope_offer==="suite"?t("the same project suite","同一项目测试套件"):"";
-      const scope=offer?t(`Task approval lets ${offer} rerun locally. Project code may change. Revoke at any time to stop future reruns.`,
+      const scope=restore?t("Review the diff. This approval only restores the file shown here.","请核对差异，本次授权仅恢复所示文件。")
+        :offer?t(`Task approval lets ${offer} rerun locally. Project code may change. Revoke at any time to stop future reruns.`,
         `选择本轮授权后，工作台可在本机自动复跑${offer}。每次运行的项目代码可能不同，可随时撤销后续授权。`):"";
       return `<section class="chat-permission" data-decision="${e.decision==="allowed"?"allowed":e.decision==="denied"?"denied":"pending"}"><h3>${icon(decision?(e.decision==="allowed"?"check":"close"):"shield")}${decision?t("Approval decision","授权结果"):t("Approve this action?","请确认此操作")}</h3><pre>${esc(systemText(text))}</pre>
-        ${key&&!decision ? `${offer?`<p class="chat-scope">${scope}</p>`:""}<div class="chat-approval">
+        ${key&&!decision ? `${scope?`<p class="chat-scope">${scope}</p>`:""}<div class="chat-approval">
           <button class="btn" data-permission="${esc(key)}" data-answer="no" ${loading?"disabled":""}>${t("Deny","拒绝")}</button>
           ${offer?`<button class="btn" data-permission="${esc(key)}" data-answer="task" ${loading?"disabled":""}>${t("Allow for this task","本轮授权")}</button>`:""}
-          <button class="btn primary" data-permission="${esc(key)}" data-answer="yes" ${loading?"disabled":""}>${offer?t("Allow once","仅允许这次"):t("Allow action","允许此操作")}</button></div>` : '<div class="chat-permission-result">'+esc(decision || t("Approval request closed","确认已结束"))+'</div>'}</section>`;
+          <button class="btn primary" data-permission="${esc(key)}" data-answer="yes" ${loading?"disabled":""}>${restore?t("Restore file","恢复文件"):offer?t("Allow once","仅允许这次"):t("Allow action","允许此操作")}</button></div>` : '<div class="chat-permission-result">'+esc(decision || t("Approval request closed","确认已结束"))+'</div>'}</section>`;
     }
     if(e.kind==="error")return '<div class="chat-event-error">'+icon("alert")+'<p>'+esc(systemText(text))+'</p></div>';
     return '<div class="chat-status-event">'+icon("activity")+'<span>'+esc(systemText(text))+'</span></div>';
@@ -530,7 +547,16 @@
     const help=find("#acceptance-help strong");
     if(help.textContent!==checkModes[d.mode][1])help.textContent=checkModes[d.mode][1];
     const hint=toggle.parentElement.querySelector("summary span");
-    const hintText=d.acceptance?t("Extra model calls","额外模型调用"):t("How checks work","验收说明");
+    const showRecovery=d.acceptance && d.mode!=="standard";
+    const recovery=find("#chat-recovery-policy");
+    recovery.parentElement.hidden=!showRecovery;
+    recovery.disabled=mode.disabled || !showRecovery;
+    recovery.value=d.recovery;
+    const description=find("#recovery-help");
+    if(description.textContent!==recoveryHelp[d.recovery])description.textContent=recoveryHelp[d.recovery];
+    hint.parentElement.dataset.badge=showRecovery?d.recovery:"?";
+    const hintText=showRecovery?t("Recovery · ","失败恢复 · ")+d.recovery
+      :d.acceptance?t("Extra model calls","额外模型调用"):t("How checks work","验收说明");
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const bind=find(".chat-bind");
     tasks.sync(current,d,currentId?"":d.project);
@@ -603,10 +629,12 @@
     d.sending=true;d.error="";actionError="";renderComposer();
     const acceptance=(from?current.project:d.project) ? d.acceptance : undefined;
     const acceptance_mode=acceptance ? d.mode : undefined;
+    const recovery_policy=acceptance && d.mode!=="standard" ? d.recovery : undefined;
     const memory_ids=d.notes?JSON.parse(d.notes):undefined;
     const use_memory=memory_ids?.length?true:undefined;
-    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance || d.request.acceptance_mode!==acceptance_mode || d.request.notes!==d.notes){
-      d.request={text,id:crypto.randomUUID(),acceptance,acceptance_mode,notes:d.notes};
+    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance || d.request.acceptance_mode!==acceptance_mode ||
+      d.request.recovery_policy!==recovery_policy || d.request.notes!==d.notes){
+      d.request={text,id:crypto.randomUUID(),acceptance,acceptance_mode,recovery_policy,notes:d.notes};
     }
     let id=from;
     try {
@@ -618,7 +646,7 @@
         if(drafts.get("")===d)drafts.set("",fresh());
         if(area && generation===gen && !currentId)openChatId(id);
       }
-      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance,acceptance_mode,use_memory,memory_ids});
+      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance,acceptance_mode,recovery_policy,use_memory,memory_ids});
       ++mutation;
       d.text="";d.request=null;d.notes=null;
       if(area && id===currentId && result.id===id)showDetail(result);
@@ -749,6 +777,10 @@
     }
   }
   function onInput(e) {
+    if(e.target.id==="chat-recovery-policy"){
+      draftFor(currentId).recovery=e.target.value;
+      renderComposer();
+    }
     if(e.target.id==="chat-acceptance-mode"){
       draftFor(currentId).mode=e.target.value;
       renderComposer();
