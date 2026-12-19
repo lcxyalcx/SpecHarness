@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+import math
+
+
+def _measure(value):
+    if type(value) in (float, int):
+        try:
+            if value >= 0 and math.isfinite(value):
+                return value
+        except OverflowError:
+            pass
+    return None
+
+
+def _standard_cost(row, synthetic):
+    detail = row.get("detail")
+    if not isinstance(detail, dict):
+        return None
+    if synthetic:
+        return _measure(detail.get("known_cost_usd"))
+    if detail.get("unpriced_steps") or (
+        detail.get("steps") == [] and detail.get("known_cost_usd") == 0
+    ):
+        return None
+    steps = detail.get("steps")
+    if isinstance(steps, list) and any(
+        not isinstance(step, dict) or ("cost_usd" in step and _measure(step["cost_usd"]) is None)
+        for step in steps
+    ):
+        return None
+    if "cost_usd" in detail:
+        return _measure(detail["cost_usd"])
+    # Earlier task-type logs reported only the known amount.
+    return _measure(detail.get("known_cost_usd"))

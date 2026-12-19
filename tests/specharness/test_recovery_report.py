@@ -247,6 +247,81 @@ def test_incomplete_live_trials_keep_reservations(report, config, tmp_path, monk
     assert bool(result["unresolved_upper_usd"]) == (reason == "unsettled")
 
 
+@pytest.mark.parametrize("deny", [False, True])
+def test_live_engineering_with_mock_http_and_individual_challenge_approval(
+    report, config, monkeypatch, tmp_path, deny
+):
+    eng = importlib.import_module("run_engineering_study")
+    adapter = importlib.import_module("recovery_live")
+    cid = "wb-read-pages"
+    case = eng.CASES[cid]
+    asked = []
+    designs = []
+
+    def review(text):
+        asked.append(text)
+        return not deny or "运行交付前独立反例。" not in text
+
+    def send(url, *, content, **kwargs):
+        data = json.loads(content)
+        if (
+            data.get("response_format", {}).get("json_schema", {}).get("name")
+            == "delivery_challenge"
+        ):
+            assert "tools" not in data
+            assert "from subject import apply" in data["messages"][0]["content"]
+            designs.append(json.loads(data["messages"][1]["content"]))
+        response = eng._provider(case, eng._message)(data["model"].split("-")[-1], data)
+        return httpx.Response(200, json=response, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(adapter, "_interactive", lambda: True)
+    monkeypatch.setattr(adapter, "_review", review)
+    monkeypatch.setattr(httpx, "post", send)
+    folder = tmp_path / "mock-engineering"
+    result = eng.runner.run(
+        folder,
+        [cid],
+        arms=["F", "J"],
+        live=adapter.HistoricalLive(config, "2"),
+        catalog=eng.CATALOG,
+        trial_fn=eng.trial,
+    )
+    assert result == report.summarize(folder, catalog=eng.CATALOG)
+    assert result["settled_usd"] > 0 and result["complete"] is not deny
+    assert len(designs) == 1 and set(designs[0]) == {"task", "criteria", "examples"}
+    assert not any(x in json.dumps(designs) for x, _ in case.hidden)
+    if deny:
+        assert result["stop_reason"] == "approval_denied"
+        assert "运行交付前独立反例。" in asked[-1]
+        assert result["recorded"] == 1 and not result["paired_trials"]
+    else:
+        assert result["groups"]["F"]["false_completions"] == 1
+        assert result["groups"]["J"]["recovered_after_challenge"] == 1
+        assert result["groups"]["J"]["actions"]["challenge"] == 2
+        assert result["contrasts"]["F to J"]["gained"] == 1
+        assert len(asked) == sum(g["action_count"] for g in result["groups"].values()) + 2
+        assert "manual approval" in report.markdown(result)
+
+
+def test_engineering_report_rejects_stale_or_missing_proof(report):
+    row = {
+        "challenge_status": "passed",
+        "probe_runs": [[[0, "failed"], [1, "passed"]]],
+        "actions": {"challenge": 2},
+        "repairs": 1,
+        "declared": True,
+    }
+    report._validate_probes(row)
+    for change in [
+        dict(repairs=2),
+        dict(probe_runs=[]),
+        dict(actions={}),
+        dict(probe_runs=[[[0, "failed"], [1, "skipped"]]]),
+    ]:
+        with pytest.raises(ValueError):
+            report._validate_probes({**row, **change})
+
+
 def test_repository_requires_terminal_and_individual_reviews(report, config, tmp_path, monkeypatch):
     adapter = importlib.import_module("recovery_live")
     repo = importlib.import_module("run_repo_recovery")

@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+# The adapter supplies in-memory study state and a budget writer.
+budget = None
+ARMS = ("weak_only", "adaptive", "strong_only")
+
+
+def record_progress(self, plan):
+    remaining = {
+        job["case_id"] for sid, job in self.identities.items() if sid not in self.finished
+    }
+    plan.update(
+        **self.budget.report(),
+        completed_trials=len(self.finished),
+        complete_cases=[cid for cid in self.cases if cid not in remaining],
+    )
+    path = self.budget.folder / "plan.json"
+    budget.write_json(path.with_suffix(".tmp"), plan)
+    path.with_suffix(".tmp").replace(path)

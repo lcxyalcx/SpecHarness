@@ -1,0 +1,107 @@
+# File: src/specharness/acceptance.py
+# Symbol: _runner
+# Base: 671045b7bdcded5713b9d18541d31d0f8754f276
+# Fixed: ae6a1ab17e73f65b06aaac13edfbd1bdf3add323
+
+import json
+import re
+from itertools import chain, islice
+from types import SimpleNamespace
+
+
+_TEST = re.compile(
+    r"(?<![A-Za-z0-9_./\\-])(?<!::)"
+    r"(?:(?:[A-Za-z0-9_.-]+[/\\])*[A-Za-z0-9_.-]+\.py::(?:[A-Za-z_]\w*::)*|"
+    r"(?:[A-Za-z_]\w*\.)+)?"
+    r"(?P<name>test_[a-zA-Z0-9_]{1,120})(?:\[[^\]\r\n]{1,160}\])?"
+    r"(?![A-Za-z0-9_/\[\]-]|\.[a-zA-Z0-9_])"
+)
+
+
+def _references(text):
+    """Keep the user's exact selector separate from the Python method name."""
+    result = {}
+    for match in _TEST.finditer(text):
+        path, bracket, params = match[0].partition("[")
+        target = path.replace("\\", "/").removeprefix("./") + bracket + params
+        result[target] = match["name"]
+    return result
+
+
+acceptance_plan = SimpleNamespace(_references=_references)
+
+
+# --- Before ---
+def _runner(project, prompt, plan):
+    requested = re.search(r"(?<![a-z0-9_])(pytest|unittest)(?![a-z0-9_])", prompt.lower())
+    if requested:
+        return requested[1]
+    for item in plan:
+        if target := item.get("target"):
+            return "pytest" if "::" in target or "[" in target else "unittest"
+    if any(
+        (project / name).exists()
+        for name in (
+            "pytest.ini",
+            ".pytest.ini",
+            "conftest.py",
+            "tests/conftest.py",
+            ".pytest_cache",
+        )
+    ):
+        return "pytest"
+    manifests = ("pyproject.toml", "setup.cfg", "tox.ini", "requirements.txt")
+    samples = (
+        path
+        for directory in (project, project / "tests")
+        for path in islice(directory.glob("test_*.py"), 12)
+    )
+    for path in chain((project / name for name in manifests), samples):
+        try:
+            if path.is_file() and path.resolve().is_relative_to(project):
+                with path.open("rb") as config:
+                    sample = config.read(65536)
+                    if b"pytest" in sample or re.search(rb"(?m)^(?:async )?def test_", sample):
+                        return "pytest"
+        except (OSError, RuntimeError):
+            continue
+    return "unittest"
+
+
+# --- After ---
+def _runner(project, prompt, plan):
+    requested = re.search(r"(?<![a-z0-9_])(pytest|unittest)(?![a-z0-9_])", prompt.lower())
+    if requested:
+        return requested[1]
+    for item in plan:
+        if target := item.get("target"):
+            return "pytest" if "::" in target or "[" in target else "unittest"
+    if any("::" in target or "[" in target for target in acceptance_plan._references(prompt)):
+        return "pytest"
+    if any(
+        (project / name).exists()
+        for name in (
+            "pytest.ini",
+            ".pytest.ini",
+            "conftest.py",
+            "tests/conftest.py",
+            ".pytest_cache",
+        )
+    ):
+        return "pytest"
+    manifests = ("pyproject.toml", "setup.cfg", "tox.ini", "requirements.txt")
+    samples = (
+        path
+        for directory in (project, project / "tests")
+        for path in islice(directory.glob("test_*.py"), 12)
+    )
+    for path in chain((project / name for name in manifests), samples):
+        try:
+            if path.is_file() and path.resolve().is_relative_to(project):
+                with path.open("rb") as config:
+                    sample = config.read(65536)
+                    if b"pytest" in sample or re.search(rb"(?m)^(?:async )?def test_", sample):
+                        return "pytest"
+        except (OSError, RuntimeError):
+            continue
+    return "unittest"

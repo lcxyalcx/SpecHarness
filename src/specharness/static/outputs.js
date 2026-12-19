@@ -48,6 +48,68 @@
     negative:t("Invalid input","异常输入"), preservation:t("Existing behavior","保留行为"),
     counterexample:t("Counterexample","反例")
   };
+  const finalChecks=t("Pre-delivery checks","交付前反例复验");
+  const finalStages={
+    pending:t("Waiting for the original checks","等待原有验收通过"),
+    designing:t("Looking for missed cases","寻找遗漏的反例"),
+    checking:t("Running counterexamples","运行反例中"),
+    declined:t("Not approved","未获授权"),
+    skipped:t("Not reached","尚未进入复验")
+  };
+  const finalReasons={
+    design_failed:t("No valid new case was generated. Add a concrete example and try again.",
+      "未能生成有效的新反例。请补充具体样例后重试。"),
+    ambiguous:t("The expected result is unclear. Specify the input and what should happen.",
+      "预期行为不明确。请补充输入和预期结果。"),
+    not_reached:t("The original checks must pass before these cases can run.","原有验收全部通过后才能复验反例。"),
+    declined:t("Review the test script and approve a new run to verify the result.",
+      "请核对测试脚本，重新授权运行后再确认结果。"),
+    stopped:checkReasons.stopped, stale:checkReasons.stale,
+    invalid_receipt:t("The test results are missing or inconsistent. Run the checks again.",
+      "测试回执缺失或不一致。请重新验收。")
+  };
+
+  // Original requirements and newly discovered cases have separate receipts.
+  // Earlier runs remain visible even when a later edit invalidates their verdict.
+  function challengeRecord(data,finished) {
+    const c=data.challenge;
+    if(!c && !["J","K"].includes(data.recovery_policy))return null;
+    const stale=c?.reason==="stale" || !!data.integrity || data.recovery?.at(-1)?.restore==="restored";
+    const cases=(Array.isArray(c?.cases)?c.cases:[]).map(probe=>{
+      const runs=(Array.isArray(probe?.runs)?probe.runs:[]).filter(Boolean).map(r=>{
+        const status=resultState(r.status);
+        const attempt=r.attempt?t(`Repair ${r.attempt}`,`第 ${r.attempt} 轮修复`):t("First edit","首次修改");
+        return {index:r.attempt,status,label:attempt+" · "+states[status],detail:r.detail};
+      });
+      const last=runs.at(-1);
+      const current=last?.index===(data.repairs || 0) && !stale && probe.test && probe.source &&
+        data.items?.some(item=>item.id===probe.id);
+      const status=current?last.status:finished?"unverified":"pending";
+      const fixed=status==="passed" && runs.some(r=>r.status==="failed");
+      return {id:probe?.id,rationale:probe?.rationale,test:probe?.test,source:probe?.source,runs,status,fixed};
+    });
+    const passed=cases.filter(p=>p.status==="passed").length;
+    const fixed=cases.filter(p=>p.fixed).length;
+    let status=c?.status || (finished?"unverified":"pending");
+    let reason=stale?"stale":c?.reason;
+    if(stale || (status==="passed" && (!passed || passed!==cases.length || reason)) ||
+      (finished && (!c || ["pending","designing","checking"].includes(status)))){
+      status="unverified";
+      reason=reason || "invalid_receipt";
+    }
+    const tone=["pending","designing","checking"].includes(status)?"pending":resultState(status);
+    const count=cases.length?t(`${passed}/${cases.length} passed`,`通过 ${passed}/${cases.length}`):"";
+    const label=Object.hasOwn(finalStages,status)?finalStages[status]:states[tone];
+    const summary=[finalChecks,status==="passed"?"":label,count].filter(Boolean).join(" · ");
+    const change=fixed?t(`${fixed} previously failing ${fixed===1?"case now passes":"cases now pass"}.`,
+      `${fixed} 个反例曾经失败，修复后已通过。`):"";
+    const message=reason==="ambiguous" && c?.question ? c.question
+      :Object.hasOwn(finalReasons,reason)?finalReasons[reason]:"";
+    const text=[summary,change,message,...cases.flatMap(p=>[
+      p.id+" · "+states[p.status],p.rationale,p.test,p.source,...p.runs.flatMap(r=>[r.label,r.detail])
+    ])].filter(Boolean).join("\n");
+    return {status,tone,label,count,change,message,cases,text};
+  }
   const causes={
     assertion:t("Assertion failed","断言失败"), regression:t("Regression","出现回归"),
     missing:t("Missing test result","缺少测试结果"), skipped:t("Test skipped","用例被跳过"),
@@ -115,7 +177,7 @@
   function checkRecord(item,data,mode) {
     const independent=mode==="compare" || mode==="independent";
     const compare=mode==="compare" && item.kind==="fix";
-    const results=item.evidence || [];
+    const results=(item.evidence || []).filter(e=>!e.challenge);
     const evidence=results.map(e=>{
       const attempt=e.attempt===-1?(e.baseline_round?t(`Before edits · Run ${e.baseline_round}`,`修改前 · 第 ${e.baseline_round} 次`):t("Before edits","修改前"))
         :e.attempt?t(`After repair ${e.attempt}`,`第 ${e.attempt} 轮修复后`)
@@ -180,7 +242,7 @@
     const groups=new Map();
     for(const item of data.items || []){
       for(const e of item.evidence || []){
-        if(!e.independent || !Number.isInteger(e.attempt))continue;
+        if(!e.independent || e.challenge || !Number.isInteger(e.attempt))continue;
         if(!groups.has(e.attempt))groups.set(e.attempt,new Map());
         groups.get(e.attempt).set(e.test,resultState(e.status));
       }
@@ -208,6 +270,7 @@
     const items=(data.items || []).map(item=>checkRecord(item,data,mode));
     let phase=Object.hasOwn(phases,data.phase)?data.phase:"incomplete";
     const finished=["complete","incomplete","stopped"].includes(phase);
+    const challenge=challengeRecord(data,finished);
     const passed=items.filter(item=>item.status==="passed").length;
     const warnings=[];
     if(data.truncated)warnings.push(t("Only eight checks fit in one turn. Send the remaining requirements separately.","单次最多验收 8 项，请拆分剩余要求。"));
@@ -217,8 +280,10 @@
       warnings.push(t("A comparison needs a bug to reproduce.","前后对照至少需要一项可复现的缺陷。"));
     }
     // A project-wide failure can coexist with green results for every named requirement.
-    if(phase==="complete" && (data.handoff || warnings.length || !items.length || passed!==items.length || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
-    const count=!items.length?"":mode?t(`${passed}/${items.length} checks passed`,`验收项 ${passed}/${items.length} 通过`)
+    if(phase==="complete" && (data.handoff || warnings.length || !items.length || passed!==items.length ||
+      (challenge && challenge.status!=="passed") || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
+    const count=!items.length?"":challenge?t(`${passed}/${items.length} requirements met`,`验收项 ${passed}/${items.length} 通过`)
+      :mode?t(`${passed}/${items.length} checks passed`,`验收项 ${passed}/${items.length} 通过`)
       :t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`);
     const delivery=data.delivery && finished?deliveryRecord(data.delivery):null;
     const recovery=(data.recovery || []).map(recoveryRecord);
@@ -241,14 +306,14 @@
       ? t("Adding counterexamples","补充反例中"):phases[phase];
     const title=[suiteProblem || stage,count].filter(Boolean).join(" · ");
     const proof=e=>[e.label,e.test,e.detail];
-    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
+    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,challenge?.text,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
       `${item.id} · ${states[item.status]} · ${item.text}`,item.description,item.reason,item.target,item.test,item.check_code,
       ...item.scenarios.flatMap(s=>[s.title,s.test,s.code,...s.runs.flatMap(proof)]),
       ...item.evidence.flatMap(proof)
     ])].filter(Boolean).join("\n");
     const note=[t("Verified","已验证"),data.runner,...items.filter(i=>i.status==="passed").map(i=>i.text)].filter(Boolean).join(" · ")+
       (recovery.length?"\n"+[t("Repair causes","修复原因"),...new Set(recovery.map(r=>r.cause))].join(" · "):"");
-    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,
+    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,challenge,
       suite:mode && suite,steps:verificationSteps(data)};
   }
 
@@ -348,6 +413,37 @@
         }).join("")}
       </section>`;
     }
+    function challengeHTML(challenge,open) {
+      if(!challenge)return "";
+      const {status,tone,label,count,change,message,cases}=challenge;
+      const badge=(result,text)=>`<b data-result="${result}">${text}</b>`;
+      return `<section class="check-challenge" data-result="${tone}" aria-label="${finalChecks}">
+        <header>
+          <h4>${icon("target")}${finalChecks}</h4>
+          ${change?`<span>${change}</span>`:""}
+          <strong>${[status==="passed"?"":label,count].filter(Boolean).join(" · ")}</strong>
+        </header>
+        ${message?`<p>${esc(message)}</p>`:""}
+        ${cases.map((p,i)=>{
+          const key="probe-"+i;
+          return `<details data-check="${key}" ${open.has(key)?"open":""}>
+            <summary>
+              <span><code>${esc(p.id)}</code> ${esc(p.rationale || p.test)}</span>
+              <span class="challenge-verdict">
+                ${p.fixed?badge("failed",states.failed)+icon("arrow"):""}
+                ${badge(p.status,states[p.status])}
+              </span>${icon("down")}
+            </summary>
+            <div class="check-evidence">
+              <code>${esc(p.test)}</code>
+              ${p.source?`<code class="check-source">${esc(p.source)}</code>`:""}
+              <section>${p.runs.map(r=>`<div data-result="${r.status}"><strong>${esc(r.label)}</strong>
+                ${r.detail?`<p>${esc(r.detail)}</p>`:""}</div>`).join("") || t("No test results yet.","暂无测试结果。")}</section>
+            </div>
+          </details>`;
+        }).join("")}
+      </section>`;
+    }
     function recoveryHTML(recovery,open) {
       if(!recovery.length)return "";
       return `<ol class="check-recovery">${recovery.map((r,i)=>{
@@ -378,12 +474,13 @@
         <div class="acceptance-title" role="status">${icon("flask")}<h3>${heading}</h3><span>${record.stage}</span><strong>${esc(count)}</strong></div>
         <p class="acceptance-meta">${esc(meta)}${record.suite?`<br>${esc(record.suite)}`:""}</p>
         ${record.steps.length?`<section class="check-journey">
-          <h4>${t("Independent test results","独立用例结果")}</h4>
+          <h4>${record.challenge?t("Original test results","原有用例结果"):t("Independent test results","独立用例结果")}</h4>
           <ol>${record.steps.map(step=>`<li data-result="${step.state}">
             <i>${icon(glyph[step.state])}</i><span>${step.title}</span><strong>${step.text}</strong>
           </li>`).join("")}</ol></section>`
           :`<div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>`}
         ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
+        ${challengeHTML(record.challenge,open)}
         ${record.delivery?deliveryHTML(record.delivery,open):""}
         ${recoveryHTML(record.recovery,open)}
         ${record.handoff?`<section class="repair-handoff"><h4>${icon("alert")}${t("Your next step","下一步")}</h4>${record.handoff}</section>`:""}

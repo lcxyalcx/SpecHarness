@@ -12,7 +12,9 @@
     F:t("Standard repairs","常规修复"),
     G:t("Detect stalls","识别停滞"),
     H:t("Independent diagnosis","独立诊断"),
-    I:t("Diagnose & replan","诊断与重新规划")
+    I:t("Diagnose & replan","诊断与重新规划"),
+    J:t("Pre-delivery checks","交付前反例复验"),
+    K:t("Replan & verify","重规划与反例复验")
   };
   document.documentElement.lang = en ? "en" : locale;
   if (!en) {
@@ -97,6 +99,9 @@
     ["未能获得有效的独立诊断。","The independent agent couldn’t provide a valid diagnosis."],
     ["未能获得有效的替代修复方案。","The agent couldn’t provide a valid alternative plan."],
     ["独立验收 Agent 正在设计用例。","The independent agent is designing tests."],
+    ["独立验收 Agent 正在设计交付前反例。","The independent agent is looking for missed cases before delivery."],
+    ["正在运行交付前独立反例。","Running independent counterexamples before delivery."],
+    ["交付前反例未能完成验证，请核对需求与验收依据。","Pre-delivery checks are incomplete. Review the requirements and test evidence."],
     ["未复现缺陷，独立验收 Agent 正在补充反例。","The defect didn’t reproduce. The independent agent is adding counterexamples."],
     ["未能复现缺陷，尚未修改代码。请补充失败输入、实际结果和预期结果。","The defect didn’t reproduce. No code was changed. Provide the failing input, actual result and expected result."],
     ["修改前的验收用例执行异常或保留行为未通过，尚未修改代码。","The initial checks encountered an error or failed to confirm existing behavior. No code was changed."],
@@ -117,6 +122,7 @@
     ["正在运行修改后的独立验收用例。","Running independent tests after edits."],
     ["修改前运行独立验收用例。","Run independent tests before edits."],
     ["修改后运行独立验收用例。","Run independent tests after edits."],
+    ["运行交付前独立反例。","Run independent counterexamples before delivery."],
     ["独立验收用例生成失败。","Couldn’t generate independent tests."],
     ["已有测试文件发生变更，无法确认回归结果。","Existing tests changed. Regression results can’t be confirmed."],
     ["验证期间项目文件发生变更，请重新验收。","Project files changed during verification. Run the checks again."],
@@ -254,7 +260,7 @@
     const testApproval=/^在 .+ 执行项目测试$/.test(lines[0]);
     lines[0]=systemLine(lines[0]);
     if (testReport && lines.length>2) lines[2]=lines[2].split(/ (?=跳过 \d+ 个用例。$)/).map(systemLine).join(" ");
-    if (testApproval && ["运行全部测试并记录每个用例的结果，用于逐项验收。","修改前运行独立验收用例。","修改后运行独立验收用例。"].includes(lines[2])) {
+    if (testApproval && ["运行全部测试并记录每个用例的结果，用于逐项验收。","修改前运行独立验收用例。","修改后运行独立验收用例。","运行交付前独立反例。"].includes(lines[2])) {
       lines[2]=systemLine(lines[2]);
     }
     return lines.join("");

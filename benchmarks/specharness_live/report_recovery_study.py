@@ -15,6 +15,7 @@ from report_delivery_ablation import PRICES, _count, _measure, _passed, _ratio, 
 
 SUITE = "recovery-study-v1"
 REPOSITORY_SUITE = "recovery-repo-v1"
+ENGINEERING_SUITE = "engineering-v1"
 ACTIONS = {"edit", "restore", "baseline", "independent", "suite"}
 
 
@@ -25,6 +26,10 @@ class Catalog:
     cases: dict
     hidden: dict
     suite: str = REPOSITORY_SUITE
+
+    @property
+    def arms(self):
+        return ("F", "I", "J", "K") if self.suite == ENGINEERING_SUITE else ARMS
 
 
 SYNTHETIC = Catalog(CASES, HIDDEN, SUITE)
@@ -39,7 +44,7 @@ def schedule(cases, arms, rounds, *, catalog=None):
         or set(cases) - catalog.hidden.keys()
         or len(arms) < 2
         or len(set(arms)) != len(arms)
-        or set(arms) - set(ARMS)
+        or set(arms) - set(catalog.arms)
         or type(rounds) is not int
         or not 1 <= rounds <= 5
     ):
@@ -81,11 +86,48 @@ def manifest(cases, arms, rounds, live=None, *, catalog=None):
     }
 
 
+def _validate_probes(row):
+    status, runs = row["challenge_status"], row["probe_runs"]
+    actions = _count(row["actions"].get("challenge", 0))
+    if (
+        status not in ("skipped", "unverified", "declined", "passed", "failed")
+        or row["declared"] != (status == "passed")
+        or not isinstance(runs, list)
+        or len(runs) > 3
+        or status == "skipped"
+        and (runs or actions)
+        or status in ("passed", "failed")
+        and (not runs or not actions)
+    ):
+        raise ValueError("Inconsistent challenge result")
+    for history in runs:
+        attempts = [_count(n) for n, _ in history]
+        if (
+            len(history) > actions
+            or attempts != sorted(set(attempts))
+            or any(n > row["repairs"] for n in attempts)
+            or any(s not in ("passed", "failed", "error", "skipped") for _, s in history)
+            or status in ("passed", "failed")
+            and (len(history) != actions or attempts[-1] != row["repairs"])
+            or status == "passed"
+            and history[-1][1] != "passed"
+        ):
+            raise ValueError("Invalid challenge history")
+    if status == "failed" and not any(h[-1][1] == "failed" for h in runs):
+        raise ValueError("Missing failed challenge")
+
+
 def _validate(row, plan, catalog):
     _, cid, arm = _key(row)
     _measure(row["elapsed_s"])
     _measure(row["judge_s"])
     actions, events = row["actions"], row["interventions"]
+    engineering = catalog.suite == ENGINEERING_SUITE
+    probes = engineering and arm in ("J", "K")
+    if probes:
+        _validate_probes(row)
+    elif any(key in row for key in ("challenge_status", "probe_runs", "challenge_reason")):
+        raise ValueError("Unexpected challenge")
     if (
         row["source"] != plan["source"]
         or row["phase"] not in {"complete", "incomplete", "stopped"}
@@ -100,11 +142,12 @@ def _validate(row, plan, catalog):
         or row["handoff"]
         and row["declared"]
         or _count(row["diagnoses"])
-        and arm not in ("H", "I")
+        and arm not in ("H", "I", "K")
         or (_count(row["plans"]) or _count(row["restores"]))
-        and arm != "I"
+        and arm not in ("I", "K")
         or _count(row["restores"]) > actions["restore"]
-        or set(actions) != ACTIONS
+        or set(actions)
+        != (ACTIONS | {"challenge"} if probes and "challenge" in actions else ACTIONS)
         or sum(map(_count, actions.values())) != _count(events["allowed"])
         or events["complete"] is not True
         or _count(events["denied"])
@@ -146,6 +189,16 @@ def _metrics(rows):
     for key in ("no_edit_repairs", "stalls", "diagnoses", "plans", "restores", "blocked"):
         result[key] = sum(r[key] for r in rows)
     result["no_edit_repair_rate"] = result["no_edit_repairs"] / repairs if repairs else None
+    if "challenge_status" in rows[0]:
+        result["actions"]["challenge"] = sum(r["actions"].get("challenge", 0) for r in rows)
+        result["challenged"] = sum(bool(r["probe_runs"]) for r in rows)
+        caught = [
+            r
+            for r in rows
+            if any(status == "failed" for history in r["probe_runs"] for _, status in history)
+        ]
+        result["counterexamples"] = len(caught)
+        result["recovered_after_challenge"] = sum(r["declared"] and _passed(r) for r in caught)
     return result
 
 
@@ -198,7 +251,25 @@ def summarize(folder, *, catalog=None):
     pairs = [(n, c) for n, c, a in order if a == arms[0] and all((n, c, b) in index for b in arms)]
     aligned = {a: [index[n, c, a] for n, c in pairs] for a in arms} if pairs else {}
     groups = {a: _metrics(items) for a, items in aligned.items()}
+    extra = {}
+    if catalog.suite == ENGINEERING_SUITE:
+        cohorts = {}
+        for cohort, reconstructed in (("history", False), ("reconstruction", True)):
+            tasks = [
+                cid
+                for cid in cases
+                if (catalog.cases[cid].origin == "reconstruction") == reconstructed
+            ]
+            cohort_rows = {
+                a: [r for r in items if r["case"] in tasks] for a, items in aligned.items()
+            }
+            cohorts[cohort] = {
+                "tasks": tasks,
+                "groups": {a: _metrics(items) for a, items in cohort_rows.items() if items},
+            }
+        extra.update(cohorts=cohorts)
     return {
+        **extra,
         "suite": plan["suite"],
         "source": plan["source"],
         "complete": len(rows) == len(order),
@@ -228,9 +299,12 @@ def summarize(folder, *, catalog=None):
 
 
 def markdown(report):
-    replay = report["suite"] == REPOSITORY_SUITE
+    engineering = report["suite"] == ENGINEERING_SUITE
+    replay = report["suite"] in (REPOSITORY_SUITE, ENGINEERING_SUITE)
     scripted = report["source"] == "scripted"
     subject = "historical repository excerpts" if replay else "restricted synthetic projects"
+    if engineering:
+        subject = "pinned repository excerpts with historical and reconstructed starting states"
     warning = (
         f"**Scripted offline study on {subject}.** Replies, usage and prices are simulated. "
         "This study exercises control flow and cannot predict live model performance."
@@ -244,12 +318,18 @@ def markdown(report):
         else "Test and edit approvals are simulated."
     )
     lines = [
-        "# Paired recovery study",
+        "# Engineering tasks · F / I / J / K" if engineering else "# Paired recovery study",
         "",
         "> " + warning,
         "",
-        "F uses multi-scenario checks with one optional expansion. G detects stalled repairs. "
-        "H adds an independent diagnosis. I adds replanning and checkpoint restoration.",
+        (
+            "F uses adaptive independent checks. I adds stall detection, diagnosis, replanning "
+            "and approved restores. J and K add a pre-delivery challenge to F and I respectively."
+            if engineering
+            else "F uses multi-scenario checks with one optional expansion. "
+            "G detects stalled repairs. H adds an independent diagnosis. "
+            "I adds replanning and checkpoint restoration."
+        ),
         "",
         f"Recorded {report['recorded']}/{report['expected']} trials. "
         f"Matched {report['paired_trials']} trials by task and round. "
@@ -275,7 +355,11 @@ def markdown(report):
             "Costs include unsuccessful trials.",
             "",
             "No-edit repairs use file comparisons in every arm. Stalls count detected events. "
-            "F has no stall detector, so its zero does not establish progress.",
+            + (
+                "F and J have no stall detector."
+                if engineering
+                else "F has no stall detector, so its zero does not establish progress."
+            ),
             "",
             "| Arm | Success | Delivery | False claims | No claim | Handoffs | "
             "Repairs | No edit / repairs | Stalls | Diagnoses | Plans | Restores |",
@@ -308,6 +392,31 @@ def markdown(report):
             f"{s['action_count']} | {s['interventions_per_trial']:.2f} | "
             f"{s['blocked']} | {s['blocked_trials']} |"
         )
+    if engineering:
+        lines.extend(
+            [
+                "",
+                "## Independent challenges and task provenance",
+                "",
+                "Counts use matched trials. Caught means at least one failed challenge assertion. "
+                "Recovered requires both a subsequent delivery and all external checks passing. "
+                "Withheld passes are externally correct projects without a completion claim.",
+                "",
+                "| Arm | Challenged | Caught | Recovered | Withheld passes | "
+                "Historical deliveries | Reconstructed deliveries |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for a, s in report["groups"].items():
+            cohorts = []
+            for cohort in ("history", "reconstruction"):
+                g = report["cohorts"][cohort]["groups"].get(a)
+                cohorts.append(_ratio(g["effective_deliveries"], g["trials"]) if g else "N/A")
+            lines.append(
+                f"| {a} | {s.get('challenged', '—')} | {s.get('counterexamples', '—')} | "
+                f"{s.get('recovered_after_challenge', '—')} | {s['withheld_passes']} | "
+                f"{cohorts[0]} | {cohorts[1]} |"
+            )
     lines.extend(
         [
             "",
@@ -356,7 +465,11 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     folder = parser.parse_args().folder
     plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
-    if plan["suite"] == REPOSITORY_SUITE:
+    if plan["suite"] == ENGINEERING_SUITE:
+        from run_engineering_study import CATALOG
+
+        write_report(folder, catalog=CATALOG)
+    elif plan["suite"] == REPOSITORY_SUITE:
         from run_repo_recovery import CATALOG
 
         write_report(folder, catalog=CATALOG)

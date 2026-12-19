@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+
+
+
+def unique_routed_expert_bounds(arch: ModelArch, prefill_tokens: int) -> tuple[int, int]:
+    """Architecture-derived prefill unique-expert interval.
+
+    Per layer, without routing telemetry:
+        top_k <= U_l <= min(E, top_k * prefill_tokens)
+    For Qwen3.5-397B-A17B that is 10 <= U_l <= min(512, 10 * prefill_tokens).
+    This is not a serving DRAM counter and not a choice of 10 or 512 as a point.
+    Decode uses top_k only. Prefill_tokens <= 0 means no prefill expert read.
+    """
+    if not arch.is_moe:
+        return 0, 0
+    topk = int(arch.num_experts_per_tok)
+    n_exp = int(arch.num_experts)
+    tokens = max(int(prefill_tokens), 0)
+    if tokens <= 0:
+        return 0, 0
+    lower = topk
+    upper = min(n_exp, topk * tokens)
+    if lower > upper:
+        upper = lower
+    return lower, upper

@@ -14,6 +14,7 @@
     trace:'<circle cx="5" cy="12" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M7 12h2c4 0 3-7 7-7m-7 7c4 0 3 7 7 7"/>',
     close:'<path d="m6 6 12 12M18 6 6 18"/>', down:'<path d="m6 9 6 6 6-6"/>', tool:'<path d="m4 5 6 6-6 6m8 1h7"/>',
     shield:'<path d="m12 3 8 3v5c0 5-3 8-8 10-4-2-8-5-8-10V6z"/><path d="M12 8v5m0 3v.1"/>',
+    target:'<path d="M20.8 10A9 9 0 1 1 14 3.2M16.8 11A5 5 0 1 1 13 7.2M12 12l5-5m0 0V4l3-2v2h2l-2 3z"/>',
     check:'<path d="m4 12 5 5L20 6"/>', copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/>',
     alert:'<path d="m11 4-8 14a1 1 0 0 0 1 2h16a1 1 0 0 0 1-2L13 4a1 1 0 0 0-2 0z"/><path d="M12 9v4m0 3v.2"/>',
     sliders:'<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>', activity:'<path d="M2 12h5l3-8 4 16 3-8h5"/>'
@@ -54,7 +55,11 @@
     H:t("If progress stalls, ask a separate agent to diagnose the failure before retrying. This adds a model call.",
         "若进展停滞，先请独立 Agent 诊断，再尝试修复。这会增加模型调用。"),
     I:t("If progress stalls, diagnose and try a new plan. Extra model calls may cost more. Restoring a better checkpoint always needs separate approval.",
-        "若进展停滞，先独立诊断，再按新计划修复。额外模型调用可能增加费用。恢复更好的检查点始终需要单独确认。")
+        "若进展停滞，先独立诊断，再按新计划修复。额外模型调用可能增加费用。恢复更好的检查点始终需要单独确认。"),
+    J:t("After the original checks pass, an independent agent looks for missed cases. Extra model calls may cost more. Any fixes share the two repair attempts.",
+        "原有验收通过后，独立 Agent 会寻找遗漏的反例。额外调用可能增加费用。修复反例仍共用原有的两轮机会。"),
+    K:t("Run the same pre-delivery checks as J. If a repair stalls, diagnose and try a new plan. Extra model calls may cost more. Restores require separate approval.",
+        "与 J 一样在交付前复验反例。若修复停滞，先独立诊断，再换方案。额外调用可能增加费用，恢复检查点需单独确认。")
   };
   const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",recovery:"F",request:null,sending:false,error:""});
   function draftFor(id) {
@@ -110,7 +115,7 @@
             </select>
             <details><summary><span></span>${icon("down")}</summary>
               <div class="chat-recovery-option" hidden>
-                <label for="chat-recovery-policy">${t("Repair strategy","失败恢复策略")}</label>
+                <label for="chat-recovery-policy">${t("Repair and verification strategy","修复与复验策略")}</label>
                 <select id="chat-recovery-policy" aria-describedby="recovery-help">
                   ${Object.entries(recoveryNames).map(([key,label])=>`<option value="${key}">${key} · ${label}</option>`).join("")}
                 </select>

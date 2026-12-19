@@ -6,9 +6,9 @@ from contextlib import nullcontext
 from itertools import chain, islice
 from pathlib import Path
 
-from . import acceptance_plan, diagnosis, independent_agent, native_chat, repair_progress
+from . import acceptance_plan, challenge, diagnosis, independent_agent, native_chat, repair_progress
 from .delivery import PYTEST_CONFIGS, Delivery, IndependentSuite, _snapshot, resolve_mode
-from .recovery import POLICIES, recovery_decision
+from .recovery import CHALLENGE_POLICIES, POLICIES, REPLAN_POLICIES, recovery_decision
 
 MAX_REPAIRS = 2
 INCOMPLETE = "自动验收未完成，请查看各项验证依据。"
@@ -247,7 +247,7 @@ def run(
     mode = resolve_mode(mode, prompt)
     if recovery_policy not in POLICIES or (recovery_policy != "F" and mode == "standard"):
         raise ValueError("请选择有效的修复策略。")
-    monitor = recovery_policy != "F"
+    monitor = recovery_policy not in ("F", "J")
     report = Delivery(app, sid, root)
     state = {
         "phase": "planning",
@@ -263,6 +263,7 @@ def run(
     }
     if coverage:
         state.update(coverage=coverage, strengthened=False)
+    gate = challenge.Challenge(state) if recovery_policy in CHALLENGE_POLICIES else None
     publish(state)
     declined = False
     failed = False
@@ -286,7 +287,7 @@ def run(
 
     def recover(decision, edit, diagnostics, prior_changes, *, prior_diagnostics=None):
         """Decide whether the remaining repair is justified. Advice has no tools or vote."""
-        if decision["progress"] == "regressed" and recovery_policy == "I":
+        if decision["progress"] == "regressed" and recovery_policy in REPLAN_POLICIES:
             publish(state)
             status = decision["restore"] = edit.restore(approve, stopped)
             if status != "restored":
@@ -358,6 +359,54 @@ def run(
             state["integrity"] = "stale"
             raise ValueError("验证期间项目文件发生变更，请重新验收。")
         return True
+
+    def challenge_delivery():
+        record = gate.record
+        if gate.suite is None:
+            record.update(status="designing")
+            publish(state)
+            emit("tool", "独立验收 Agent 正在设计交付前反例。")
+            try:
+                probes, question = challenge.design(
+                    app, sid, stopped, prompt, state["items"], independent.scenarios
+                )
+                if question:
+                    record.update(status="unverified", reason="ambiguous", question=question)
+                    return None
+                gate.freeze(probes)
+            except Exception:
+                # Never expose raw provider errors or fall back to an unchecked verdict.
+                record.update(status="unverified", reason="design_failed")
+                return None
+        if stopped.is_set():
+            return None
+        if not report.unchanged():
+            state["integrity"] = "stale"
+            return None
+        record.update(status="checking")
+        publish(state)
+        emit("tool", "正在运行交付前独立反例。")
+        try:
+            result = native_chat.run_tests(
+                root,
+                "unittest",
+                approve,
+                stopped,
+                app.settings.read(),
+                collect_cases=True,
+                independent=gate.suite.source,
+                challenge=True,
+            )
+            if stopped.is_set() or declined or result.get("declined"):
+                record.update(status="declined", reason="declined")
+                return None
+            if not report.unchanged():
+                state["integrity"] = "stale"
+                return None
+            return gate.observe(state, result)
+        except (ValueError, KeyError, TypeError, OSError):
+            record.update(status="unverified", reason="invalid_receipt")
+            return None
 
     def baseline(plan, tests):
         if not report.start_check():
@@ -473,6 +522,8 @@ def run(
             if stopped.is_set():
                 return
             if attempt:
+                if gate and gate.suite:
+                    gate.record.update(status="pending")
                 decision = recovery_decision(state, diagnostics, attempt)
                 decision.update(advice)
                 state.setdefault("recovery", []).append(decision)
@@ -496,7 +547,7 @@ def run(
                 state["integrity"] = "stale"
                 raise ValueError("验证期间项目文件发生变更，请重新验收。")
             edit = repair_progress.Attempt(root, before)
-            with edit.record() if recovery_policy in ("H", "I") else nullcontext():
+            with edit.record() if recovery_policy in ("H", *REPLAN_POLICIES) else nullcontext():
                 completed = run_agent(
                     _instruction(prompt, state, diagnostics), capture, approve, attempt
                 )
@@ -542,10 +593,18 @@ def run(
             if independent and not report.unchanged():
                 state["integrity"] = "stale"
                 raise ValueError("验证期间项目文件发生变更，请重新验收。")
-            if _check(state, receipt, expected, independent=bool(independent)):
+            verified = _check(state, receipt, expected, independent=bool(independent))
+            if verified:
                 if state["truncated"]:
                     emit("error", "自动验收最多支持 8 项，请拆分剩余要求。")
                     return
+                if gate:
+                    verified = challenge_delivery()
+                    if verified is None or stopped.is_set():
+                        if not stopped.is_set():
+                            emit("error", challenge.INCOMPLETE)
+                        return
+            if verified:
                 if monitor and attempt:
                     decision["progress"] = "resolved"
                 state["phase"] = "complete"
@@ -581,6 +640,8 @@ def run(
         if not stopped.is_set() and not failed:
             emit("error", INCOMPLETE)
     finally:
+        if gate:
+            gate.finish(state, declined, stopped.is_set())
         if state["phase"] != "complete":
             reason = "error"
             if state["phase"] in ("designing", "baseline"):

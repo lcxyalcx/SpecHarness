@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+import json
+import re
+
+
+class VerdictFormatError(ValueError):
+    """A verifier output that violates the contract, carrying a stable failure kind.
+
+    `kind` is telemetry vocabulary: "missing_keys", "invalid_accepted_steps", "unparseable".
+    Plain ValueErrors from the parser classify downstream as "undetermined".
+    """
+
+    def __init__(self, message: str, *, kind: str = "undetermined") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
+def _coerce_verdict_object(raw: str | Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Return (verdict dict, dropped_replacement): the second element is True when
+    a damaged ``replacement_action`` suffix was discarded to salvage the JSON."""
+    if isinstance(raw, Mapping):
+        return dict(raw), False
+    text = raw.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    dropped_replacement = False
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        # The optional action is deliberately last. If a provider corrupts or truncates only that
+        # suffix, retain the complete core verdict and force the runtime onto its ordinary
+        # correction path instead of paying for a format retry. Never attempt to repair or execute
+        # the damaged action itself.
+        matches = list(re.finditer(r',\s*"replacement_action"\s*:', text))
+        if not matches:
+            raise
+        data = json.loads(text[: matches[-1].start()] + "}")
+        dropped_replacement = True
+    if not isinstance(data, Mapping):
+        raise VerdictFormatError("verdict must be a JSON object", kind="unparseable")
+    return dict(data), dropped_replacement

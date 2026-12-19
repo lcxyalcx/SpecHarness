@@ -1,0 +1,33 @@
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+
+
+def pairs(records):
+    cells = defaultdict(dict)
+    for r in records:
+        cells[r["round"], r["case"]][r["arm"]] = r["counters"]
+    tables = []
+    for a, b in (
+        ("adaptive", "weak_only"),
+        ("adaptive", "strong_only"),
+        ("strong_only", "weak_only"),
+    ):
+        m = Counter()
+        for experiment in cells.values():
+            left, right = experiment[a]["success"], experiment[b]["success"]
+            if not experiment[a].get("unpriced") and not experiment[b].get("unpriced"):
+                m["priced_pairs"] += 1
+                m["left_priced_cost_units"] += experiment[a].get("cost_units", 0)
+                m["right_priced_cost_units"] += experiment[b].get("cost_units", 0)
+            m[
+                "win"
+                if left > right
+                else "loss"
+                if right > left
+                else "both_pass"
+                if left
+                else "both_fail"
+            ] += 1
+        tables.append({"left": a, "right": b, "n": len(cells), **m})
+    return tables

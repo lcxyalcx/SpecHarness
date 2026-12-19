@@ -1,0 +1,27 @@
+# File: src/specharness/delivery.py
+# Symbol: resolve_mode
+# Base: ae6a1ab17e73f65b06aaac13edfbd1bdf3add323
+# Fixed: 4bfdd4aedc4537cb4763ed2efbefc9f49b138d25
+
+import re
+
+
+_FIX = re.compile(
+    r"\b(?:fix(?:es|ing)?|repair|bug(?:fix)?|broken|crash(?:es)?|failing)\b|"
+    r"修复|修正|修好|修补|排错|纠正|故障|缺陷|崩溃|解决.{0,16}(?:错误|异常|问题)",
+    re.I,
+)
+
+
+# --- Before ---
+def resolve_mode(mode, prompt):
+    if mode != "auto":
+        return mode
+    return "compare" if _FIX.search(prompt) else "independent"
+
+
+# --- After ---
+def resolve_mode(mode, prompt):
+    if mode not in ("auto", "coverage", "adaptive"):
+        return mode
+    return "compare" if _FIX.search(prompt) else "independent"

@@ -1,0 +1,29 @@
+# File: src/specharness/native_chat.py
+# Symbol: within
+# Base: bdce576d06c58bf53018c8d0cd97d2a7efd4c68f
+# Fixed: 869d6bc905630252f7d01f13ff64368642640ac2
+
+from pathlib import Path
+
+
+# --- Before ---
+def within(root, relative):
+    if not relative or Path(relative).is_absolute():
+        raise ValueError("请使用项目相对路径。")
+    path = (root / relative).resolve()
+    if path == root or not path.is_relative_to(root):
+        raise ValueError("路径超出项目范围。")
+    return path
+
+
+# --- After ---
+def within(root, relative):
+    if not relative or Path(relative).is_absolute():
+        raise ValueError("请使用项目相对路径。")
+    try:
+        path = (root / relative).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("无法解析项目路径，请检查符号链接和访问权限。") from exc
+    if path == root or not path.is_relative_to(root):
+        raise ValueError("路径超出项目范围。")
+    return path

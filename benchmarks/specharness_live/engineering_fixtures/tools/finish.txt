@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+import json
+
+
+def _finish_reason(path, exit_code):
+    reason = None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "error":
+            kind = (event.get("error") or {}).get("type")
+            if kind in {"output-limit", "aborted"}:
+                return "cli_incomplete"
+            return "cli_error"
+        if event.get("type") == "step_start":
+            reason = None
+        if event.get("type") == "step_finish":
+            reason = (event.get("part") or {}).get("reason")
+    if exit_code:
+        return "cli_error"
+    return "completed" if reason == "stop" else "cli_incomplete"

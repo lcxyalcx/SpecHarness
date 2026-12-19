@@ -1,0 +1,14 @@
+from __future__ import annotations
+
+from typing import Any
+
+
+def _has_external_reference(schema: Any) -> bool:
+    if isinstance(schema, dict):
+        if any(
+            isinstance(schema.get(key), str) and not schema[key].startswith("#")
+            for key in ("$ref", "$dynamicRef", "$recursiveRef")
+        ):
+            return True
+        return any(_has_external_reference(value) for value in schema.values())
+    return isinstance(schema, list) and any(_has_external_reference(value) for value in schema)

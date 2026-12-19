@@ -243,7 +243,16 @@ def _write_text(root, relative, path, exists, baseline, result, ask, stopped, *,
 
 
 def run_tests(
-    root, runner, ask, stopped, config, *, collect_cases=False, independent=None, baseline=False
+    root,
+    runner,
+    ask,
+    stopped,
+    config,
+    *,
+    collect_cases=False,
+    independent=None,
+    baseline=False,
+    challenge=False,
 ):
     if runner not in ("pytest", "unittest"):
         raise ValueError("测试运行器应为 pytest 或 unittest。")
@@ -266,7 +275,9 @@ def run_tests(
             cmd.extend(["-s", cache, "-p", test_path.name])
         if collect_cases:
             cmd, path = case_command(cmd, Path(cache))
-            if independent is not None:
+            if independent is not None and challenge:
+                prompt += "运行交付前独立反例。\n"
+            elif independent is not None:
                 prompt += "修改前运行独立验收用例。\n" if baseline else "修改后运行独立验收用例。\n"
             else:
                 prompt += "运行全部测试并记录每个用例的结果，用于逐项验收。\n"

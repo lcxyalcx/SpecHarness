@@ -247,7 +247,11 @@ class Live:
             MAX_OUTPUT, request.get("max_completion_tokens", MAX_OUTPUT)
         )
         schema = request.get("response_format", {}).get("json_schema", {}).get("name")
-        if schema == "independent_tests" or request.get("tools") and not schema:
+        if (
+            schema in ("independent_tests", "delivery_challenge")
+            or request.get("tools")
+            and not schema
+        ):
             first, *rest = request["messages"]
             hint = self.checks if schema else self.instructions
             request["messages"] = [{**first, "content": first["content"] + hint}, *rest]

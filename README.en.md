@@ -68,6 +68,14 @@ With independent checks enabled on a project, open **Recovery · F**. The defaul
 
 </details>
 
+### Challenge a fix after the original tests pass
+
+Choose **J** to add pre-delivery checks to F, or **K** to combine them with I’s recovery. An independent agent uses the request and original tests to propose up to three new inputs. Review the new script before it runs. If an assertion fails, the workbench reruns the original tests and the same probes after repairs. The two-repair limit still applies. When an expectation is unclear, the report asks for clarification.
+
+In this scripted example, every 25 units spent should earn one voucher. The first edit passed at 25 but awarded only one voucher at 50. Expand the check to see the assertion and the result after repair.
+
+![The voucher check at 50 changes from failed to passed alongside the original test results](assets/specharness-challenge.png)
+
 | In Chat | What you control |
 | --- | --- |
 | [Allow for this task](assets/specharness-approval.png) | Approve reruns of the same independent tests or project suite separately. Revoke future reruns at any time. File edits still require individual approval. |
@@ -172,6 +180,26 @@ The [paired coverage study](benchmarks/specharness_live/recorded/coverage-study-
 The [first-step routing experiment](docs/routing-ablation.md) compares `off`, `local` and `llm` on nine multi-file tasks and three controls. It keeps step-level routing fixed. Run the scripted rehearsal locally to check the setup before starting a paid study.
 
 [Study design and results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Paired changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Coding results by task type](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failed checks](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
+
+### What did pre-delivery checks catch?
+
+The [30 engineering tasks](docs/engineering-study.md) use pinned excerpts from SpecHarness, SpecAgent and the evaluation tools. Eighteen have historical before/after versions. Twelve reconstruct missing behavior in real functions. The 120 offline trials used scripted replies, candidate edits, usage and approvals. The external judge used separate inputs.
+
+| Policy | Verified deliveries | False claims / claims | Simulated USD / delivery | Simulated approvals |
+| --- | ---: | ---: | ---: | ---: |
+| F · Original checks | 14/30 | 14/28 | 0.034473 | 146 |
+| I · Recovery | 16/30 | 14/30 | 0.032738 | 144 |
+| J · F plus challenges | 22/30 | 6/28 | 0.027447 | 206 |
+| K · I plus challenges | 24/30 | 6/30 | 0.027041 | 206 |
+
+J and K each caught and repaired eight missed defects. Both still made six false claims. K used 34.5% more simulated spend than F overall and 21.6% less per verified delivery. This rehearsal tests the workflow. Live model performance remains unmeasured. [Paired report](benchmarks/specharness_live/recorded/engineering-v1/report.md) · [Protocol and optional live run](docs/engineering-study.md#复现和实测)
+
+Use a fresh output path.
+
+```sh
+uv run --offline --locked python benchmarks/specharness_live/audit_engineering_cases.py
+uv run --offline --locked python benchmarks/specharness_live/run_engineering_study.py outputs/engineering-demo
+```
 
 ### Which repairs recovered?
 

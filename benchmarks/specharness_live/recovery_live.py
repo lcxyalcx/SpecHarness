@@ -146,6 +146,7 @@ class HistoricalLive(Live):
             action = {
                 "修改前运行独立验收用例。": "baseline",
                 "修改后运行独立验收用例。": "independent",
+                "运行交付前独立反例。": "challenge",
                 "运行全部测试并记录每个用例的结果，用于逐项验收。": "suite",
             }.get(body.partition("\n")[0])
         if not action or not body.strip() or case != self._case:
