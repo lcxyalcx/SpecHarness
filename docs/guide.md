@@ -61,14 +61,30 @@ Open **Run trace** for routing decisions, usage and estimated costs. Replay earl
 
 ### Automatic acceptance checks
 
-Attach a project and leave **Auto-check code** on for a coding request. The built-in agent and OpenCode use the same checklist. You can turn checks off before sending. General chat, read-only questions and requests just to run an existing suite use the usual flow.
+Attach a trusted Python project. **Auto-check code** is on by default for both the built-in agent and OpenCode. Choose a mode or turn checks off before sending. General chat, read-only questions and requests just to run existing tests follow the usual flow.
 
-1. The workbench asks the small model once for up to eight observable requirements. If the response is unavailable or unusable, it splits the request locally. Check the list in chat. Split longer lists across messages.
-2. The agent uses a named test for each requirement and may propose adding regression tests. Review the assertions and file diffs before approving. For example, name `tests/test_csv.py::test_empty` in the request to bind a check to that pytest node. Specify pytest or unittest to choose a runner. Otherwise the workbench checks project files for pytest and falls back to unittest discovery.
-3. Each approved suite run executes project code locally. A check passes only when its matching test instances pass. Missing or skipped instances remain unverified. The entire suite must also pass. After a failed check, the agent receives the outstanding items and test diagnostics. It can attempt two repairs, each with fresh approval for writes and another full test run. Rejecting an action or stopping the turn ends automatic recovery.
-4. Expand a check in chat or **Outputs → Checks** to see the runner, test ID, result, failure details and repair history. For large parameter sets the panel keeps up to 12 results per check per attempt, prioritizing failures. Every matching instance counts toward the verdict. A pass only covers the assertions exercised by the tests.
+| Workbench | `acceptance_mode` | How the workbench checks the change |
+| --- | --- | --- |
+| **Auto** (default) | `auto` | Uses **Before & after** for requests it identifies as bug fixes and **Independent** for other coding tasks. |
+| **Standard** | `standard` | The coding agent reuses or adds a named project test for each requirement. |
+| **Independent** | `independent` | A separate agent designs tests before coding. The workbench runs them after edits, then runs the project suite. |
+| **Before & after** | `compare` | Also runs the same independent tests on the original project. Requires at least one bug to reproduce. |
 
-Model calls can incur charges. The workbench stores check results with the local chat. The feedback download excludes the text of the checks and test evidence. Clients of `POST /api/chats/{id}/messages` can opt in with `"acceptance": true`. The checklist appears in the `acceptance` field of the corresponding chat event. Omitting the option preserves the existing API behavior.
+**Review the plan.** One extra small-model call extracts up to eight requirements, with a local fallback. Split longer lists across messages. To require a particular test, name it in the request, for example `tests/test_csv.py::test_empty`. Choose pytest or unittest in the request, or let the workbench detect the runner. The full project suite and every matching instance of each required test must pass. Missing or skipped required tests remain unverified.
+
+**Review each action.** In the two independent modes, the large model works in a separate context with the original request and read-only access to project files. The workbench freezes its unittest cases for the turn. Check the command and source in each approval prompt. Each file edit, independent run and full suite run needs separate approval, including reruns during up to two repair rounds. Denying an action or stopping ends automatic repair. Model calls can incur charges. Approved tests execute project code on your machine, even when the test file lives outside the project.
+
+**Read the evidence.** In **Before & after**, each fix needs an assertion failure before edits and a pass afterward. An initial pass, skip or execution error cannot establish reproduction. Tests for behavior to preserve must pass both before and after. In either independent mode, changes to existing tests or tracked test configuration (including `conftest.py` and `pyproject.toml`) make the result unverified. Add new regression coverage in a separate file.
+
+Open **Outputs → Checks** or expand the **Delivery report** in chat. Compare test IDs, assertions, failures and repair attempts. The report shows the mode used, project suite counts, elapsed time including approval waits, estimated cost, interventions and changed paths for this turn. Incomplete pricing or usage leaves cost unknown. The panel shows up to 12 matching project results per check per attempt, prioritizing failures. All instances count toward the verdict. A pass covers only the assertions exercised.
+
+**Copy** includes paths and test evidence. The local chat retains the report. The feedback download omits this content.
+
+**Enable checks in API clients.** For `POST /api/chats/{id}/messages`, send `"acceptance": true` and `"acceptance_mode": "auto"` to match the workbench. Clients that send only `"acceptance": true` keep `standard`. Omitting `acceptance` or sending `false` leaves checks off.
+
+Read the `acceptance` field of the event with `kind: "acceptance"`. Check `phase` for the overall result and `suite` for the project tests. Each entry in `items[].evidence` uses `attempt` values of `-1` for the original project, `0` for the initial edits and `1` or `2` for repairs. The `delivery` object contains `elapsed_ms`, `cost_usd`, `interventions`, `files` and `suite_counts`.
+
+The [offline comparison](delivery-ablation.md) runs local tests with scripted model responses, approvals and pricing. Its scores and timings describe those scenarios. They cannot predict live model quality, charges or user wait time.
 
 ## Use a terminal or API client
 

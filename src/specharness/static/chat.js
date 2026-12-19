@@ -40,7 +40,13 @@
     balanced:[t("Balanced","均衡"),t("Uses your model settings. By default, review depends on the action's risk, tool results, and reply length.","沿用模型配置。默认根据操作风险、工具结果和回复长度决定哪些内容需要审核。")],
     cost:[t("Economy","成本优先"),t("With selective review, replies over 850 characters don't trigger review on length alone. Standard review skips extra spot checks.","选择性审核时，即使回复超过 850 个字符，也不会只因长度触发审核。常规审核时，省去额外抽查。")]
   };
-  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,request:null,sending:false,error:""});
+  const checkModes = {
+    auto:[t("Auto","自动选择"),t("An independent agent designs tests and compares before and after for bug fixes.","独立验收 Agent 设计测试，修复缺陷时会对照修改前后的结果。")],
+    standard:[t("Standard","标准验收"),t("Check each requirement against project tests only.","仅使用项目测试逐项验收。")],
+    independent:[t("Independent","独立验收"),t("An independent agent designs additional tests to run after edits.","独立验收 Agent 设计额外用例，在修改后运行。")],
+    compare:[t("Before & after","前后对照"),t("Run independent tests before and after edits. Each bug must fail before and pass after.","修改前后都运行独立用例。每项缺陷都需先复现，再通过复测。")]
+  };
+  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",request:null,sending:false,error:""});
   function draftFor(id) {
     if (!drafts.has(id)) drafts.set(id,fresh());
     return drafts.get(id);
@@ -86,8 +92,11 @@
           <form class="chat-compose"><label class="sr-only" for="chat-input">${t("Message","消息")}</label><textarea id="chat-input" rows="2" maxlength="12000" placeholder="${t("Ask a question or paste some code…","输入问题，或粘贴一段代码…")}" autocomplete="off"></textarea>
           <div class="chat-acceptance-option" hidden>
             <button type="button" role="switch" aria-checked="true" aria-describedby="acceptance-help" class="chat-acceptance-toggle" data-chat-action="acceptance"><span aria-hidden="true"></span>${t("Auto-check code","自动验收")}</button>
+            <select id="chat-acceptance-mode" aria-label="${t("Verification mode","验收方式")}" aria-describedby="acceptance-help">
+              ${Object.entries(checkModes).map(([key,[label]])=>`<option value="${key}">${label}</option>`).join("")}
+            </select>
             <details><summary><span></span>${icon("down")}</summary>
-              <p id="acceptance-help">${t("For coding tasks, an extra small-model call turns your request into checks. You approve each Python test run and file edit, including new regression tests and up to two rounds of fixes.","代码任务会额外调用一次小模型，拆解验收项。运行 Python 测试和修改文件都需你确认，包括补充回归测试和最多两轮修复。")}</p>
+              <p id="acceptance-help"><strong></strong> ${t("Coding tasks use an extra small-model call to plan checks. Independent tests require additional model calls. You approve each file edit and each Python test run separately, including up to two rounds of fixes.","代码任务会额外调用一次小模型拆解验收项，设计独立用例还会调用模型。每次修改文件、运行独立用例或项目测试都需单独授权，包括最多两轮修复。")}</p>
             </details>
           </div>
           <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>${attachProject}</span></button>
@@ -485,8 +494,13 @@
     toggle.parentElement.hidden=!path;
     toggle.setAttribute("aria-checked",String(d.acceptance));
     toggle.disabled=d.sending || unavailable || running;
+    const mode=find("#chat-acceptance-mode");
+    mode.disabled=toggle.disabled || !d.acceptance;
+    mode.value=d.mode;
+    const help=find("#acceptance-help strong");
+    if(help.textContent!==checkModes[d.mode][1])help.textContent=checkModes[d.mode][1];
     const hint=toggle.parentElement.querySelector("summary span");
-    const hintText=d.acceptance?t("Extra model call","额外模型调用"):t("How checks work","验收说明");
+    const hintText=d.acceptance?t("Extra model calls","额外模型调用"):t("How checks work","验收说明");
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const bind=find(".chat-bind");
     bind.disabled=!!currentId || d.sending;
@@ -556,8 +570,9 @@
     if(!text || d.sending || active(current?.status) || (from && !current))return;
     d.sending=true;d.error="";actionError="";renderComposer();
     const acceptance=(from?current.project:d.project) ? d.acceptance : undefined;
-    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance){
-      d.request={text,id:crypto.randomUUID(),acceptance};
+    const acceptance_mode=acceptance ? d.mode : undefined;
+    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance || d.request.acceptance_mode!==acceptance_mode){
+      d.request={text,id:crypto.randomUUID(),acceptance,acceptance_mode};
     }
     let id=from;
     try {
@@ -569,7 +584,7 @@
         if(drafts.get("")===d)drafts.set("",fresh());
         if(area && generation===gen && !currentId)openChatId(id);
       }
-      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance});
+      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance,acceptance_mode});
       ++mutation;
       d.text="";d.request=null;
       if(area && id===currentId && result.id===id)showDetail(result);
@@ -682,6 +697,10 @@
     }
   }
   function onInput(e) {
+    if(e.target.id==="chat-acceptance-mode"){
+      draftFor(currentId).mode=e.target.value;
+      renderComposer();
+    }
     if(e.target.id==="chat-input"){
       const d=draftFor(currentId);
       d.text=e.target.value;

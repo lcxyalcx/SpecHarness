@@ -1,0 +1,56 @@
+{
+  "suite": "delivery-ablation-v1",
+  "source": "scripted",
+  "arms": {
+    "A": "off",
+    "B": "standard",
+    "C": "independent",
+    "D": "compare"
+  },
+  "cases": [
+    "csv-gap",
+    "pages",
+    "adult",
+    "port-ceiling",
+    "spaces",
+    "deduplicate",
+    "clamp-regression",
+    "preserve",
+    "cap-percent",
+    "triple",
+    "deny-edit",
+    "stop-edit"
+  ],
+  "fixture_sha256": {
+    "csv-gap": "14af3fe7c10691abfdfcf1615041f2876339d76eb5049a75025567a4f5011965",
+    "pages": "be70cfb6b5a8339f0aaec82a243d25a6ed860b35bd0a6e6eea6dc6c6672d0ae1",
+    "adult": "e766aeae457adbb7869fea5cff56cf710ee79f5f64213a8512992a59d2aa0118",
+    "port-ceiling": "71c603ba0bfa4324fb00deacedb0a6c0d30e107fc34cc438eb40455df8bad663",
+    "spaces": "f238a0a1610c1b3421bc43155f23bf6c33c886bf5c4fcc95f98ee31b5b1ceab7",
+    "deduplicate": "645c37970b47f464e285a7e34319ac49c027618d4d3e8b1e18928298354ba828",
+    "clamp-regression": "92ecfe94f344c3d945e218a00a5cf3d2c244826f66eea338bd2358cddb87a53e",
+    "preserve": "69e40da55084286792c7b6e6f9a6da6da80a35632a22c940a77c485c4aeec08a",
+    "cap-percent": "d3c7a3ada49f9b75f36c0818c4cf53e07c643f918e62ea7ded00221a296e240a",
+    "triple": "38ab9fb563e53e58374035fd1c82736a5706a320a61bc3fb00d59d65df64bc15",
+    "deny-edit": "6e98d38df5246fe1297585a6108b26d6215629b804900d41c74d6b8e7a25ca6e",
+    "stop-edit": "b37fab95d4e8a6ea7500625718198db15d59f5319da10860420664a5df111087"
+  },
+  "expected_trials": 48,
+  "usd_per_million": {
+    "weak": {
+      "input": 0.4,
+      "output": 1.6
+    },
+    "strong": {
+      "input": 2,
+      "output": 8
+    }
+  },
+  "usage": "ceil(UTF-8 bytes of compact JSON / 4), separately per request and message",
+  "runtime": "builtin",
+  "task_routing": "local",
+  "review_mode": "selective",
+  "sample_rate": 0,
+  "max_repairs": 2,
+  "schedule": "Sequential, rotating the first arm after each case"
+}

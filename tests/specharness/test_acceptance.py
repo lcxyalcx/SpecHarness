@@ -356,6 +356,7 @@ def test_restart_only_marks_unfinished_checks_stopped(workbench):
         db.execute("UPDATE chats SET status='running' WHERE id=?", (sid,))
         for phase, status in [("complete", "passed"), ("repairing", "pending")]:
             state = {"phase": phase, "items": [{"status": status}]}
+            state["delivery"] = {"elapsed_ms": 25 if phase == "complete" else 0, "files": []}
             db.execute(
                 "INSERT INTO events(chat,kind,text) VALUES (?,'acceptance',?)",
                 (sid, json.dumps(state)),
@@ -364,3 +365,4 @@ def test_restart_only_marks_unfinished_checks_stopped(workbench):
     before, latest = [e["acceptance"] for e in chat["events"] if e["kind"] == "acceptance"]
     assert before["phase"] == "complete" and before["items"][0]["status"] == "passed"
     assert latest["phase"] == "stopped" and latest["items"][0]["reason"] == "stopped"
+    assert before["delivery"]["elapsed_ms"] == 25 and "delivery" not in latest

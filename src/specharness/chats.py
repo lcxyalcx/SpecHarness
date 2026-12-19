@@ -31,9 +31,10 @@ def now():
 
 
 class Turn:
-    def __init__(self, policy, acceptance=False):
+    def __init__(self, policy, acceptance=False, acceptance_mode="standard"):
         self.policy = policy
         self.acceptance = acceptance
+        self.acceptance_mode = acceptance_mode
         self.stopped = threading.Event()
         self.condition = threading.Condition()
         self.pending = None
@@ -84,8 +85,11 @@ class Chats:
                 "AND chat IN (SELECT id FROM chats WHERE status!='idle')"
             ).fetchall():
                 state = json.loads(row["text"])
-                if state["phase"] in ("planning", "implementing", "checking", "repairing"):
+                if state["phase"] in checks.ACTIVE_PHASES:
                     checks.interrupt(state, "stopped")
+                    # The previous process never measured the final elapsed time or
+                    # changed files. Keep per-test evidence without reporting zeroes.
+                    state.pop("delivery", None)
                     db.execute(
                         "UPDATE events SET text=? WHERE id=?", (json.dumps(state), row["id"])
                     )
@@ -274,9 +278,11 @@ class Chats:
             "priced_steps": sum(type(step.get("cost_usd")) in (float, int) for step in steps),
         }
 
-    def send(self, sid, text, request_id, port, *, acceptance=False):
+    def send(self, sid, text, request_id, port, *, acceptance=False, acceptance_mode="standard"):
         if not isinstance(acceptance, bool):
             raise ChatError(400, "自动验收选项必须为布尔值。")
+        if acceptance_mode not in ("standard", "independent", "compare", "auto"):
+            raise ChatError(400, "请选择有效的验收方式。")
         if not isinstance(text, str) or not text.strip() or len(text) > 12000 or "\0" in text:
             raise ChatError(400, "请输入 1 至 12000 字符的消息。")
         if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
@@ -314,7 +320,9 @@ class Chats:
                         "UPDATE chats SET title=? WHERE id=?", (" ".join(text.split())[:55], sid)
                     )
             turn = Turn(
-                row["policy"] or "balanced", acceptance and bool(row["project"]) and eligible(text)
+                row["policy"] or "balanced",
+                acceptance and bool(row["project"]) and eligible(text),
+                acceptance_mode,
             )
             self.app.stores["live"].register_session(sid)
             self.active[sid] = turn
@@ -421,8 +429,14 @@ class Chats:
         def publish(state):
             nonlocal check_id
             # Keep the checklist anchored to the user message, ahead of tool receipts.
-            data = json.dumps(state, ensure_ascii=False)
             with self.db() as db:
+                if check_id is not None:
+                    state["delivery"]["interventions"] = db.execute(
+                        "SELECT COUNT(*) FROM events WHERE chat=? AND id>? "
+                        "AND intervention IS NOT NULL",
+                        (sid, check_id),
+                    ).fetchone()[0]
+                data = json.dumps(state, ensure_ascii=False)
                 if check_id is None:
                     check_id = db.execute(
                         "INSERT INTO events(chat,kind,text) VALUES (?,'acceptance',?)",
@@ -477,7 +491,16 @@ class Chats:
         try:
             if turn.acceptance:
                 checks.run(
-                    self.app, sid, project, prompt, run_agent, emit, ask, turn.stopped, publish
+                    self.app,
+                    sid,
+                    project,
+                    prompt,
+                    run_agent,
+                    emit,
+                    ask,
+                    turn.stopped,
+                    publish,
+                    mode=turn.acceptance_mode,
                 )
             else:
                 run_agent(prompt, emit, ask, 0)

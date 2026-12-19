@@ -226,7 +226,9 @@ def edit(root, args, ask, stopped):
     return {"ok": True, "changed": True, "output": f"已写入 {label}。"}
 
 
-def run_tests(root, runner, ask, stopped, config, *, collect_cases=False):
+def run_tests(
+    root, runner, ask, stopped, config, *, collect_cases=False, independent=None, baseline=False
+):
     if runner not in ("pytest", "unittest"):
         raise ValueError("测试运行器应为 pytest 或 unittest。")
     python = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -241,15 +243,31 @@ def run_tests(root, runner, ask, stopped, config, *, collect_cases=False):
     cmd = [str(python), "-m", runner, "-q" if runner == "pytest" else "discover"]
     with tempfile.TemporaryDirectory(prefix="specharness-pyc-") as cache:
         prompt = f"在 {root} 执行项目测试\n"
+        if independent is not None:
+            if runner != "unittest" or not collect_cases or not independent.strip():
+                raise ValueError("未能获取有效的独立验收回执。")
+            test_path = Path(cache) / "test_specharness_delivery.py"
+            cmd.extend(["-s", cache, "-p", test_path.name])
         if collect_cases:
             cmd, path = case_command(cmd, Path(cache))
-            prompt += "运行全部测试并记录每个用例的结果，用于逐项验收。\n"
+            if independent is not None:
+                prompt += "修改前运行独立验收用例。\n" if baseline else "修改后运行独立验收用例。\n"
+            else:
+                prompt += "运行全部测试并记录每个用例的结果，用于逐项验收。\n"
         command = subprocess.list2cmdline(cmd) if os.name == "nt" else shlex.join(cmd)
-        if not ask(prompt + command) or stopped.is_set():
+        preview = prompt + command
+        if independent is not None:
+            preview += "\n\n" + independent
+        if not ask(preview) or stopped.is_set():
             result = {"declined": True, "output": "用户拒绝了此次测试，未执行。"}
             if collect_cases:
                 result["cases"] = []
             return result
+        if independent is not None:
+            # The coder never receives a writable copy of the verifier. Materialize exactly
+            # the reviewed source outside the checkout for this single approved run.
+            with test_path.open("x", encoding="utf-8", newline="\n") as file:
+                file.write(independent)
         code, output = _run_test_process(root, cmd, stopped, config, cache)
         if not collect_cases:
             return _test_receipt(runner, code, output)
