@@ -129,22 +129,24 @@
     dialog.innerHTML = `
       <header><h2 id="ev-title">${icon("grid")} ${t("Compare strategies", "配对评测")}</h2>
         <button type="button" data-ev="top" hidden>${t("Top ↑", "回到概览 ↑")}</button>
-        <button type="button" class="icon-btn" data-ev="close" aria-label="${t("Close comparison", "关闭配对评测")}">${icon("x")}</button>
-      </header>
-      <div class="ev-scroll">
         <div class="ev-toolbar">
-          <button type="button" class="btn primary" data-ev="recorded" autofocus>${icon("clock")} ${t("View study", "查看实测结果")}</button>
+          <button type="button" class="btn" data-ev="recorded" autofocus>${icon("clock")} ${t("View study", "查看实测结果")}</button>
           <button type="button" class="btn" data-ev="run">${icon("play")} ${t("Run offline demo", "运行离线评测")}</button>
           <button type="button" class="btn" data-ev="import">${t("Import JSON", "导入 JSON")}</button>
           <button type="button" class="btn" data-ev="export" hidden>${t("Export JSON", "导出 JSON")}</button>
           <input type="file" accept=".json,application/json" hidden aria-label="${t("Choose a report", "选择评测报告")}">
         </div>
+        <button type="button" class="icon-btn" data-ev="close" aria-label="${t("Close comparison", "关闭配对评测")}">${icon("x")}</button>
+      </header>
+      <div class="ev-scroll">
+        <div class="ev-context">
         <div class="ev-versions" role="group" aria-label="${t("Version", "实测版本")}" hidden>
           <span>${t("Version", "实测版本")}</span>
           ${Object.entries(recordings).map(([key,value]) =>
             `<button type="button" data-version="${key}" aria-pressed="false">${value.label}</button>`).join("")}
         </div>
         <p class="ev-info" role="status"></p>
+        </div>
         <p class="ev-alert" role="alert"></p>
         <section class="ev-report">
           <div class="ev-landing">
@@ -200,9 +202,12 @@
         return `<div class="ev-bar ${key}"><span>${arms[key]}</span><b>${total}${pairs ? format(value) : "—"}</b>
           <div aria-hidden="true"><i style="width:${width}%"></i></div></div>`;
       };
-      return `<article><div class="ev-eyebrow"><h3>${title}</h3>
+      const direction = !available || difference === 0 ? "even"
+        : difference > 0 ? "better" : "worse";
+      const arrow = direction === "even" ? "" : (difference > 0) === success ? "↗" : "↘";
+      return `<article data-trend="${direction}"><div class="ev-eyebrow"><h3>${title}</h3>
         <small class="${pairs < data.case_count ? "ev-gap" : ""}">${pairs} / ${data.case_count} ${t("pairs","对")}</small></div>
-        <strong>${change}</strong>${bar(arm,left)}${bar(baseline,right)}</article>`;
+        <strong><span aria-hidden="true">${arrow}</span>${change}</strong>${bar(arm,left)}${bar(baseline,right)}</article>`;
     }
 
     function row(item) {
@@ -215,13 +220,17 @@
         const failure = entry.diagnosis === "incomplete_evidence" ? t("Missing evidence", "证据不全")
           : entry.diagnosis === "answer_mismatch" ? t("Wrong answer", "答案有误") : status;
         const failed = !entry.issue && entry.status === "failed";
-        return `<span class="${key}" data-result="${failed ? "failed" : "other"}"><i></i>${failure}</span>`;
+        const passed = !entry.issue && entry.status === "success";
+        return `<span class="${key}" data-result="${failed ? "failed" : passed ? "passed" : "other"}"><i></i>${failure}</span>`;
       };
       const detail = key => {
         const entry = item.arms[key];
         const full = isStudy() ? entry.pricing_complete : entry.priced_steps === entry.steps && entry.steps > 0;
         const steps = data.trajectories?.[item.id]?.[key]?.steps;
-        const path = Array.isArray(steps) ? steps.map(s => routes.get(s?.route) || "—").join(" → ") : "";
+        const path = Array.isArray(steps) ? steps.map(s => {
+          const route = routes.has(s?.route) ? s.route : "";
+          return `<em data-route="${route}">${routes.get(route) || "—"}</em>`;
+        }).join(" → ") : "";
         const detail = typeof entry.issue === "string" ? esc(issueText(entry.issue))
           : `${count(entry.steps)} ${t(entry.steps === 1 ? "step" : "steps", "步")} · ${full ? money(entry.known_cost_usd) : t("Cost unavailable", "费用记录不全")} · ${ms(entry.elapsed_ms)}`;
         if (isStudy()) {
@@ -264,6 +273,32 @@
       return [["arm",only(arm)],["baseline",only(baseline)],["both",t("Both passed", "两组都成功")],["neither",t("Both failed", "两组都失败")]];
     }
 
+    function pairMap(labels) {
+      // Each column links to the original row, including rows beyond the first page.
+      const pairs = data.cases.map((item,index) => ({item,index,outcome:outcomeOf(item)}))
+        .filter(pair => pair.outcome);
+      if (!pairs.length || pairs.length > 32) return "";
+      const outcomes = new Map(labels);
+      const hint = t("Select a pair to inspect both runs", "选择一列，查看两组的执行记录");
+      const buttons = pairs.map(({item,index,outcome}, n) => {
+        const fixture = ["delegated-readonly-v2","delegated-readonly-v3"].includes(data.study.suite)
+          && fixtures.get(item.fixture_id);
+        const name = fixture && Number.isSafeInteger(item.round)
+          ? fixture + (en ? " · Round " + item.round : " · 第 " + item.round + " 轮") : item.id;
+        const caption = name + " · " + outcomes.get(outcome);
+        const mark = key => {
+          const pass = item.arms[key].status === "success";
+          return `<i class="${key}${pass ? "" : " miss"}">${icon(pass ? "check" : "x")}</i>`;
+        };
+        return `<button data-pair="${index}" tabindex="${n ? -1 : 0}" aria-label="${esc(caption)}" style="--i:${n}">
+          <small>${String(n+1).padStart(2,"0")}</small>${mark(arm)}${mark(baseline)}</button>`;
+      });
+      return `<div class="ev-map">
+        <div class="ev-map-key"><span class="${arm}">${shortName(arm)}</span><span class="${baseline}">${shortName(baseline)}</span></div>
+        <div class="ev-map-grid" role="group" aria-label="${hint}" style="--cols:${pairs.length}">${buttons.join("")}</div>
+      </div>`;
+    }
+
     function comparison(pair) {
       const tally = {arm:0,baseline:0,both:0,neither:0};
       let missing = 0;
@@ -280,10 +315,10 @@
         <div><h3>${t("Paired outcomes", "同题胜负")} <small>${pair.success_pairs} ${t(pair.success_pairs === 1 ? "pair" : "pairs", "对")}</small></h3>
           ${missing ? `<button data-evidence>${en ? `${shortName(arm)} · Missing evidence (${missing})` : `查看${shortName(arm)}组证据不全的 ${missing} 次记录`} ${icon("right")}</button>` : ""}
         </div>
-        <div class="ev-split" aria-hidden="true">${label.map(([key]) =>
-          `<i class="${tone(key)}" style="flex:${tally[key]}"></i>`).join("")}</div>
+        ${pairMap(label) || `<div class="ev-split" aria-hidden="true">${label.map(([key]) =>
+          `<i class="${tone(key)}" style="flex:${tally[key]}"></i>`).join("")}</div>`}
         <div class="ev-choices" role="group" aria-label="${t("Filter by paired outcome", "按同题胜负筛选")}">
-          ${label.map(([key,title]) => `<button data-outcome="${key}" class="${tone(key)}" ${tally[key] ? "" : "disabled"}>
+          ${label.map(([key,title]) => `<button data-outcome="${key}" aria-pressed="${filters.outcome===key}" class="${tone(key)}" ${tally[key] ? "" : "disabled"}>
             <i></i>${title}<b>${tally[key]}</b>${icon("right")}</button>`).join("")}
         </div>
       </div>`;
@@ -338,13 +373,14 @@
       const study = isStudy();
       report.innerHTML = `
         <div class="ev-controls">
+          <span class="ev-select-label">${t("Strategy", "对照策略")}</span>
           <div role="group" aria-label="${t("Comparison strategy", "对照策略")}">${Object.keys(groups).filter(key => groupKeys().includes(key)).map(key =>
             `<button class="${key}" data-arm="${key}" aria-pressed="${arm === key}">${shortName(key)}</button>`
           ).join("")}</div>${study ? `<label>${t("Baseline", "基线")} <select class="ev-baseline" aria-label="${t("Choose a baseline", "选择对照基线")}">
             ${["fixed_agent","strong_only"].map(key => `<option value="${key}"${baseline === key ? " selected" : ""}>${arms[key]}</option>`).join("")}
           </select></label>` : `<span>${t("vs.", "对比")} <b class="strong_only">${arms.strong_only}</b></span>`}
         </div>
-        <div class="ev-plots">
+        <div class="ev-plots" aria-live="polite">
           ${metric(t("Success rate", "任务成功率"),pair.arm_success_rate,pair[other+"_success_rate"],pair.success_rate_delta,pair.success_pairs,percent,true)}
           ${metric(t("Cost per success", "每通过一题的费用"),pair.arm_cost_per_success_usd,pair[other+"_cost_per_success_usd"],pair.cost_per_success_reduction_rate,pair.cost_pairs,money)}
           ${metric(t("Average time", "平均耗时"),pair.arm_mean_elapsed_ms,pair[other+"_mean_elapsed_ms"],pair.mean_elapsed_reduction_rate,pair.elapsed_pairs,ms)}
@@ -381,6 +417,33 @@
           ${cases.length ? cases.slice(0,limit).map(row).join("") : `<p class="ev-note">${t("No tasks match these filters.", "没有符合筛选条件的题目。")}</p>`}
         </div>${limit < cases.length ? `<button class="btn ev-more">${t("Show more tasks", "显示更多题目")}</button>` : ""}`;
       report.querySelectorAll(".ev-method,.ev-breakdown").forEach((el,i) => { el.open = Boolean(expanded[i]); });
+      const grid = find(".ev-map-grid");
+      if (grid) {
+        const hint = document.createElement("span");
+        hint.className = "ev-pair-hint";
+        const preview = button => {
+          hint.textContent = (button || grid.querySelector(":focus") || grid).getAttribute("aria-label");
+        };
+        find(".ev-outcomes h3").after(hint);
+        preview();
+        grid.onpointerover = e => preview(e.target.closest("button"));
+        grid.onpointerleave = () => preview();
+        grid.addEventListener("focusin", event => preview(event.target));
+        grid.addEventListener("focusout", () => preview(grid));
+        grid.onkeydown = event => {
+          const buttons = [...grid.children];
+          const index = buttons.indexOf(event.target);
+          const rowSize = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+          const next = {ArrowLeft:index-1,ArrowRight:index+1,ArrowUp:index-rowSize,
+            ArrowDown:index+rowSize,Home:0,End:buttons.length-1}[event.key];
+          if (!Number.isInteger(next) || index < 0) return;
+          event.preventDefault();
+          if (!buttons[next]) return;
+          buttons[index].tabIndex = -1;
+          buttons[next].tabIndex = 0;
+          buttons[next].focus();
+        };
+      }
     }
 
     async function load(file, version) {
@@ -508,6 +571,15 @@
         filters.outcome = "";
         render();
         find('.ev-controls [aria-pressed="true"]').focus({preventScroll:true});
+      } else if (button?.hasAttribute("data-pair")) {
+        const index = Number(button.dataset.pair);
+        Object.assign(filters,clearFilters());
+        limit = Math.max(limit,index + 1);
+        render();
+        const target = report.querySelectorAll(".ev-cases details")[index];
+        target.open = true;
+        target.querySelector("summary").focus({preventScroll:true});
+        target.scrollIntoView({block:"start"});
       } else if (button?.matches("[data-outcome],[data-evidence],[data-reset]")) {
         Object.assign(filters,clearFilters());
         if (button.hasAttribute("data-evidence")) {

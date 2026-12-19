@@ -3,12 +3,11 @@
 import os
 import subprocess
 import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from specharness.app import Application, Handler
+from specharness.app import Application, Handler, WorkbenchServer
 
 
 @pytest.mark.skipif(os.environ.get("SPECHARNESS_BROWSER") != "1", reason="requires Playwright")
@@ -16,7 +15,7 @@ def test_task_routing_ui(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr("specharness.app.provider_client", lambda *_: pytest.fail("provider"))
     app = Application(tmp_path)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with WorkbenchServer(("127.0.0.1", 0), Handler) as server:
         server.app = app
         thread = threading.Thread(target=server.serve_forever, args=(0.02,))
         thread.start()

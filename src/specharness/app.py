@@ -55,6 +55,8 @@ for asset, mime in {
     "setup.css": "text/css",
     "chat.css": "text/css",
     "chat.js": "text/javascript",
+    "tasks.js": "text/javascript",
+    "studio.css": "text/css",
     "chat-router.js": "text/javascript",
     "chat-router.css": "text/css",
     "motion.css": "text/css",
@@ -212,6 +214,8 @@ class Application:
     ):
         store = self.stores[scope]
         session_keys = {}
+        if scope == "live" and session.startswith("sh_"):
+            request = self.chats.prepare_step(session, request)
         hints = request.get("spec_harness", {})
         requested_route = hints.get("route", "auto")
         if config is None:
@@ -353,6 +357,12 @@ class Application:
             return response, decision
 
 
+class WorkbenchServer(ThreadingHTTPServer):
+    # A cold tab requests styles, scripts and fonts in parallel. The default
+    # five pending sockets can drop assets when several task tabs open at once.
+    request_queue_size = 64
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"SpecHarness/{__version__}"
 
@@ -398,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
             if origin is not None and origin != f"http://{host}":
                 raise Problem(403, "Cross-origin access is disabled.")
             self.dispatch()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
         except (Problem, ValueError, UnicodeError) as exc:
             self.reply(
@@ -425,6 +435,11 @@ class Handler(BaseHTTPRequestHandler):
 
             self.reply(200, browse(parse_qs(parts.query).get("path", [""])[0]))
             return
+        if method == "POST" and path == "/api/project-notes":
+            if scope != "live":
+                raise Problem(400, "请选择实际对话。")
+            self.reply(200, app.chats.project_notes(self.body().get("project")))
+            return
         if path == "/api/chats" or path.startswith("/api/chats/"):
             if scope != "live":
                 raise Problem(400, "请选择实际对话。")
@@ -440,7 +455,8 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     return
             match = re.fullmatch(
-                r"/api/chats/(sh_[0-9a-f]{32})(?:/(messages|stop|feedback|permissions/([0-9a-f]{32})))?",
+                r"/api/chats/(sh_[0-9a-f]{32})"
+                r"(?:/(messages|stop|feedback|memory|revoke|permissions/([0-9a-f]{32})))?",
                 path,
             )
             if match:
@@ -469,12 +485,20 @@ class Handler(BaseHTTPRequestHandler):
                                 self.server.server_port,
                                 acceptance=body.get("acceptance", False),
                                 acceptance_mode=body.get("acceptance_mode", "standard"),
+                                use_memory=body.get("use_memory", False),
+                                memory_ids=body.get("memory_ids"),
                             ),
                         )
                     elif action == "feedback":
                         self.reply(200, app.chats.feedback(sid, body))
+                    elif action == "memory":
+                        self.reply(200, app.chats.memory(sid, body))
+                    elif action == "revoke":
+                        self.reply(200, app.chats.revoke(sid))
                     elif permission:
-                        app.chats.answer(sid, permission, body.get("allow"))
+                        app.chats.answer(
+                            sid, permission, body.get("allow"), scope=body.get("scope", "once")
+                        )
                         self.reply(200, {"ok": True})
                     else:
                         app.chats.stop(sid)
@@ -667,7 +691,7 @@ def main(argv=None):
     logging.basicConfig(level=logging.WARNING)
     # Upstream errors can include provider payloads; the API returns a bounded diagnostic.
     logging.getLogger("specagent.server").setLevel(logging.CRITICAL)
-    with data_lock(args.data_dir), ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with data_lock(args.data_dir), WorkbenchServer(("127.0.0.1", args.port), Handler) as server:
         server.app = Application(args.data_dir)
         if args.workspace_checks:
             from .workspace_checks import load_workspace_checks

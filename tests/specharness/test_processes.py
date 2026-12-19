@@ -1,7 +1,6 @@
 import http.client
 import queue
 import threading
-from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
@@ -36,7 +35,7 @@ def test_console_serves_while_browser_launcher_waits(tmp_path, monkeypatch):
     release_browser = threading.Event()
     starting_browser = threading.Event()
 
-    class ControlledServer(ThreadingHTTPServer):
+    class ControlledServer(app.WorkbenchServer):
         def serve_forever(self):
             listener.put(self)
             super().serve_forever(poll_interval=0.05)
@@ -45,7 +44,7 @@ def test_console_serves_while_browser_launcher_waits(tmp_path, monkeypatch):
         starting_browser.set()
         release_browser.wait(5)
 
-    monkeypatch.setattr(app, "ThreadingHTTPServer", ControlledServer)
+    monkeypatch.setattr(app, "WorkbenchServer", ControlledServer)
     monkeypatch.setattr(app, "open_browser", browse)
     worker = threading.Thread(
         target=app.main, args=(["--port", "0", "--data-dir", str(tmp_path), "--open-browser"],)

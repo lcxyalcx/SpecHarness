@@ -125,7 +125,6 @@ chat-route-instrument .ri-scan {
   animation: ri-scan 12s linear infinite;
 }
 @keyframes ri-scan { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-chat-route-instrument:not([data-moving]) .ri-scene * { animation-play-state: paused; }
 chat-route-instrument[data-selected] .ri-branch:not(.ri-active) .ri-pulse { animation-play-state: paused; }
 chat-route-instrument .ri-readout {
   width: fit-content;
@@ -184,4 +183,55 @@ chat-route-instrument .ri-readout:empty { display: none; }
 @media (forced-colors: active) {
   chat-route-instrument .ri-choice[aria-pressed=true] { border: 2px solid Highlight; color: Highlight; }
 }
+
+/* The readout stays on the screen plane while the instrument follows the pointer. */
+chat-route-instrument .ri-choice {
+  border-radius: 10px;
+  padding: 5px 9px;
+  gap: 4px;
+  font: 600 13px/1.15 var(--ui);
+  color: color-mix(in srgb,var(--ri-line) 64%,#2e2925);
+  background: color-mix(in srgb,#fffefa 80%,transparent);
+  border-color: color-mix(in srgb,var(--ri-line) 19%,transparent);
+  box-shadow: 0 2px 6px -4px #76442040,inset 0 1px 1px white;
+}
+chat-route-instrument .ri-eng { font-size:10px; }
+chat-route-instrument .ri-status-mark { width:6px; height:6px; border-radius:2px; }
+chat-route-instrument .ri-choice[aria-pressed=true] {
+  background: var(--ri-line);
+  border-color: transparent;
+  color: white;
+  box-shadow: inset 0 1px #ffffff4d, 0 4px 14px -3px color-mix(in srgb,var(--ri-line) 46%,transparent);
+}
+chat-route-instrument [aria-pressed=true] .ri-eng { color:#fff; }
+chat-route-instrument [aria-pressed=true] .ri-status-mark { background:white; }
+chat-route-instrument .ri-orbit { opacity:.83; }
+chat-route-instrument .ri-ping { opacity:0; transform-box:fill-box; transform-origin:center; }
+chat-route-instrument .ri-active .ri-aura { opacity:.95; }
+chat-route-instrument .ri-active .ri-channel { opacity:.3; }
+chat-route-instrument .ri-active .ri-wire { filter:drop-shadow(0 2px 3px #8f693b32); }
+@media (prefers-reduced-motion:no-preference) {
+  chat-route-instrument .ri-scene {
+    transform:perspective(850px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));
+    transition:transform .46s var(--ease);
+  }
+  chat-route-instrument .ri-ground { transform:translateX(var(--shift,0px)); transition:transform .7s var(--ease); }
+  chat-route-instrument .ri-orbit-track { animation:ri-revolve 28s linear infinite; }
+  chat-route-instrument .ri-active .ri-ping { animation:ri-emit 1.9s ease-out infinite; }
+  chat-route-instrument .ri-active .ri-pulse { animation-duration:1.7s; }
+  chat-route-instrument .ri-readout:not(:empty) { animation:ri-explain .27s var(--ease); }
+  @keyframes ri-revolve { to { transform: rotate(360deg); } }
+  @keyframes ri-emit {
+    from { opacity:.75; transform:scale(.83); }
+    83%,to { opacity:0; transform:scale(1.68); }
+  }
+  @keyframes ri-explain { from { opacity:0; translate:0 3px; } }
+}
+@container (max-width: 465px) {
+  chat-route-instrument .ri-choices { gap:6px; margin-top:1px; }
+  chat-route-instrument .ri-choice { font-size:11.5px; padding:4px 1px; }
+  chat-route-instrument .ri-route-label { gap:3px; }
+  chat-route-instrument .ri-eng { font-size:9px; }
+}
+chat-route-instrument:not([data-moving]) .ri-scene * { animation-play-state:paused; }
 

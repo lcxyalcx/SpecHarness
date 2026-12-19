@@ -395,6 +395,13 @@ def test_demo_is_isolated_and_uses_real_tools(tmp_path):
         status, _, demo = http(base, "/api/demo", {})
         assert status == 200 and demo["status"] == "success"
         assert demo["routes"] == ["weak", "review", "weak", "weak", "strong", "weak", "review"]
+        assert len(demo["frames"]) == len(demo["routes"])
+        double, triple = demo["frames"][1]
+        assert double["draft"] == double["written"]
+        assert triple["draft"].endswith("return n * 2\n")
+        assert triple["written"].endswith("return n * 3\n")
+        assert demo["frames"][4] == [{"tool": "run_tests", "passed": True}]
+        assert "output" not in json.dumps(demo["frames"])
         path = "/api/sessions/" + demo["session_id"]
         assert http(base, path)[0] == 404
         detail = http(base, path + "?scope=demo")[2]

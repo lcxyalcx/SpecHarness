@@ -5,13 +5,12 @@ import os
 import subprocess
 import threading
 import time
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from specharness import cli
-from specharness.app import Application, Handler
+from specharness.app import Application, Handler, WorkbenchServer
 
 
 @pytest.fixture
@@ -43,7 +42,7 @@ def workbench(tmp_path, monkeypatch):
         return {"choices": [{"message": message}]}, {}
 
     monkeypatch.setattr(app, "step", step)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with WorkbenchServer(("127.0.0.1", 0), Handler) as server:
         server.app = app
         thread = threading.Thread(target=server.serve_forever, args=(0.02,))
         thread.start()
@@ -113,13 +112,19 @@ def test_browser_queue_and_outputs(workbench):
     wait_for(chats, sid, "waiting")
     chats.answer(sid, chats.detail(sid)["events"][-1]["permission_id"], False)
     wait_for(chats, sid, "idle")
+    other = project.parent / "demo-background"
+    other.mkdir()
     for task, status in [("background", "running"), ("done", "idle"), ("edit", "waiting")]:
-        sid = chats.create(str(project))["id"]
+        sid = chats.create(str(other if task == "background" else project))["id"]
         chats.send(sid, task, task, 0)
         wait_for(chats, sid, status)
+    queued = chats.create(str(project))["id"]
+    chats.send(queued, "later", "later", 0)
+    assert chats.detail(queued)["queue_reason"] == "project"
     subprocess.run(
         ["node", str(Path(__file__).with_suffix(".cjs")), f"http://127.0.0.1:{port}"],
         check=True,
         timeout=40,
     )
     assert (project / "sample.txt").read_text() == "new"
+    assert chats.detail(queued)["events"][-1]["text"] == "已取消排队任务。"

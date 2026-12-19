@@ -1,4 +1,17 @@
-# 复现 OpenCode 三组对照实验
+# SpecHarness 配对评测
+
+## 多场景验收和任务授权
+
+在仓库根目录运行以下命令。第一条以脚本模拟模型，在临时 Python 项目上运行 C/D/E/F 四种策略，第二条复跑归档的 F 组并比较权限确认次数。请指定尚未创建的输出位置。
+
+```sh
+uv run --offline --locked python benchmarks/specharness_live/run_coverage_study.py outputs/coverage-demo
+uv run --offline --locked python benchmarks/specharness_live/compare_task_grants.py outputs/coverage-demo/grants.json
+```
+
+[实验协议和可选付费实测](../../docs/coverage-study.md) · [完整配对结果](recorded/coverage-study-v1/report.md) · [本轮授权对照](recorded/task-grants-v1.json)
+
+## 复现 OpenCode 三组对照实验
 
 每套题都由 OpenCode 分别使用仅小模型、自适应协同、仅大模型运行，同一题在三组中使用相同起始文件和验收条件。以下为 Windows PowerShell 命令，从含 `pyproject.toml` 的 SpecAgent 仓库根目录执行。
 

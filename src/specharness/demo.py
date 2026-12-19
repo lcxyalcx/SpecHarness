@@ -64,6 +64,7 @@ def _actions(*actions):
 class DemoModels:
     def __init__(self):
         self.turn = 0
+        self.drafts = {}
 
     def complete(self, role, request):
         reviewing = request.get("response_format", {}).get("type") == "json_object"
@@ -106,6 +107,10 @@ class DemoModels:
                 {"role": "assistant", "content": "double 与 triple 均已实现，单元测试通过。"},
             ]
             message = drafts[self.turn]
+            for call in message.get("tool_calls", []):
+                if call["function"]["name"] == "write_file":
+                    args = json.loads(call["function"]["arguments"])
+                    self.drafts[args["path"]] = args["content"]
             self.turn += 1
         return {
             "id": "chatcmpl-" + uuid.uuid4().hex,
@@ -163,6 +168,21 @@ def _execute(root, call):
     return {"ok": True}
 
 
+def _preview(root, call, observed, drafts):
+    """Show only the built-in exercise, never a live tool's arguments or stderr."""
+    action = call["function"]
+    if action["name"] == "run_tests":
+        return {"tool": "run_tests", "passed": observed["exit_code"] == 0}
+    path = json.loads(action["arguments"])["path"]
+    frame = {"tool": action["name"], "file": path, "ok": observed["ok"]}
+    if action["name"] == "write_file":
+        frame["draft"] = drafts[path]
+        frame["written"] = (root / path).read_text(encoding="utf-8")
+    elif observed["ok"]:
+        frame["excerpt"] = observed["content"].strip().splitlines()[-2:]
+    return frame
+
+
 def run_demo(app):
     session = "demo-" + uuid.uuid4().hex[:10]
     models = DemoModels()
@@ -174,7 +194,7 @@ def run_demo(app):
     for role, rates in (("weak", (0.5, 2)), ("strong", (2, 8))):
         config[role].update(input_price=rates[0], output_price=rates[1])
     messages = [{"role": "user", "content": "实现 double 和 triple，运行测试并汇报结果。"}]
-    routes, tests_passed = [], False
+    routes, frames, tests_passed = [], [], False
     with tempfile.TemporaryDirectory(prefix="specharness-demo-") as directory:
         root = Path(directory)
         (root / "test_math.py").write_text(TEST, encoding="utf-8")
@@ -187,12 +207,14 @@ def run_demo(app):
                 config=config,
             )
             routes.append(decision["route"])
+            frames.append([])
             message = result["choices"][0]["message"]
             messages.append(message)
             if not message.get("tool_calls"):
                 break
             for call in message["tool_calls"]:
                 observed = _execute(root, call)
+                frames[-1].append(_preview(root, call, observed, models.drafts))
                 if call["function"]["name"] == "run_tests":
                     tests_passed = observed["exit_code"] == 0
                 messages.append(
@@ -209,4 +231,10 @@ def run_demo(app):
         )
     outcome = "success" if passed else "failed"
     app.stores["demo"].set_outcome(session, outcome)
-    return {"session_id": session, "status": outcome, "routes": routes, "scope": "demo"}
+    return {
+        "session_id": session,
+        "status": outcome,
+        "routes": routes,
+        "scope": "demo",
+        "frames": frames,
+    }

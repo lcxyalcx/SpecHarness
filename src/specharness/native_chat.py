@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .processes import external_environment
 from .test_receipts import case_command, read_cases
+from .verification import Verification
 
 
 def tool(name, description, *, optional=(), **params):
@@ -258,11 +259,17 @@ def run_tests(
         preview = prompt + command
         if independent is not None:
             preview += "\n\n" + independent
+        if collect_cases:
+            preview = Verification(
+                preview, root=root, runner=runner, python=python, script=cmd[1], source=independent
+            )
         if not ask(preview) or stopped.is_set():
             result = {"declined": True, "output": "用户拒绝了此次测试，未执行。"}
             if collect_cases:
                 result["cases"] = []
             return result
+        if collect_cases and preview.identity() != preview.key:
+            raise ValueError("测试范围已变化，请重新确认。")
         if independent is not None:
             # The coder never receives a writable copy of the verifier. Materialize exactly
             # the reviewed source outside the checkout for this single approved run.
@@ -549,7 +556,7 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
         context += "验收测试由工作台在你完成修改后执行，请勿自行运行或预判测试结果。"
     messages = [{"role": "system", "content": "你是 SpecHarness。使用用户的语言。" + context}]
     for e in chat["events"]:
-        if e["kind"] in ("user", "assistant"):
+        if e["kind"] in ("user", "assistant") and not e.get("cancelled"):
             messages.append({"role": e["kind"], "content": e["text"]})
     pending_tests = {}
     verified_runners = set()
@@ -562,7 +569,11 @@ def run_turn(app, chat, emit, ask, stopped, *, incomplete_kind="text"):
         if stopped.is_set():
             return
         req = {"model": "specharness", "messages": messages}
-        if chat.get("acceptance_attempt") and step == 0:
+        if (
+            chat.get("acceptance_attempt")
+            and step == 0
+            and (chat.get("recovery") or {}).get("route") != "auto"
+        ):
             req["spec_harness"] = {"risk": "high"}
         if pending_tests:
             if recovery_steps >= RECOVERY_STEPS:

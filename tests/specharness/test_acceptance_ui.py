@@ -3,20 +3,20 @@
 import os
 import subprocess
 import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from specharness.app import Application, Handler
+from specharness.app import Application, Handler, WorkbenchServer
 
 
 @pytest.mark.skipif(os.environ.get("SPECHARNESS_BROWSER") != "1", reason="requires Playwright")
-def test_acceptance_ui(tmp_path, monkeypatch):
+@pytest.mark.parametrize("script", ["test_acceptance_ui.cjs", "test_tasks_ui.cjs"])
+def test_acceptance_ui(tmp_path, monkeypatch, script):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr("specharness.app.provider_client", lambda *_: pytest.fail("provider"))
     app = Application(tmp_path)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with WorkbenchServer(("127.0.0.1", 0), Handler) as server:
         server.app = app
         thread = threading.Thread(target=server.serve_forever, args=(0.02,))
         thread.start()
@@ -24,7 +24,7 @@ def test_acceptance_ui(tmp_path, monkeypatch):
             subprocess.run(
                 [
                     "node",
-                    str(Path(__file__).with_suffix(".cjs")),
+                    str(Path(__file__).with_name(script)),
                     f"http://127.0.0.1:{server.server_port}",
                 ],
                 check=True,

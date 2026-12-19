@@ -19,11 +19,27 @@ const assert=require("node:assert/strict");
   const text=s=>loc(s).textContent();
   const fits=async selector=>assert.equal(await loc(selector).evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,selector);
   try {
-    await page.goto(origin+"/#chat");
-    await loc(".chat-history-item").first().waitFor();
-    for (const state of ["running","waiting","idle"]) {
+    // A task link may be opened while other project tabs are loading.
+    const extras=await Promise.all([browser.newPage(),browser.newPage()]);
+    await Promise.all([page,...extras].map(async tab=>{
+      tab.on("requestfailed",req=>{
+        if(req.url().startsWith(origin+"/static/"))errors.push([req.url(),req.failure()?.errorText]);
+      });
+      await tab.goto(origin+"/#chat");
+      await tab.locator(".chat-history-item").first().waitFor({timeout:6500});
+      assert.equal(await tab.evaluate(()=>typeof window.SpecHarnessOutputs),"function");
+      assert.equal(await tab.evaluate(()=>typeof window.SpecHarnessTasks),"function");
+    }));
+    await Promise.all(extras.map(tab=>tab.close()));
+    for (const state of ["running","waiting","queued","idle"]) {
       assert.equal(await text('[data-stage-filter="'+state+'"] b'),state==="idle"?"2":"1");
     }
+    await click(".chat-background");
+    assert.match(await text(".task-load"),/2\/3.*排队中 1/);
+    assert.match(await text("[data-task-state=queued]"),/等待同一项目/);
+    await click("[data-task-state=queued] [data-stop-task]");
+    await loc("[data-task-state=queued]").waitFor({state:"detached"});
+    await page.keyboard.press("Escape");
     await click("[data-stage-filter=idle]");
     await click('.chat-history-item:has-text("decline")');
     await click(".chat-outputs");
@@ -87,7 +103,7 @@ const assert=require("node:assert/strict");
     await loc(".chat-status-event").waitFor();
     await click(".open-chat-side");
     await click("[data-stage-filter=idle]");
-    await loc('[data-state=idle]:has-text("中断")').waitFor();
+    await loc('[data-state=idle]:has-text("background"):has-text("中断")').waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await loc(".open-chat-side:focus").count(),1);
     assert.deepEqual(errors,[]);

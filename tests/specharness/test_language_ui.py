@@ -3,11 +3,10 @@
 import os
 import subprocess
 import threading
-from http.server import ThreadingHTTPServer
 
 import pytest
 
-from specharness.app import Application, Handler
+from specharness.app import Application, Handler, WorkbenchServer
 
 BROWSER = r"""
 const { chromium } = require("playwright");
@@ -106,6 +105,46 @@ const errors = [];
       await page.reload();
       await checkDemo(next === "en-US");
     }
+    if (!blocked) {
+      const loc = selector => page.locator(selector);
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await page.goto(url + "/#chat");
+      await loc(".chat-preview").click();
+      await loc(".demo-inspect").waitFor();
+      assert.equal(await loc(".demo-chapters button").count(),7);
+      assert.equal(await loc(".demo-chapters [aria-current]").innerText(),"1");
+      assert.equal(await loc("chat-route-instrument").getAttribute("data-moving"),null);
+      await loc(".demo-outline button").nth(1).click();
+      assert.match(await loc(".demo-minus").innerText(),/return n \* 2/);
+      assert.match(await loc(".demo-plus").innerText(),/return n \* 3/);
+      assert.equal(await loc("chat-route-instrument").getAttribute("data-selected"),"review");
+      const panels=[".chat-room","route-replay",".demo-inspect",".demo-code",".demo-chapters"];
+      for (const width of [1440,1024,768,655,540,390,320]) {
+        await page.setViewportSize({width,height:800});
+        for (const selector of panels) {
+          const fits=await loc(selector).evaluate(e=>e.scrollWidth<=e.clientWidth+1);
+          assert.ok(fits,selector+" at "+width);
+        }
+      }
+      await loc("[data-chapter='4']").click();
+      assert.equal(await loc("chat-route-instrument").getAttribute("data-selected"),"strong");
+      assert.equal(await loc(".demo-plus").innerText(),"Tests passed");
+      await page.keyboard.press("End");
+      assert.equal(await loc(".demo-chapters [aria-current]").innerText(),"7");
+      await page.keyboard.press("Escape");
+      assert.equal(await loc(".demo-outline").count(),0);
+      assert.equal(await loc(".chat-preview").getAttribute("aria-expanded"),"false");
+      await page.goto(url + "/#overview?scope=demo");
+      const filter=loc("[data-route-filter=review]");
+      await filter.click();
+      assert.equal(await loc("#fabric-count b").textContent(),"4");
+      assert.equal(await loc("[data-lane=review]").getAttribute("aria-pressed"),"true");
+      await loc("[data-lane=review]").click();
+      assert.equal(await loc("#fabric-count b").textContent(),"14");
+      assert.equal(await filter.getAttribute("aria-pressed"),"false");
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await loc("chat-route-instrument[data-moving]").waitFor();
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -120,7 +159,7 @@ def test_language_switch_in_demo(tmp_path, monkeypatch, storage):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr("specharness.app.provider_client", lambda *_: pytest.fail("provider"))
     app = Application(tmp_path)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
+    with WorkbenchServer(("127.0.0.1", 0), Handler) as http:
         http.app = app
         thread = threading.Thread(target=http.serve_forever, args=(0.02,))
         thread.start()
@@ -131,7 +170,9 @@ def test_language_switch_in_demo(tmp_path, monkeypatch, storage):
                 timeout=40,
             )
             assert not app.stores["live"].overview()["sessions"]
-            assert len(app.stores["demo"].overview()["sessions"]) == 1
+            assert len(app.stores["demo"].overview()["sessions"]) == (
+                1 if storage == "blocked" else 2
+            )
         finally:
             http.shutdown()
             thread.join()

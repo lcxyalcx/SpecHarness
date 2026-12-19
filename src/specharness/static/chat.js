@@ -20,18 +20,20 @@
   };
   const icon = key => '<svg class="chat-icon" viewBox="0 0 24 24" aria-hidden="true">'+(paths[key] || "")+'</svg>';
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-  const labels = {running:t("Running","运行中"),waiting:t("Pending","待确认"),idle:t("Finished","已结束")};
+  const labels = {running:t("Running","运行中"),waiting:t("Pending","待确认"),queued:t("Queued","排队中"),idle:t("Finished","已结束")};
   const newChatLabel = t("New chat","新对话");
   const generalChat = t("General chat","普通对话");
   const attachProject = t("Attach project","绑定项目");
   const stageOf = c => c.status==="idle" && c.last_kind===null ? "empty" : c.status;
   const seenUpdates = new Map();
-  let stageFilter = "", outputs, templates;
+  let stageFilter = "", outputs, templates, tasks;
   const routeNames = {
     weak:t("Small model","小模型直出"),review:t("Large model review","大模型审核"),
     strong:t("Large model takeover","大模型接手")
   };
-  const active = value => value === "running" || value === "waiting";
+  const active = value => value === "running" || value === "waiting" || value === "queued";
+  const queueReason = c => c.queue_reason==="project"?t("Waiting for an overlapping project","等待同一项目或上下级目录的任务完成")
+    :t("Waiting for a free slot","等待空闲执行名额");
   const link = id => "#chat/" + encodeURIComponent(id);
   const basename = path => String(path || "").replace(/[\\/]+$/,"").split(/[\\/]/).pop() || path;
   const drafts = new Map();
@@ -41,7 +43,7 @@
     cost:[t("Economy","成本优先"),t("With selective review, replies over 850 characters don't trigger review on length alone. Standard review skips extra spot checks.","选择性审核时，即使回复超过 850 个字符，也不会只因长度触发审核。常规审核时，省去额外抽查。")]
   };
   const checkModes = {
-    auto:[t("Auto","自动选择"),t("An independent agent designs tests and compares before and after for bug fixes.","独立验收 Agent 设计测试，修复缺陷时会对照修改前后的结果。")],
+    auto:[t("Auto","自动选择"),t("An independent agent checks multiple scenarios. For bug fixes, it compares before and after and tries extra counterexamples if the bug doesn’t reproduce.","独立验收 Agent 检查多个场景。修复缺陷时对照修改前后结果，未复现时尝试补充反例。")],
     standard:[t("Standard","标准验收"),t("Check each requirement against project tests only.","仅使用项目测试逐项验收。")],
     independent:[t("Independent","独立验收"),t("An independent agent designs additional tests to run after edits.","独立验收 Agent 设计额外用例，在修改后运行。")],
     compare:[t("Before & after","前后对照"),t("Run independent tests before and after edits. Each bug must fail before and pass after.","修改前后都运行独立用例。每项缺陷都需先复现，再通过复测。")]
@@ -71,6 +73,7 @@
       <aside class="chat-side" id="chat-side" aria-label="${t("Chat list","会话列表")}">
         <div class="chat-side-head"><div class="chat-workspace-title">${icon("bubble")}${t("Chat","会话")}</div><button class="chat-quiet close-chat-side" data-chat-action="close-side" aria-label="${t("Close chat list","收起会话列表")}">${icon("close")}</button></div>
         <button class="chat-new" data-chat-action="new">${icon("pen")}${newChatLabel} <span aria-hidden="true">${icon("plus")}</span></button>
+        <button class="chat-background" data-chat-action="queue" aria-haspopup="dialog">${icon("activity")}${t("Background tasks","后台任务")}<b></b>${icon("down")}</button>
         <div class="chat-history-head"><h2>${t("Chat history","会话历史")}</h2><button class="chat-text-btn clear-filter" data-chat-action="reset" hidden>${t("Clear filters","清除筛选")}</button><button class="chat-quiet" data-chat-action="search" title="${t("Search chats","搜索会话")}" aria-label="${t("Search chat history","搜索会话历史")}">${icon("search")}</button></div>
         <div class="chat-stages" role="group" aria-label="${t("Filter chats by status","按会话状态筛选")}">
           ${Object.entries(labels).map(([key,title])=>`<button data-stage-filter="${key}" aria-pressed="false">${title} <b>0</b></button>`).join("")}
@@ -88,7 +91,9 @@
         <div class="chat-scroll" tabindex="-1"><div class="chat-thread">
           <div class="chat-empty-view"></div><div class="chat-stream" role="log" aria-label="${t("Chat messages","对话消息")}" aria-live="off"></div><div class="chat-progress" role="status" aria-live="polite" hidden><span class="chat-signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="chat-progress-label"></span></div>
         </div></div>
-        <div class="chat-compose-wrap"><button class="chat-pending" data-chat-action="pending" hidden>${icon("shield")}${t("Approval needed","有操作待确认")}<span>${t("Review action ↑","查看并处理 ↑")}</span></button><div class="chat-notice" role="status" aria-live="polite"></div>
+        <div class="chat-compose-wrap"><button class="chat-pending" data-chat-action="pending" hidden>${icon("shield")}${t("Approval needed","有操作待确认")}<span>${t("Review action ↑","查看并处理 ↑")}</span></button>
+          <div class="chat-grants" hidden>${icon("shield")}<span></span><button data-chat-action="revoke">${t("Revoke","撤销授权")}</button></div>
+          <div class="chat-notice" role="status" aria-live="polite"></div>
           <form class="chat-compose"><label class="sr-only" for="chat-input">${t("Message","消息")}</label><textarea id="chat-input" rows="2" maxlength="12000" placeholder="${t("Ask a question or paste some code…","输入问题，或粘贴一段代码…")}" autocomplete="off"></textarea>
           <div class="chat-acceptance-option" hidden>
             <button type="button" role="switch" aria-checked="true" aria-describedby="acceptance-help" class="chat-acceptance-toggle" data-chat-action="acceptance"><span aria-hidden="true"></span>${t("Auto-check code","自动验收")}</button>
@@ -96,10 +101,12 @@
               ${Object.entries(checkModes).map(([key,[label]])=>`<option value="${key}">${label}</option>`).join("")}
             </select>
             <details><summary><span></span>${icon("down")}</summary>
-              <p id="acceptance-help"><strong></strong> ${t("Coding tasks use an extra small-model call to plan checks. Independent tests require additional model calls. You approve each file edit and each Python test run separately, including up to two rounds of fixes.","代码任务会额外调用一次小模型拆解验收项，设计独立用例还会调用模型。每次修改文件、运行独立用例或项目测试都需单独授权，包括最多两轮修复。")}</p>
+              <p id="acceptance-help"><strong></strong> ${t("Coding tasks use an extra small-model call to plan checks. Independent tests require additional model calls. By default you approve each edit and Python test run separately, including up to two rounds of fixes. You can allow repeat tests for one task.","代码任务会额外调用一次小模型拆解验收项，设计独立用例还会调用模型。默认逐次确认修改和 Python 测试，包括最多两轮修复。可单独授权本轮重复测试。")}</p>
             </details>
+            <button type="button" data-chat-action="notes" class="chat-preview-notes" aria-haspopup="dialog" hidden>${icon("pen")}<span></span></button>
           </div>
           <div class="chat-compose-bar"><button class="chat-bind" type="button" data-chat-action="project">${icon("folder")}<span>${attachProject}</span></button>
+            <button class="chat-notes" type="button" data-chat-action="notes" aria-haspopup="dialog" hidden>${icon("pen")}<span></span></button>
             <button class="chat-policy" type="button" data-chat-action="policy" aria-haspopup="dialog"><span></span>${icon("down")}</button>
             <div class="chat-send-tools"><span class="chat-enter-hint">${t("Enter to send · Shift + Enter for a new line","Enter 发送 · Shift + Enter 换行")}</span><button class="chat-send" type="submit" title="${t("Send message","发送消息")}" aria-label="${t("Send message","发送消息")}">${icon("arrow")}</button><button class="chat-stop" type="button" data-chat-action="stop" title="${t("Stop","停止生成")}" aria-label="${t("Stop","停止生成")}" hidden>${icon("stop")}</button></div></div></form>
           <div class="chat-starters" hidden>
@@ -157,25 +164,29 @@
   function renderHistory() {
     const target = find(".chat-history");
     if (!target) return;
-    const counts = {running:0, waiting:0, idle:0};
+    const counts = {running:0, waiting:0, queued:0, idle:0};
+    const background=[];
     const rows = [];
     for (const summary of chats) {
       // List and detail are independent snapshots. Keep newer state and only mark seen details.
       const open=summary.id===current?.id;
       const c=open && current.updated_at>summary.updated_at
-        ? {...summary,status:current.status,last_kind:current.events.at(-1)?.kind ?? null,updated_at:current.updated_at,title:current.title}
+        ? {...summary,...current,last_kind:current.events.at(-1)?.kind ?? null}
         : summary;
       if (open) seenUpdates.set(c.id,current.updated_at);
       else if (!seenUpdates.has(c.id)) seenUpdates.set(c.id,c.updated_at);
       const stage = stageOf(c);
       if (Object.hasOwn(counts,stage)) ++counts[stage];
+      if(active(stage))background.push(c);
       if (stageFilter && stageFilter!==stage) continue;
       if (query && ![c.title,c.project,c.id].join(" ").toLowerCase().includes(query.toLowerCase())) continue;
-      const label = stage==="empty" ? t("Unsent","未发送") : stage==="idle" && c.last_kind==="error" ? t("Error","出错") :
+      const label = stage==="queued" && c.queue_position ? labels.queued+" · "+c.queue_position :
+        stage==="empty" ? t("Unsent","未发送") : stage==="idle" && c.last_kind==="error" ? t("Error","出错") :
         stage==="idle" && c.last_kind==="status" ? t("Stopped","中断") : labels[stage];
       const title=stage==="empty" && c.title==="新对话" ? newChatLabel : c.title;
       rows.push({id:c.id,title,project:c.project,stage,label,changed:c.updated_at>seenUpdates.get(c.id)});
     }
+    tasks.queue(background);
     const signature = JSON.stringify([rows,counts,currentId,listError,query,stageFilter,[...collapsed]]);
     if (signature===listSignature) return;
     listSignature=signature;
@@ -217,7 +228,7 @@
       const empty=t("No chats match your filters.","没找到符合条件的会话");
       const message=query ? empty : stageFilter ? t("No chats with this status.",`没有${labels[stageFilter]}的会话`)
         : t("Send a message to start your first chat.","发出第一条消息后，会话会出现在这里。");
-      content=`<div class="chat-list-empty">${icon("history")}${message}</div>`;
+      content=`<div class="chat-list-empty" ${!query && !stageFilter?"data-first":""}>${icon("history")}${message}</div>`;
     }
     const focus = document.activeElement;
     const restore = target.contains(focus) && focus.matches("a,[data-group]");
@@ -300,7 +311,8 @@
       updateRouteStrip(toggle, current.recent_routes || []);
       if (!drawer.hidden) drawer.sync(current);
     } else {
-      trace.querySelector(".chat-preview").setAttribute("aria-expanded","false");
+      const playing=find("route-replay:not([hidden])");
+      trace.querySelector(".chat-preview").setAttribute("aria-expanded",String(!!playing));
     }
   }
   function updateRouteStrip(link, steps) {
@@ -345,8 +357,8 @@
     const folder=project ? `<strong title="${esc(project)}">${esc(basename(project))}</strong>` : "";
     return `<div class="chat-welcome"><chat-route-instrument></chat-route-instrument>
       <div class="welcome-caption">
-        <h1>${project?t("Where should we start in the project?","想先看项目的哪一部分？"):t("What are you working on?","今天从哪儿开始？")}</h1>
-        <p>${project?t(`Attached ${folder}. Ask how the code works or describe what to change.`,`已绑定 ${folder}。可以问问代码怎么运行，也可以直接说要改哪里。`):t("Ask a question or attach a project to read code, edit files, and run tests.","直接提问，或绑定项目来读代码、改文件、跑测试。")}</p>
+        <h1>${project?t("What should we change?","想改进项目的哪一处？"):t("What are you working on?","今天从哪儿开始？")}</h1>
+        <p>${project?t(`Working in ${folder}. Describe what should happen and what should stay the same.`,`已绑定 ${folder}。说说期望的结果，以及哪些行为需要保留。`):t("Attach a project to review changes, run tests and verify each requirement.","绑定项目后，可以审查改动、运行测试，逐项核对交付结果。")}</p>
       </div>
       <route-replay hidden></route-replay>
     </div>`;
@@ -406,10 +418,25 @@
       return more ? '<details class="chat-tool" '+(expanded?"open":"")+'><summary>'+summary+icon("down")+'</summary><pre>'+esc(more)+'</pre></details>' : '<div class="chat-tool compact">'+summary+'</div>';
     }
     if(e.kind==="permission"){
-      const key=e.permission_id, decision=e.decision==="allowed"?t("Allowed","已允许"):e.decision==="denied"?(e.intervention==="denied"?t("Denied","已拒绝"):t("Not approved","未授权")):"";
+      const key=e.permission_id, decision=e.decision==="allowed"?(e.scope==="automatic"?t("Automatic rerun · Task approval","自动复跑 · 已获本轮授权")
+        :e.scope==="task"?t("Allowed for this task","本轮已授权"):t("Allowed","已允许"))
+        :e.decision==="denied"?(e.intervention==="denied"?t("Denied","已拒绝"):t("Not approved","未授权")):"";
       const loading=key && permissionBusy.has(String(key));
+      if(e.decision==="allowed" && ["automatic","task"].includes(e.scope)){
+        const body=systemText(text),action=body.split(/\r?\n/)[1];
+        return `<details class="chat-tool task-receipt" ${expanded?"open":""}>
+          <summary>${icon("shield")}<span>${esc(decision)}${action?" · "+esc(action):""}</span>${icon("down")}</summary>
+          <pre>${esc(body)}</pre></details>`;
+      }
+      const offer=e.scope_offer==="independent"?t("the same independent test script","同一独立测试脚本")
+        :e.scope_offer==="suite"?t("the same project suite","同一项目测试套件"):"";
+      const scope=offer?t(`Task approval lets ${offer} rerun locally. Project code may change. Revoke at any time to stop future reruns.`,
+        `选择本轮授权后，工作台可在本机自动复跑${offer}。每次运行的项目代码可能不同，可随时撤销后续授权。`):"";
       return `<section class="chat-permission" data-decision="${e.decision==="allowed"?"allowed":e.decision==="denied"?"denied":"pending"}"><h3>${icon(decision?(e.decision==="allowed"?"check":"close"):"shield")}${decision?t("Approval decision","授权结果"):t("Approve this action?","请确认此操作")}</h3><pre>${esc(systemText(text))}</pre>
-        ${key&&!decision ? `<div class="chat-approval"><button class="btn" data-permission="${esc(key)}" data-answer="no" ${loading?"disabled":""}>${t("Deny","拒绝")}</button><button class="btn primary" data-permission="${esc(key)}" data-answer="yes" ${loading?"disabled":""}>${t("Allow action","允许此操作")}</button></div>` : '<div class="chat-permission-result">'+esc(decision || t("Approval request closed","确认已结束"))+'</div>'}</section>`;
+        ${key&&!decision ? `${offer?`<p class="chat-scope">${scope}</p>`:""}<div class="chat-approval">
+          <button class="btn" data-permission="${esc(key)}" data-answer="no" ${loading?"disabled":""}>${t("Deny","拒绝")}</button>
+          ${offer?`<button class="btn" data-permission="${esc(key)}" data-answer="task" ${loading?"disabled":""}>${t("Allow for this task","本轮授权")}</button>`:""}
+          <button class="btn primary" data-permission="${esc(key)}" data-answer="yes" ${loading?"disabled":""}>${offer?t("Allow once","仅允许这次"):t("Allow action","允许此操作")}</button></div>` : '<div class="chat-permission-result">'+esc(decision || t("Approval request closed","确认已结束"))+'</div>'}</section>`;
     }
     if(e.kind==="error")return '<div class="chat-event-error">'+icon("alert")+'<p>'+esc(systemText(text))+'</p></div>';
     return '<div class="chat-status-event">'+icon("activity")+'<span>'+esc(systemText(text))+'</span></div>';
@@ -453,7 +480,8 @@
     const progress=find(".chat-progress");
     const stage=current?.status || "idle";
     area.dataset.stage=stage;
-    const progressText=stage==="running"?t("Working…","正在处理…"):stage==="waiting"?t("Waiting for your approval","等待你确认操作"):"";
+    const progressText=stage==="queued"?[labels.queued,current.queue_position,queueReason(current)].filter(Boolean).join(" · ")
+      :stage==="running"?t("Working…","正在处理…"):stage==="waiting"?t("Waiting for your approval","等待你确认操作"):"";
     find(".chat-pending").hidden=!events.some(e=>e.permission_id && !e.decision);
     outputs.sync(current);
     progress.classList.toggle("sr-only",stage==="waiting");
@@ -489,6 +517,8 @@
     const send=find(".chat-send"),stop=find(".chat-stop");
     send.hidden=running;send.disabled=d.sending || unavailable || !d.text.trim();
     stop.hidden=!running;stop.disabled=stopPending===currentId;
+    stop.title=current?.status==="queued"?t("Cancel queued task","取消排队"):t("Stop","停止生成");
+    stop.setAttribute("aria-label",stop.title);
     const path=currentId ? current?.project : d.project;
     const toggle=find(".chat-acceptance-toggle");
     toggle.parentElement.hidden=!path;
@@ -503,6 +533,8 @@
     const hintText=d.acceptance?t("Extra model calls","额外模型调用"):t("How checks work","验收说明");
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const bind=find(".chat-bind");
+    tasks.sync(current,d,currentId?"":d.project);
+    bind.hidden=!find(".chat-notes").hidden;
     bind.disabled=!!currentId || d.sending;
     bind.title=path || (currentId?generalChat:t("Attach a local project to this chat","为新会话绑定本机项目"));
     bind.querySelector("span").textContent=path?basename(path):currentId?generalChat:attachProject;
@@ -533,7 +565,7 @@
   function schedule() {
     clearTimeout(timer);
     if(!area || document.hidden)return;
-    const delay=active(current?.status)?850:chats.some(c=>c.status==="running")?1800:4000;
+    const delay=active(current?.status)?850:chats.some(c=>active(c.status))?1800:4000;
     timer=setTimeout(()=>refresh(),delay);
   }
   async function refresh() {
@@ -571,8 +603,10 @@
     d.sending=true;d.error="";actionError="";renderComposer();
     const acceptance=(from?current.project:d.project) ? d.acceptance : undefined;
     const acceptance_mode=acceptance ? d.mode : undefined;
-    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance || d.request.acceptance_mode!==acceptance_mode){
-      d.request={text,id:crypto.randomUUID(),acceptance,acceptance_mode};
+    const memory_ids=d.notes?JSON.parse(d.notes):undefined;
+    const use_memory=memory_ids?.length?true:undefined;
+    if(!d.request || d.request.text!==text || d.request.acceptance!==acceptance || d.request.acceptance_mode!==acceptance_mode || d.request.notes!==d.notes){
+      d.request={text,id:crypto.randomUUID(),acceptance,acceptance_mode,notes:d.notes};
     }
     let id=from;
     try {
@@ -584,9 +618,9 @@
         if(drafts.get("")===d)drafts.set("",fresh());
         if(area && generation===gen && !currentId)openChatId(id);
       }
-      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance,acceptance_mode});
+      const result=await request("/api/chats/"+encodeURIComponent(id)+"/messages",{text,request_id:d.request.id,acceptance,acceptance_mode,use_memory,memory_ids});
       ++mutation;
-      d.text="";d.request=null;
+      d.text="";d.request=null;d.notes=null;
       if(area && id===currentId && result.id===id)showDetail(result);
     } catch(err){d.error=t("Couldn’t send the message. ","发送失败 · ")+err.message;}
     finally {
@@ -602,15 +636,22 @@
     catch(e){if(currentId===id)actionError=t("Couldn’t stop the reply. ","停止回复失败。")+e.message;}
     finally {if(stopPending===id)stopPending="";if(area && currentId===id){renderComposer();refresh();}}
   }
-  async function permission(id,allow) {
+  async function permission(id,answer) {
     const session=currentId;
     if(!session || permissionBusy.has(id))return;
     permissionBusy.add(id);actionError="";renderMessages();
-    try {const data=await request("/api/chats/"+encodeURIComponent(session)+"/permissions/"+encodeURIComponent(id),{allow});++mutation;if(currentId===session && data.id===session)showDetail(data);}
+    const payload=answer==="task"?{allow:true,scope:"task"}:{allow:answer==="yes"};
+    try {await taskRequest(session,"permissions/"+encodeURIComponent(id),payload);}
     catch(e){if(currentId===session)actionError=t("Couldn’t submit your decision. ","未能提交你的选择。")+e.message;}
     finally {permissionBusy.delete(id);if(area && currentId===session){renderMessages();renderComposer();refresh();}}
   }
 
+  async function taskRequest(id,path,payload){
+    const data=await request("/api/chats/"+encodeURIComponent(id)+"/"+path,payload);
+    ++mutation;
+    showDetail(data);
+    if(area)refresh();
+  }
 
   async function onClick(event) {
     const b=event.target.closest("button,a");
@@ -640,7 +681,7 @@
       if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);
       renderHistory();return;
     }
-    if(b.dataset.permission){permission(b.dataset.permission,b.dataset.answer==="yes");return;}
+    if(b.dataset.permission){permission(b.dataset.permission,b.dataset.answer);return;}
     if (b.hasAttribute("data-prompt")) {
       const draft = draftFor("");
       if (currentId || draft.text || draft.sending) return;
@@ -658,6 +699,17 @@
         break;
       }
       case "outputs":outputs.open(current);break;
+      case "queue":tasks.openQueue();break;
+      case "notes":tasks.openNotes();break;
+      case "draft-note":tasks.openNotes(b.dataset.draft);break;
+      case "revoke":{
+        const id=currentId;
+        b.disabled=true;actionError="";
+        try { await taskRequest(id,"revoke",{}); }
+        catch(e){if(currentId===id){actionError=e.message;renderComposer();}}
+        finally{b.disabled=false;}
+        break;
+      }
       case "pending":locate(current.events.find(e=>e.permission_id && !e.decision)?.id);break;
       case "reset":
         find(".chat-filter input").value="";
@@ -735,7 +787,8 @@
     area.classList.remove("chat-side-open","native-chat","chat-start");
     delete area.dataset.stage;
     templates?.();templates=null;
-    outputs=null;
+    tasks?.dispose();
+    outputs=null;tasks=null;
     area=null;current=null;currentId="";nodeCache=new Map();refreshOnce=false;
   }
   async function mount(root,id) {
@@ -744,6 +797,7 @@
     area=root;currentId=id;current=null;detailError="";actionError="";nodeCache=new Map();permissionBusy=new Set();
     listSignature="";detailSignature="";historyLoaded=false;
     area.classList.add("native-chat");area.setAttribute("aria-busy","true");area.innerHTML=shell();
+    tasks=window.SpecHarnessTasks(area,{icon,esc,labels,queueReason,request,taskRequest,renderComposer,newChat,setSide});
     outputs=window.SpecHarnessOutputs(area,{icon,esc,locate,nodeCache,saveFeedback:async (id,values)=>{
       const data=await request("/api/chats/"+encodeURIComponent(id)+"/feedback",values);
       ++mutation;
