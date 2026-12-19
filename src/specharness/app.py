@@ -467,6 +467,7 @@ class Handler(BaseHTTPRequestHandler):
                                 body.get("text"),
                                 body.get("request_id"),
                                 self.server.server_port,
+                                acceptance=body.get("acceptance", False),
                             ),
                         )
                     elif action == "feedback":

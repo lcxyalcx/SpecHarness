@@ -40,7 +40,9 @@ New workspaces start with `gpt-5.4-mini` for drafts and `gpt-5.4` for review and
 
 Try giving the agent a testable request.
 
-> Find out why the CSV parser drops empty fields. Add a failing test for `a,,c`, make the smallest fix and rerun the tests.
+> Fix the CSV parser. Keep the empty field in `a,,c` and preserve the trailing field in `a,b,`. Verify both with pytest.
+
+**Auto-check code** is on by default for project chats. For coding requests, one extra small-model call extracts up to eight checks. Approve the proposed edits and Python test runs. In **Outputs → Checks**, expand a requirement to compare its initial test result with the results after up to two repair attempts. [How checks work](docs/guide.md#automatic-acceptance-checks) · [CSV test results before and after a fix](assets/specharness-acceptance.png)
 
 The workspace runs on your machine. Live providers may receive prompts, file contents and tool results. Connection tests and live chats can incur charges. Approved tests run project code locally. [Model setup and permissions](docs/guide.md#connect-your-models)
 

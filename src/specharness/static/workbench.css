@@ -191,7 +191,7 @@ route-replay:not([hidden]) {
 .replay-bar button[data-move=play] { background:var(--ink); color:white; }
 .replay-bar button[data-move=play]:hover { background:var(--text); }
 .replay-bar button .icon { width:16px; }
-.replay-summary { flex:1; min-width:0; font-size:13px; }
+.replay-summary { flex:1; min-width:0; font-size:13px; overflow-wrap:anywhere; }
 .replay-summary strong { color:var(--ink); font-weight:600; }
 .replay-summary span { display:block; color:#585951; overflow-wrap:anywhere; }
 .task-assessment { font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
@@ -552,4 +552,102 @@ tr[data-run]:hover .row-open { color:var(--accent); }
 }
 @container (max-width:290px) {
   html:lang(en) .chat-compose-bar :is(.chat-templates-trigger,.chat-policy,.chat-bind) { padding-inline: 2px; }
+}
+
+/* The switch and its explanation share one line above the project toolbar. */
+.chat-acceptance-option {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 8px;
+  margin:3px 3px 0; padding-top:4px; border-top:1px solid var(--edge); font-size:12px;
+}
+.chat-acceptance-option details { display:contents; }
+.chat-acceptance-option details::details-content { grid-column:1/-1; }
+.chat-acceptance-toggle { justify-self:start; }
+.chat-acceptance-toggle,.chat-acceptance-option summary {
+  display:flex; gap:6px; min-height:31px; align-items:center; cursor:pointer;
+}
+.chat-acceptance-option summary { justify-self:end; list-style:none; color:var(--muted); text-align:right; }
+.chat-acceptance-option summary::-webkit-details-marker,.acceptance-item summary::-webkit-details-marker { display:none; }
+.chat-acceptance-option .chat-icon,.acceptance-card .chat-icon { width:14px; height:14px; }
+.chat-acceptance-option [open] svg,.acceptance-item[open] summary > svg { transform:rotate(180deg); }
+.chat-acceptance-option p { grid-column:1/-1; line-height:1.6; padding:0 0 4px; color:var(--muted); }
+.chat-acceptance-toggle span {
+  width:27px; height:16px; padding:2px; border-radius:10px; background:var(--dim);
+}
+.chat-acceptance-toggle span::after {
+  content:""; display:block; width:12px; height:12px; background:white; border-radius:50%;
+}
+.chat-acceptance-toggle[aria-checked=true] span { background:var(--sage); }
+.chat-acceptance-toggle[aria-checked=true] span::after { transform:translateX(11px); }
+.chat-acceptance-toggle:enabled:hover,.chat-acceptance-option summary:hover { color:var(--ember); }
+
+/* The same requirement list appears in the transcript and the output preview. */
+.output-checks { padding:14px; overflow:auto; min-width:0; scrollbar-width:thin; outline-offset:-3px; }
+.output-list [data-phase]:not([data-phase=complete]) small { color:var(--ember); }
+.chat-event .acceptance-card { margin-left:37px; }
+.acceptance-card {
+  --check-bg:var(--panel); --check-ink:var(--text); --check-line:var(--edge);
+  --check-dim:var(--muted); --check-ok:var(--sage); --check-fail:var(--red); --check-warn:#93612c;
+  --check-tone:var(--check-dim);
+  container-type:inline-size; border:1px solid var(--check-line); border-radius:12px;
+  background:var(--check-bg); color:var(--check-ink); overflow-wrap:anywhere; box-shadow:var(--cast);
+}
+.acceptance-title { display:flex; flex-wrap:wrap; gap:3px 8px; align-items:center; padding:13px 15px 0; font-size:12px; }
+.acceptance-title h3 { font-size:14px; font-weight:600; }
+.acceptance-title span { color:var(--check-tone); }
+.acceptance-title strong { margin-left:auto; font:600 13px var(--data-font); }
+.acceptance-meter { display:flex; gap:3px; margin:10px 15px 0; }
+.acceptance-meter:empty { display:none; }
+.acceptance-meter i { flex:1; height:4px; background:var(--check-tone); border-radius:4px; }
+.acceptance-meter [data-result=pending] { background:var(--check-line); }
+.acceptance-card[data-phase=complete],.acceptance-card [data-result=passed] { --check-tone:var(--check-ok); }
+.acceptance-card[data-phase=incomplete],.acceptance-card :is([data-result=failed],[data-result=error]) { --check-tone:var(--check-fail); }
+.acceptance-card[data-phase=repairing],.acceptance-card :is([data-result=unverified],[data-result=skipped]) { --check-tone:var(--check-warn); }
+.acceptance-card [data-result=pending] { --check-tone:var(--check-dim); }
+.acceptance-meta { color:var(--check-dim); font-size:12px; margin:7px 15px 12px; }
+.acceptance-warning { display:flex; gap:6px; align-items:center; color:var(--check-warn); margin:0 15px 12px; font-size:13px; }
+.acceptance-item { border-top:1px solid var(--check-line); }
+.acceptance-item summary {
+  display:grid; grid-template-columns:96px minmax(0,1fr) auto; align-items:start; gap:10px;
+  list-style:none; cursor:pointer; padding:12px 15px; font-size:14px; line-height:1.6; outline-offset:-3px;
+}
+.acceptance-item:last-child:not([open]) summary { border-radius:0 0 12px 12px; }
+.acceptance-item summary:hover,.acceptance-item[open] summary { background:color-mix(in srgb,var(--check-tone) 5%,transparent); }
+.acceptance-item summary > svg { color:var(--check-dim); margin-top:4px; }
+.check-state { color:var(--check-tone); display:flex; align-items:center; gap:5px; font-size:12px; font-weight:600; line-height:22px; }
+.check-text b { font:500 12px var(--mono); color:var(--check-dim); margin-right:5px; }
+.check-text small { display:block; color:var(--check-dim); font-size:12px; margin-top:3px; }
+.check-evidence { padding:9px 15px 12px; font-size:12px; line-height:1.6; color:var(--check-dim); display:grid; gap:7px; }
+.check-evidence div { padding-left:10px; border-left:2px solid var(--check-line); }
+.check-evidence div strong { color:var(--check-tone); }
+.check-evidence code { display:block; font:12px/1.6 var(--mono); white-space:pre-wrap; }
+.check-evidence div code { color:var(--check-ink); }
+.check-evidence p { font:12px/1.6 var(--mono); margin-top:4px; white-space:pre-wrap; }
+@container (max-width:445px) {
+  .acceptance-title { gap:4px 6px; }
+  .acceptance-title span { order:1; flex-basis:100%; }
+  .acceptance-item summary { grid-template-columns:minmax(0,1fr) auto; gap:3px; padding:9px 12px; }
+  .check-text { grid-column:1/-1; grid-row:2; }
+  .acceptance-item summary > svg { grid-column:2; grid-row:1; }
+}
+@media (max-width:760px) {
+  .chat-event .acceptance-card { margin-left:0; }
+  .output-checks { padding:8px; }
+  .output-tabs:has([data-category=acceptance]:not([hidden])) {
+    display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); padding-inline:6px; gap:2px;
+  }
+  .output-tabs:has([data-category=acceptance]:not([hidden])) button { justify-content:center; font-size:12px; padding-inline:1px; }
+}
+@media (max-width:500px) {
+  .output-tabs:has([data-category=acceptance]:not([hidden])) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .output-tabs:has([data-category=acceptance]:not([hidden])) button { flex-direction:row; gap:3px; padding:5px 0; }
+}
+@media (prefers-color-scheme:dark) {
+  .acceptance-card {
+    --check-bg:#292a26; --check-ink:#faf8f0; --check-line:#53544b; --check-dim:#c4c3ba;
+    --check-ok:#9ad4b5; --check-fail:#ffa895; --check-warn:#efbf80;
+  }
+}
+@media (forced-colors:active) {
+  .chat-acceptance-toggle span { border:1px solid ButtonText; padding:1px; }
+  .chat-acceptance-toggle span::after { background:ButtonText; }
 }

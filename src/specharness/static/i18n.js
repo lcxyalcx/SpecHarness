@@ -78,6 +78,13 @@
     ["测试运行器应为 pytest 或 unittest。","Choose pytest or unittest as the test runner."],
     ["在项目中创建含有测试依赖的 .venv 后可运行 Python 测试。","Create a project .venv with the test dependencies before running Python tests."],
     ["用户拒绝了此次测试，未执行。","The test request was denied. No tests ran."],
+    ["自动验收未完成，请查看各项验证依据。","Acceptance checks are incomplete. Review the evidence for each requirement."],
+    ["自动验收选项必须为布尔值。","The automatic check setting must be true or false."],
+    ["自动验收最多支持 8 项，请拆分剩余要求。","Only eight checks fit in one turn. Send the remaining requirements separately."],
+    ["本轮验收测试由工作台执行。","The workbench runs the acceptance tests for this turn."],
+    ["正在运行验收测试 · pytest","Running acceptance tests · pytest"],
+    ["正在运行验收测试 · unittest","Running acceptance tests · unittest"],
+    ["运行全部测试并记录每个用例的结果，用于逐项验收。","Run the full suite and record each test result to verify the requirements."],
     ["测试已停止或超时。","The tests stopped or timed out."],
     ["未发现可执行测试，验证未完成。","No runnable tests were found. Verification is incomplete."],
     ["测试运行失败，验证未完成。","The test run failed. Verification is incomplete."],
@@ -201,8 +208,10 @@
     if (!en || typeof text !== "string") return text;
     const lines=text.split(/(\r?\n)/);
     const testReport=/^测试退出码 -?\d+$/.test(lines[0]);
+    const testApproval=/^在 .+ 执行项目测试$/.test(lines[0]);
     lines[0]=systemLine(lines[0]);
     if (testReport && lines.length>2) lines[2]=lines[2].split(/ (?=跳过 \d+ 个用例。$)/).map(systemLine).join(" ");
+    if (testApproval && lines[2]==="运行全部测试并记录每个用例的结果，用于逐项验收。") lines[2]=systemLine(lines[2]);
     return lines.join("");
   }
   window.SpecI18n = Object.freeze({t, en, locale, systemText});

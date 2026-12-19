@@ -59,6 +59,17 @@ SpecHarness chooses a model at each step. The large model can take over risky ac
 
 Open **Run trace** for routing decisions, usage and estimated costs. Replay earlier steps in **Run history** without rerunning tools. After a task, use **Outputs → Feedback & export** to rate the outcome or download a de-identified summary.
 
+### Automatic acceptance checks
+
+Attach a project and leave **Auto-check code** on for a coding request. The built-in agent and OpenCode use the same checklist. You can turn checks off before sending. General chat, read-only questions and requests just to run an existing suite use the usual flow.
+
+1. The workbench asks the small model once for up to eight observable requirements. If the response is unavailable or unusable, it splits the request locally. Check the list in chat. Split longer lists across messages.
+2. The agent uses a named test for each requirement and may propose adding regression tests. Review the assertions and file diffs before approving. For example, name `tests/test_csv.py::test_empty` in the request to bind a check to that pytest node. Specify pytest or unittest to choose a runner. Otherwise the workbench checks project files for pytest and falls back to unittest discovery.
+3. Each approved suite run executes project code locally. A check passes only when its matching test instances pass. Missing or skipped instances remain unverified. The entire suite must also pass. After a failed check, the agent receives the outstanding items and test diagnostics. It can attempt two repairs, each with fresh approval for writes and another full test run. Rejecting an action or stopping the turn ends automatic recovery.
+4. Expand a check in chat or **Outputs → Checks** to see the runner, test ID, result, failure details and repair history. For large parameter sets the panel keeps up to 12 results per check per attempt, prioritizing failures. Every matching instance counts toward the verdict. A pass only covers the assertions exercised by the tests.
+
+Model calls can incur charges. The workbench stores check results with the local chat. The feedback download excludes the text of the checks and test evidence. Clients of `POST /api/chats/{id}/messages` can opt in with `"acceptance": true`. The checklist appears in the `acceptance` field of the corresponding chat event. Omitting the option preserves the existing API behavior.
+
 ## Use a terminal or API client
 
 With the service running, open a second terminal in the repository root.
