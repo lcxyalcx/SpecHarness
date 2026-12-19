@@ -29,7 +29,8 @@
   const suites={
     passed:t("Suite passed","全套测试通过"), failed:t("Suite failed","全套测试失败"),
     empty:t("No tests found","未发现测试"), error:t("Suite error","测试出错"),
-    declined:t("Suite declined","测试未获授权")
+    declined:t("Suite declined","测试未获授权"),
+    unverified:t("Earlier failures still need a passing result","此前失败的用例仍需通过复测")
   };
   function acceptanceRecord(data) {
     const items=(data.items || []).map(item=>{
@@ -52,6 +53,7 @@
     const count=items.length ? t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`) : "";
     const meta=[
       data.runner,Object.hasOwn(suites,data.suite)?suites[data.suite]:"",
+      data.suite==="unverified" ? (data.unverified_tests || []).join(", ") : "",
       data.source==="local"?t("Local plan","本地方案"):data.source==="model"?t("Model plan","模型方案"):"",
       t(`Repairs ${data.repairs || 0}/2`,`修复 ${data.repairs || 0}/2 轮`)
     ].filter(Boolean).join(" · ");

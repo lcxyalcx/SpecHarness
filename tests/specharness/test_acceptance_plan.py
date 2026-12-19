@@ -41,6 +41,12 @@ def _reply(*criteria):
         "请问这个项目支持什么功能？",
         "只读，检查这个函数并解释怎么修复。",
         "查看当前仓库的开发进度",
+        "只给出修改建议，不要动代码",
+        "请先给出修改方案，等我确认后再改",
+        "修复解析器，这次不要再运行测试",
+        "修复解析器，请不要修改测试文件",
+        "Do not change the project. Draft a plan to fix the parser.",
+        "Fix the parser, but don't touch any files.",
         "先不要修改代码，列出你建议补充的验收条件",
         "修复这个函数，不要写测试",
         "重构函数，但不用添加单元测试",
@@ -56,6 +62,8 @@ def _reply(*criteria):
         "Run the project's tests.",
         "Run tests.",
         "Run tests only.",
+        "Run test_empty",
+        "Run test_empty_fields",
         "Run pytest",
         "Run pytest -q",
         "运行 pytest -q",
@@ -89,7 +97,9 @@ def test_skips_conversation_and_read_only_work(text):
         "运行 pytest -q，然后修复导入错误",
         "Fix the parser and explain how to run it.",
         "Fix the parser without changing the public API, and add tests.",
-        "Run test_empty_fields",
+        "Fix test_empty_fields",
+        "Run test_empty and fix the parser.",
+        "修复解析器，再运行测试",
         "Could you implement read-only mode?",
         "Find the parser and fix the empty field bug.",
         "Acceptance criteria: reject null, return an empty list for blank input.",
@@ -195,13 +205,13 @@ def test_only_unambiguous_user_test_names_are_reused():
     assert item["test"] == "test_reject_none"
     for prompt in (
         "Add tests in tests/test_parser.py",
-        "Run test_first and test_second.",
+        "Fix test_first and test_second.",
         "Fix the parser, add test_invalid-name",
     ):
         item = plan.extract(prompt, lambda _: _reply("Use test_unrelated"))[0]
         assert item["test"].startswith("test_specharness_ac1_")
     repeated = plan.extract(
-        "Run test_parse",
+        "Fix test_parse",
         lambda _: _reply("test_parse covers nulls", "test_parse covers blanks"),
     )
     assert repeated[0]["test"] == "test_parse" and repeated[1]["test"] != "test_parse"
@@ -278,3 +288,12 @@ def test_a_different_plan_cannot_reuse_old_generated_test_names():
     a = plan.extract(prompt, lambda _: _reply("Preserve empty fields"))
     b = plan.extract(prompt, lambda _: _reply("Preserve quoted commas"))
     assert a[0]["test"] != b[0]["test"]
+
+
+def test_user_selectors_survive_a_paraphrase_with_the_same_number_of_items():
+    targets = ["tests/test_csv.py::test_reject_none", "tests/test_csv.py::test_empty"]
+    clauses = [f"Reject None ({targets[0]})", f"Accept empty input ({targets[1]})"]
+    prompt = "Fix CSV. Acceptance criteria:\n- " + "\n- ".join(clauses)
+    plan_items = plan.extract(prompt, lambda _: _reply("Allow empty input", "Reject nulls"))
+    assert [item["target"] for item in plan_items] == targets
+    assert [item["text"] for item in plan_items] == clauses

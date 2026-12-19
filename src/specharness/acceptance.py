@@ -89,14 +89,29 @@ def _matches(test, target):
 def _check(state, receipt, expected):
     """Use all instances of a named test, including parametrizations and duplicate names."""
     cases = {}
+    # A repair must also resolve failures outside the checklist. Collection errors and
+    # unittest's synthetic module placeholders disappear when imports are fixed.
+    regressions = expected.setdefault("suite", set())
+    passed = set()
     for case in receipt["cases"]:
-        name = case["test"].split("[", 1)[0].rsplit("::", 1)[-1].rsplit(".", 1)[-1]
+        test = case["test"]
+        if test.startswith("unittest.loader._FailedTest."):
+            continue
+        name = test.split("[", 1)[0].rsplit("::", 1)[-1].rsplit(".", 1)[-1]
         cases.setdefault(name, []).append(case)
+        if case["status"] == "passed":
+            passed.add(test)
+        elif case["status"] == "failed" or (case["status"] == "error" and name.startswith("test")):
+            regressions.add(test)
+    unresolved = regressions - passed
+    state["unverified_tests"] = sorted(unresolved)[:3]
     outcome = receipt["outcome"]
-    if outcome == "unconfirmed" or (outcome == "failed" and not cases):
+    if outcome == "unconfirmed" or (outcome == "failed" and not receipt["cases"]):
         state["suite"] = "error"
     elif outcome == "no_pass":
         state["suite"] = "failed"
+    elif outcome == "passed" and unresolved:
+        state["suite"] = "unverified"
     else:
         state["suite"] = outcome
     for item in state["items"]:
@@ -144,7 +159,12 @@ def _diagnostics(state, receipt, expected):
                 "missing": sorted(expected[item["id"]] - observed)[:3],
             }
         )
-    return {"suite": state["suite"], "outstanding": problems, "output": receipt["output"][-2000:]}
+    return {
+        "suite": state["suite"],
+        "must_pass_again": state["unverified_tests"],
+        "outstanding": problems,
+        "output": receipt["output"][-2000:],
+    }
 
 
 def interrupt(state, reason):

@@ -308,6 +308,39 @@ def test_repair_cannot_drop_a_case_outside_the_display_sample():
     assert acceptance._check(state, {"outcome": "passed", "cases": cases}, expected)
 
 
+@pytest.mark.parametrize("other", ["test_p.py::test_regression[a]", "test_p.T.test_regression"])
+@pytest.mark.parametrize("retry", ["skipped", "missing"])
+def test_repair_requires_fresh_pass_for_unrelated_failed_tests(other, retry):
+    item = {"id": "AC1", "test": "test_v", "evidence": []}
+    state = {"items": [item], "runner": "pytest", "repairs": 0}
+    expected = {}
+    primary = {"test": "test_p.py::test_v", "status": "passed"}
+
+    def check(status):
+        cases = [primary]
+        if status != "missing":
+            cases.append({"test": other, "status": status})
+        outcome = "failed" if status == "failed" else "passed"
+        return acceptance._check(state, {"outcome": outcome, "cases": cases}, expected)
+
+    assert not check("failed")
+    assert not check(retry)
+    assert item["status"] == "passed" and state["suite"] == "unverified"
+    assert state["unverified_tests"] == [other]
+    assert check("passed") and not state["unverified_tests"]
+
+
+@pytest.mark.parametrize("module", ["test_p.py", "unittest.loader._FailedTest.test_v"])
+def test_fixed_import_errors_do_not_need_synthetic_cases_to_pass(module):
+    item = {"id": "AC1", "test": "test_v", "evidence": []}
+    state = {"items": [item], "runner": "pytest", "repairs": 0}
+    expected = {}
+    error = {"test": module, "status": "error"}
+    assert not acceptance._check(state, {"outcome": "failed", "cases": [error]}, expected)
+    passed = {"test": "test_p.py::test_v", "status": "passed"}
+    assert acceptance._check(state, {"outcome": "passed", "cases": [passed]}, expected)
+
+
 def test_runner_recognizes_simple_pytest_projects(tmp_path):
     assert acceptance._runner(tmp_path, "Fix parser", []) == "unittest"
     assert acceptance._runner(tmp_path, "", [{"target": "test_a.py::test_empty"}]) == "pytest"

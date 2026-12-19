@@ -36,11 +36,14 @@ _INSTRUCTION = (
 
 _READ_ONLY = re.compile(
     r"^(?:please )?(?:read[- ]only\b|只读)|\b(?:do not|don['’]t|never|without)\s+"
-    r"(?:edit|chang|modif|writ)\w*"
-    r"\s+(?:any |the )?(?:source )?(?:code|files?|anything)\b|\bno (?:code )?(?:edits|changes)\b|"
+    r"(?:edit|chang|modif|writ|touch)\w*"
+    r"\s+(?:any |the )?(?:source )?(?:code|files?|project|anything)\b|"
+    r"\bno (?:code )?(?:edits|changes)\b|"
     r"\b(?:just|only)\s+(?:run|rerun|execute|verify|test|validate)\b|"
     r"(?:只|仅)(?:需要|需|要)?(?:看|检查|分析|解释|阅读|回答|讨论|做审查|跑|运行|验证|执行|测试)|"
-    r"(?:不要|无需|禁止|(?<![分特识级])别|不)(?:直接)?(?:修改|改动|改|编辑|写入|写)"
+    r"(?:只|仅)(?:给出|提供)(?:修改|修复|重构)?(?:建议|方案)|"
+    r"(?:等|待)(?:我|用户)(?:确认|同意|批准)(?:之?后)?再(?:改|修改|动手|实现|修复)|"
+    r"(?:不要|无需|禁止|(?<![分特识级])别|不)(?:直接)?(?:修改|改动|动|改|编辑|写入|写)"
     r"(?:任何)?(?:文件|代码|项目)"
 )
 _OPT_OUT = re.compile(
@@ -49,7 +52,7 @@ _OPT_OUT = re.compile(
     r"(?:[\w/-]+\s+){0,5}(?:tests?|testing|pytest|unittest|acceptance|verification)\b)|"
     r"(?:不(?:要|用|必|需要|允许)?|无需|禁止|(?<![分特识级])别|跳过|关闭|取消)\s*"
     r"(?:(?:做|进行)(?:任何)?(?:修改|改动)|(?:自动)?修复|"
-    r"(?:自动|新增|编写|写|加|补充|补|添加|执行|运行|跑|做|进行|任何|新的|回归|单元|/){0,6}"
+    r"(?:再|自动|新增|修改|改|编写|写|加|补充|补|添加|执行|运行|跑|做|进行|任何|新的|回归|单元|/){0,6}"
     r"\s*(?:测试|验收|验证|pytest|unittest))"
 )
 # Flags, test paths and discovery options after the command still describe a suite run.
@@ -105,7 +108,7 @@ def eligible(prompt: str) -> bool:
         return False
     if _LOOKUP.match(task) or _SUITE_RUN.match(task):
         return any(_ACTION.match(task, split.end()) for split in _FOLLOWUP.finditer(task))
-    return bool(_ACTION.search(task) or re.search(r"\brun\s+test_", task))
+    return bool(_ACTION.search(task))
 
 
 def _request(task):
@@ -218,8 +221,9 @@ def extract(prompt: str, complete) -> list[dict]:
         source = "local"
 
     listed = list(dict.fromkeys(_listed(task)))
-    if len(listed) > len(items):
-        # Preserve explicit requirements when a valid-looking completion merged or lost one.
+    if len(listed) > len(items) or any(_references(line) for line in listed):
+        # A paraphrase can keep the same item count but lose or swap the user's selectors.
+        # Keep each named test paired with the actual requirement that specified it.
         items = listed[:MAX_ITEMS]
         source = "local"
     # A repeated request may be split differently. An old test must not certify a

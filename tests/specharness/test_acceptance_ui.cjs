@@ -156,7 +156,8 @@ async function serve(route) {
     await click(".chat-outputs");
     assert.ok(await loc("[data-category=acceptance]").isHidden());
     await page.keyboard.press("Escape");
-    chat.events=[{kind:"user",text:"修复解析器",id:3},checks(4,{...current,phase:"incomplete",truncated:true,items:[
+    chat.events=[{kind:"user",text:"修复解析器",id:3},checks(4,{...current,phase:"incomplete",
+      suite:"unverified",unverified_tests:["tests/test_csv.py::test_regression[<img>]"],truncated:true,items:[
       {...item,text:"保留两个分隔符之间的空字段。",status:"unverified",reason:"stale",evidence:[first]}
     ]})];
     chat.project=project;
@@ -166,6 +167,8 @@ async function serve(route) {
     await page.goto(origin+"/?lang=zh-CN#chat/"+demo);
     await loc(card).waitFor();
     assert.match(await text(card),/验收未完成[\s\S]*需重新测试/);
+    assert.match(await text(card),/此前失败的用例仍需通过复测.*test_regression\[<img>\]/);
+    assert.equal(await loc(card+" img").count(),0);
     assert.match(await text(card+" .acceptance-warning"),/最多验收 8 项/);
     assert.equal(await text(toggle),"自动验收");
     await click(".chat-acceptance-option summary");
