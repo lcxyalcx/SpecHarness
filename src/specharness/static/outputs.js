@@ -43,22 +43,51 @@
     unverified:t("Earlier failures still need a passing result","此前失败的用例仍需通过复测")
   };
   const resultState=value=>Object.hasOwn(states,value)?value:"unverified";
+  const scenarioNames={
+    normal:t("Typical input","常规输入"), boundary:t("Boundary","边界情况"),
+    negative:t("Invalid input","异常输入"), preservation:t("Existing behavior","保留行为"),
+    counterexample:t("Counterexample","反例")
+  };
+  const causes={
+    assertion:t("Assertion failed","断言失败"), regression:t("Regression","出现回归"),
+    missing:t("Missing test result","缺少测试结果"), skipped:t("Test skipped","用例被跳过"),
+    runtime:t("Execution error","运行出错"), repeated:t("Repeated failure","重复失败")
+  };
+  function recoveryRecord({attempt,reason,route}) {
+    const title=t(`Repair ${attempt}`,`第 ${attempt} 轮修复`);
+    const cause=Object.hasOwn(causes,reason)?causes[reason]:t("Verification failed","验证失败");
+    const model=route==="strong"?t("Escalated to large model","升级至大模型"):t("Automatic routing","自动路由");
+    return {title,cause,model,escalated:route==="strong",text:[title,cause,model].join(" · ")};
+  }
+  function scenarioRecord(s,evidence,data) {
+    const name=Object.hasOwn(scenarioNames,s.scenario)?scenarioNames[s.scenario]:t("Test case","测试场景");
+    const title=[name,s.kind==="fix"?t("Bug fix","缺陷修复"):t("Regression test","回归测试"),
+      s.added?t("Added after first run","补充验证"):""].filter(Boolean).join(" · ");
+    const runs=evidence.filter(e=>e.independent && e.test?.split(".").at(-1)===s.test);
+    const at=attempt=>runs.filter(e=>e.index===attempt).at(-1)?.status ||
+      (["complete","incomplete","stopped"].includes(data.phase)?"unverified":"pending");
+    const before=data.mode==="compare"?at(-1):null, after=at(data.repairs || 0);
+    return {title,before,after,runs,test:s.test,code:s.check_code,kind:s.kind};
+  }
   function checkRecord(item,data,mode) {
     const independent=mode==="compare" || mode==="independent";
     const compare=mode==="compare" && item.kind==="fix";
     const results=item.evidence || [];
     const evidence=results.map(e=>{
-      const attempt=e.attempt===-1?t("Before edits","修改前")
+      const attempt=e.attempt===-1?(e.baseline_round?t(`Before edits · Run ${e.baseline_round}`,`修改前 · 第 ${e.baseline_round} 次`):t("Before edits","修改前"))
         :e.attempt?t(`After repair ${e.attempt}`,`第 ${e.attempt} 轮修复后`)
         :mode?t("After initial edits","首次修改后"):t("Initial run","初次运行");
       const origin=independent?(e.independent?t("Independent test","独立用例"):t("Project test","项目测试")):"";
       const status=resultState(e.status);
-      return {status,attempt,independent:e.independent,label:[attempt,origin,e.runner,states[status]].filter(Boolean).join(" · "),test:e.test,detail:e.detail};
+      return {status,attempt,index:e.attempt,independent:e.independent,label:[attempt,origin,e.runner,states[status]].filter(Boolean).join(" · "),test:e.test,detail:e.detail};
     });
     // Keep older cards in their original order. Delivery reports read from before to after.
     if(!mode)evidence.reverse();
-    const reproduced=compare && item.reproduced===true &&
-      results.some(e=>e.independent && e.attempt===-1 && e.status==="failed");
+    const scenarios=(item.scenarios || []).map(s=>scenarioRecord(s,evidence,data));
+    const linked=new Set(scenarios.flatMap(s=>s.runs));
+    const reproduced=compare && item.reproduced===true && (scenarios.length
+      ?scenarios.some(s=>s.kind==="fix" && s.before==="failed")
+      :results.some(e=>e.independent && e.attempt===-1 && e.status==="failed"));
     const kind=item.kind==="fix"?t("Bug fix","缺陷修复"):item.kind==="regression"?t("Regression test","回归测试"):"";
     const reproduction=!compare?"":reproduced?t("Reproduced","已复现")
       :item.reproduced===false && item.baseline_problem!=="baseline_error" && item.reason!=="baseline_error"
@@ -70,15 +99,19 @@
       const baseline=mode!=="compare" || (compare?reproduced:item.kind==="regression" &&
         results.some(e=>e.independent && e.attempt===-1 && e.status==="passed"));
       const named=!item.project_test || results.some(e=>!e.independent && e.attempt===(data.repairs || 0) && e.status==="passed");
-      if(!passed || !baseline || !named || reason){
+      const verified=scenarios.every(s=>s.after==="passed" && (!s.before || (s.kind==="fix"
+        ?["failed","passed"].includes(s.before):s.before==="passed")));
+      if(!passed || !baseline || !named || !verified || reason){
         status="unverified";
         if(!reason)reason=!baseline?checkReasons.baseline_error:checkReasons.missing;
       }
     }
     const name=item.target || item.project_test || (!independent && item.test);
     const target=name?t(`Expected test · ${name}`,`预期测试 · ${name}`):"";
-    const test=independent && item.test?t(`Independent test · ${item.test}`,`独立用例 · ${item.test}`):"";
-    return {...item,status,reason,evidence,target,test,description:[kind,reproduction].filter(Boolean).join(" · ")};
+    const test=independent && item.test && !scenarios.length?t(`Independent test · ${item.test}`,`独立用例 · ${item.test}`):"";
+    const count=scenarios.length?t(`${scenarios.length} ${scenarios.length===1?"scenario":"scenarios"}`,`${scenarios.length} 个场景`):"";
+    return {...item,status,reason,evidence:evidence.filter(e=>!linked.has(e)),scenarios,target,test,
+      check_code:scenarios.length?"":item.check_code,description:[kind,reproduction,count].filter(Boolean).join(" · ")};
   }
 
   function deliveryRecord(delivery) {
@@ -112,6 +145,7 @@
     if(phase==="complete" && (warnings.length || !items.length || passed!==items.length || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
     const count=items.length ? t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`) : "";
     const delivery=data.delivery && finished?deliveryRecord(data.delivery):null;
+    const recovery=(data.recovery || []).map(recoveryRecord);
     const totals=data.delivery?.suite_counts;
     const suite=[
       data.runner,Object.hasOwn(suites,data.suite)?suites[data.suite]:mode && finished?t("Project suite unverified","项目测试未验证"):"",
@@ -120,16 +154,23 @@
     ].filter(Boolean).join(" · ");
     const meta=[
       mode?modes[mode]:suite,
+      data.strengthened?t("Extra counterexamples","已补充反例"):data.coverage?t("Multiple scenarios","多场景"):"",
       data.source==="local"?t("Local plan","本地方案"):!mode && data.source==="model"?t("Model plan","模型方案"):"",
       t(`Repairs ${data.repairs || 0}/2`,`修复 ${data.repairs || 0}/2 轮`)
     ].filter(Boolean).join(" · ");
     const suiteProblem=data.suite!=="passed" && Object.hasOwn(suites,data.suite)?suites[data.suite]:"";
-    const title=[suiteProblem || phases[phase],count].filter(Boolean).join(" · ");
-    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,...items.flatMap(item=>[
+    const stage=phase==="designing" && data.items?.some(item=>item.evidence?.length)
+      ? t("Adding counterexamples","补充反例中"):phases[phase];
+    const title=[suiteProblem || stage,count].filter(Boolean).join(" · ");
+    const proof=e=>[e.label,e.test,e.detail];
+    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,...recovery.map(r=>r.text),...items.flatMap(item=>[
       `${item.id} · ${states[item.status]} · ${item.text}`,item.description,item.reason,item.target,item.test,item.check_code,
-      ...item.evidence.flatMap(e=>[e.label,e.test,e.detail])
+      ...item.scenarios.flatMap(s=>[s.title,s.test,s.code,...s.runs.flatMap(proof)]),
+      ...item.evidence.flatMap(proof)
     ])].filter(Boolean).join("\n");
-    return {heading,title,phase,count,meta,items,text,warnings,delivery,suite:mode && suite};
+    const note=[t("Verified","已验证"),data.runner,...items.filter(i=>i.status==="passed").map(i=>i.text)].filter(Boolean).join(" · ")+
+      (recovery.length?"\n"+[t("Repair causes","修复原因"),...new Set(recovery.map(r=>r.cause))].join(" · "):"");
+    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,note,suite:mode && suite};
   }
 
   function interventions(stats) {
@@ -171,7 +212,9 @@
       } else if (kind==="permission") {
         const change=/^(?:修改 |(?:修改|移动|删除)文件(?: · |\n|$))/.test(text);
         const pending=Boolean(permission_id && !decision);
-        const state=pending?t("Pending","待确认"):decision==="allowed"?t("Allowed","已允许"):event.intervention==="denied"?t("Denied","已拒绝"):t("Not approved","未授权");
+        const state=pending?t("Pending","待确认"):event.scope==="automatic"?t("Automatic rerun","自动复跑")
+          :event.scope==="task" && decision==="allowed"?t("Allowed for this task","本轮已授权")
+          :decision==="allowed"?t("Allowed","已允许"):event.intervention==="denied"?t("Denied","已拒绝"):t("Not approved","未授权");
         const time=event.confirmation_ms==null?"":" · "+duration(event.confirmation_ms);
         add(change?["permission","change"]:["permission"],state+(change?t(" · Change request"," · 变更请求"):t(" · Approval"," · 授权"))+time,
           systemText(firstLine(text)),{pending,diff:change,view:systemText(text)});
@@ -209,17 +252,36 @@
         ${steps.map(e=>`<li data-result="${e.status}">${esc(e.attempt)}<strong>${states[e.status]}</strong></li>`).join("")}
       </ol>`;
     }
+    const evidenceHTML=rows=>rows.map(e=>`<div data-result="${e.status}"><strong>${esc(e.label)}</strong><code>${esc(e.test)}</code>${e.detail?`<p>${esc(e.detail)}</p>`:""}</div>`).join("");
+    function scenariosHTML(item,open) {
+      if(!item.scenarios.length)return "";
+      const result=status=>`<strong data-result="${status}">${states[status]}</strong>`;
+      const before=!!item.scenarios[0].before;
+      return `<section class="check-scenarios" data-compare="${before}">
+        <header><span>${t("Independent tests","独立用例")}</span>${before?`<span>${t("Before","修改前")}</span>`:""}<span>${t("After","修改后")}</span></header>
+        ${item.scenarios.map((s,i)=>{
+          const key=item.id+"-"+i;
+          return `<details data-check="${esc(key)}" ${open.has(key)?"open":""}>
+            <summary><span>${esc(s.title)}</span>${before?result(s.before):""}${result(s.after)}${icon("down")}</summary>
+            <section><code>${esc(s.test)}</code>${s.code?`<code class="check-source">${esc(s.code)}</code>`:""}
+              ${evidenceHTML(s.runs) || t("No test results yet.","暂无测试结果。")}</section>
+          </details>`;
+        }).join("")}
+      </section>`;
+    }
     function showChecks(target,record,reset=false) {
       const {heading,phase,count,meta,items}=record;
       const open=new Set(reset?[]:[...target.querySelectorAll("details[open]")].map(el=>el.dataset.check));
       const focused=target.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.check : null;
       const glyph={pending:"history",passed:"check",failed:"close",unverified:"alert",error:"alert",skipped:"history"};
       target.innerHTML=`<section class="acceptance-card" data-phase="${phase}" aria-label="${heading}">
-        <div class="acceptance-title" role="status">${icon("flask")}<h3>${heading}</h3><span>${phases[phase]}</span><strong>${esc(count)}</strong></div>
+        <div class="acceptance-title" role="status">${icon("flask")}<h3>${heading}</h3><span>${record.stage}</span><strong>${esc(count)}</strong></div>
         <div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>
         <p class="acceptance-meta">${esc(meta)}${record.suite?`<br>${esc(record.suite)}`:""}</p>
         ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
         ${record.delivery?deliveryHTML(record.delivery,open):""}
+        ${record.recovery.length?`<ol class="check-recovery">${record.recovery.map(r=>
+          `<li><span>${esc(r.title)}</span>${esc(r.cause)}<b data-strong="${r.escalated}">${esc(r.model)}</b></li>`).join("")}</ol>`:""}
         ${items.map(item=>`<details class="acceptance-item" data-check="${esc(item.id)}" data-result="${item.status}" ${open.has(String(item.id))?"open":""}>
           <summary><span class="check-state">${icon(glyph[item.status])}${states[item.status]}</span>
             <span class="check-text"><b>${esc(item.id)}</b> ${esc(item.text)}
@@ -232,11 +294,16 @@
             ${item.target?`<code>${esc(item.target)}</code>`:""}
             ${item.test?`<code>${esc(item.test)}</code>`:""}
             ${item.check_code?`<code class="check-source">${esc(item.check_code)}</code>`:""}
-            ${item.evidence.map(e=>`<div data-result="${e.status}"><strong>${esc(e.label)}</strong><code>${esc(e.test)}</code>${e.detail?`<p>${esc(e.detail)}</p>`:""}</div>`).join("") ||
+            ${scenariosHTML(item,open)}
+            ${evidenceHTML(item.evidence)}
+            ${item.evidence.length || item.scenarios.length?"":
               `<span>${t("No test results yet.","暂无测试结果。")}</span>`}
           </div>
         </details>`).join("")}
+        ${record.delivery && phase==="complete"?`<button type="button" class="report-note" data-chat-action="draft-note">${icon("pen")}${t("Draft a project note","提炼项目记忆")}</button>`:""}
       </section>`;
+      const note=target.querySelector(".report-note");
+      if(note)note.dataset.draft=record.note;
       if(focused && !reset)target.querySelector(`[data-check="${CSS.escape(focused)}"] summary`)?.focus({preventScroll:true});
     }
     const dialog=document.createElement("dialog");

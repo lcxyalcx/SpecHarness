@@ -6,10 +6,13 @@ from itertools import chain, islice
 from pathlib import Path
 
 from . import acceptance_plan, independent_agent, native_chat
-from .delivery import Delivery, IndependentSuite, resolve_mode
+from .delivery import PYTEST_CONFIGS, Delivery, IndependentSuite, resolve_mode
+from .recovery import recovery_decision
 
 MAX_REPAIRS = 2
 INCOMPLETE = "自动验收未完成，请查看各项验证依据。"
+NOT_REPRODUCED = "未能复现缺陷，尚未修改代码。请补充失败输入、实际结果和预期结果。"
+BASELINE_ERROR = "修改前的验收用例执行异常或保留行为未通过，尚未修改代码。"
 ACTIVE_PHASES = ("planning", "designing", "baseline", "implementing", "checking", "repairing")
 
 
@@ -25,8 +28,7 @@ def _runner(project, prompt, plan):
     if any(
         (project / name).exists()
         for name in (
-            "pytest.ini",
-            ".pytest.ini",
+            *PYTEST_CONFIGS,
             "conftest.py",
             "tests/conftest.py",
             ".pytest_cache",
@@ -188,7 +190,11 @@ def _diagnostics(state, receipt, expected):
     for item in state["items"]:
         if item["status"] == "passed":
             continue
-        evidence = [e for e in item["evidence"] if e["attempt"] == state["repairs"]]
+        evidence = [
+            e
+            for e in item["evidence"]
+            if e["attempt"] == state["repairs"] and e["status"] != "passed"
+        ]
         problems.append(
             {
                 "id": item["id"],
@@ -216,6 +222,8 @@ def interrupt(state, reason):
 def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mode="standard"):
     """Keep model proposals separate from host observations and the final verdict."""
     root = Path(project)
+    auto = mode == "auto"
+    coverage = {"auto": "adaptive", "adaptive": "adaptive", "coverage": "coverage"}.get(mode)
     mode = resolve_mode(mode, prompt)
     report = Delivery(app, sid, root)
     state = {
@@ -228,6 +236,8 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
         "repairs": 0,
         "source": None,
     }
+    if coverage:
+        state.update(coverage=coverage, strengthened=False)
     publish(state)
     declined = False
     failed = False
@@ -272,6 +282,71 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
             raise ValueError("验证期间项目文件发生变更，请重新验收。")
         return True
 
+    def baseline(plan, tests):
+        if not report.start_check():
+            state["integrity"] = "changed"
+            raise ValueError("已有测试文件发生变更，无法确认回归结果。")
+        while True:
+            state["phase"] = "baseline"
+            publish(state)
+            if not verify(before=True):
+                if declined:
+                    emit("error", INCOMPLETE)
+                return False
+            if coverage != "adaptive":
+                return True
+            problems = {
+                i["id"]: i["baseline_problem"] for i in state["items"] if i.get("baseline_problem")
+            }
+            if not problems:
+                return True
+            invalid = "baseline_error" in problems.values()
+            # Legacy auto checks have no scenario labels. A reproduced fix can still
+            # be attempted, but a failing preservation check must block the verdict.
+            if (
+                auto
+                and "scenario" not in tests[0]
+                and not state["strengthened"]
+                and all(item["reproduced"] is not False for item in state["items"])
+            ):
+                return True
+            if invalid or state["strengthened"]:
+                for item in state["items"]:
+                    if item["id"] in problems:
+                        item.update(status="unverified", reason=problems[item["id"]])
+                emit("error", BASELINE_ERROR if invalid else NOT_REPRODUCED)
+                return False
+
+            # Only the independent designer receives the original green checks. No coding
+            # step or previously approved implementation has run at this point.
+            state["phase"] = "designing"
+            publish(state)
+            emit("tool", "未复现缺陷，独立验收 Agent 正在补充反例。")
+            try:
+                additions = independent_agent.design(
+                    app,
+                    sid,
+                    root,
+                    prompt,
+                    plan,
+                    stopped,
+                    compare=True,
+                    coverage=coverage,
+                    previous=tests,
+                    missing=list(problems),
+                )
+            except ValueError:
+                if not stopped.is_set():
+                    emit("error", NOT_REPRODUCED)
+                return False
+            if stopped.is_set():
+                return False
+            if not report.unchanged():
+                state["integrity"] = "stale"
+                raise ValueError("验证期间项目文件发生变更，请重新验收。")
+            independent.append(additions)
+            state["strengthened"] = True
+
     try:
         plan = acceptance_plan.extract(
             prompt, lambda req: native_chat.model_step(app, req, sid, stopped)
@@ -295,31 +370,38 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
             publish(state)
             emit("tool", "独立验收 Agent 正在设计用例。")
             tests = independent_agent.design(
-                app, sid, root, prompt, plan, stopped, compare=mode == "compare"
+                app,
+                sid,
+                root,
+                prompt,
+                plan,
+                stopped,
+                compare=mode == "compare",
+                coverage=coverage,
+                legacy=auto,
             )
             if stopped.is_set():
                 return
-            independent = IndependentSuite(state["items"], tests, state["requested_tests"].values())
-            if mode == "compare":
-                state["phase"] = "baseline"
-                publish(state)
-                if not report.start_check():
-                    state["integrity"] = "changed"
-                    raise ValueError("已有测试文件发生变更，无法确认回归结果。")
-                if not verify(before=True):
-                    if declined:
-                        emit("error", INCOMPLETE)
-                    return
+            independent = IndependentSuite(
+                state["items"], tests, state["requested_tests"].values(), coverage=bool(coverage)
+            )
+            if mode == "compare" and not baseline(plan, tests):
+                return
         diagnostics = None
         expected = {}
         for attempt in range(MAX_REPAIRS + 1):
             if stopped.is_set():
                 return
             if attempt:
+                state.setdefault("recovery", []).append(
+                    recovery_decision(state, diagnostics, attempt)
+                )
                 # Keep the last failure visible while the user reviews the proposed fix.
                 state.update(phase="repairing", repairs=attempt, suite=None)
                 report.summary["suite_counts"] = None
                 for item in state["items"]:
+                    for scenario in item.get("scenarios", []):
+                        scenario["after"] = None
                     if item["status"] == "passed":
                         item.update(status="pending", reason=None)
             else:

@@ -17,12 +17,13 @@ _FIX = re.compile(
     r"修复|修正|修好|修补|排错|纠正|故障|缺陷|崩溃|解决.{0,16}(?:错误|异常|问题)",
     re.I,
 )
-_CONFIG = {"conftest.py", "pytest.ini", ".pytest.ini", "setup.cfg", "tox.ini", "pyproject.toml"}
+PYTEST_CONFIGS = {"pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml"}
+_CONFIG = PYTEST_CONFIGS | {"conftest.py", "setup.cfg", "tox.ini", "pyproject.toml"}
 _SKIP = native_chat.SKIP_DIRS | {"venv", ".mypy_cache", ".ruff_cache", ".tox", "dist", "build"}
 
 
 def resolve_mode(mode, prompt):
-    if mode != "auto":
+    if mode not in ("auto", "coverage", "adaptive"):
         return mode
     return "compare" if _FIX.search(prompt) else "independent"
 
@@ -36,7 +37,7 @@ def _is_test(path):
     )
 
 
-def _snapshot(root):
+def _snapshot(root, *, configs=None):
     """Hash Python sources and test configuration, never follow project links."""
 
     def onerror(error):
@@ -53,6 +54,12 @@ def _snapshot(root):
             if path.suffix == ".py" or name in _CONFIG:
                 digest = hashlib.sha256()
                 with path.open("rb") as file:
+                    if configs is not None and name in _CONFIG:
+                        # Inspect the exact bytes included in this approval's hash.
+                        # Oversized configs are opaque and cannot authorize reruns.
+                        raw = file.read(65537)
+                        configs[rel] = raw if len(raw) <= 65536 else None
+                        digest.update(raw)
                     for chunk in iter(lambda: file.read(128 * 1024), b""):
                         digest.update(chunk)
                 files[rel.as_posix()] = digest.digest()
@@ -130,9 +137,9 @@ class Delivery:
 
 
 class IndependentSuite:
-    """Freeze one test per criterion before handing the request to the coding agent."""
+    """Append host-named scenarios before coding and verify every frozen method."""
 
-    def __init__(self, items, tests, named):
+    def __init__(self, items, tests, named, *, coverage=False):
         lines = [
             "import sys",
             "import unittest",
@@ -165,14 +172,44 @@ class IndependentSuite:
             "class IndependentChecks(unittest.TestCase):",
             "    failureException = DeliveryAssertionError",
         ]
-        self.names = {}
-        for item, test in zip(items, tests, strict=True):
-            key = item["id"]
-            name = "test_" + key.lower()
-            self.names[key] = f"test_specharness_delivery.IndependentChecks.{name}"
+        self.coverage = coverage
+        self.source = "\n".join(lines) + "\n"
+        self.items = {item["id"]: item for item in items}
+        self.scenarios = {key: [] for key in self.items}
+        self.names = set()
+        self.baseline_round = 0
+        for item in items:
             if item["test"] in named:
                 item["project_test"] = item["test"]
-            item.update(test=name, kind=test["kind"], reproduced=None, check_code=test["source"])
+            if coverage:
+                item["scenarios"] = self.scenarios[item["id"]]
+        self.append(tests)
+
+    def append(self, tests):
+        """Keep the previous methods byte-for-byte intact, including their identifiers."""
+        lines = []
+        for test in tests:
+            key = test["id"]
+            item, rows = self.items[key], self.scenarios[key]
+            name = "test_" + key.lower() + (f"_{len(rows) + 1}" if rows else "")
+            self.names.add(self._full_name(name))
+            if not rows:
+                item.update(
+                    test=name, kind=test["kind"], reproduced=None, check_code=test["source"]
+                )
+            if test["kind"] == "fix":
+                item["kind"] = "fix"
+            rows.append(
+                {
+                    "test": name,
+                    "kind": test["kind"],
+                    "scenario": test.get("scenario"),
+                    "check_code": test["source"],
+                    "added": self.baseline_round > 0,
+                    "before": None,
+                    "after": None,
+                }
+            )
             # Check at execution time so an implementation can add a new Python module.
             lines.append(f"    def {name}(self):")
             for node in ast.parse(test["source"]).body:
@@ -182,42 +219,62 @@ class IndependentSuite:
                 elif isinstance(node, ast.Import):
                     lines.extend(f"        require_project({a.name!r})" for a in node.names)
             lines.extend([textwrap.indent(test["source"], "        "), ""])
-        self.source = "\n".join(lines)
+        self.source += "\n".join(lines) + "\n"
+
+    @staticmethod
+    def _full_name(name):
+        return "test_specharness_delivery.IndependentChecks." + name
+
+    @staticmethod
+    def _baseline(item, rows, inconsistent):
+        fixes = [row["before"] for row in rows if row["kind"] == "fix"]
+        item["reproduced"] = "failed" in fixes if fixes else None
+        item.pop("baseline_problem", None)
+        if inconsistent or any(
+            row["before"] != "passed" and not (row["kind"] == "fix" and row["before"] == "failed")
+            for row in rows
+        ):
+            item["baseline_problem"] = "baseline_error"
+        elif fixes and not item["reproduced"]:
+            item["baseline_problem"] = "not_reproduced"
 
     def record(self, state, receipt, *, before):
         cases = {case["test"]: case for case in receipt["cases"]}
         failed = any(case["status"] in ("failed", "error") for case in cases.values())
         if (
-            set(cases) != set(self.names.values())
+            set(cases) != self.names
             or len(cases) != len(receipt["cases"])
             or receipt["exit_code"] != int(failed)
         ):
             raise ValueError("未能获取有效的独立验收回执。")
+        if before:
+            self.baseline_round += 1
         for item in state["items"]:
-            case = cases[self.names[item["id"]]]
-            item["evidence"].append(
-                {
+            rows = self.scenarios[item["id"]]
+            inconsistent = False
+            for row in rows:
+                case = cases[self._full_name(row["test"])]
+                evidence = {
                     **case,
                     "runner": "unittest",
                     "independent": True,
                     "attempt": -1 if before else state["repairs"],
                 }
-            )
-            status = case["status"]
+                if self.coverage:
+                    evidence.update(scenario=row["scenario"], added=row["added"])
+                    if before:
+                        evidence["baseline_round"] = self.baseline_round
+                item["evidence"].append(evidence)
+                if before:
+                    inconsistent |= row["before"] not in (None, case["status"])
+                row["before" if before else "after"] = case["status"]
             if before:
-                if item["kind"] == "fix":
-                    # Import errors, skips and crashes are not assertion failures.
-                    item["reproduced"] = status == "failed"
-                    if status != "failed":
-                        item["baseline_problem"] = (
-                            "not_reproduced" if status == "passed" else "baseline_error"
-                        )
-                elif status != "passed":
-                    item["baseline_problem"] = "baseline_error"
+                self._baseline(item, rows, inconsistent)
                 continue
-            if status in ("failed", "error"):
+            statuses = {row["after"] for row in rows}
+            if statuses & {"failed", "error"}:
                 item.update(status="failed", reason=None)
-            elif status != "passed":
+            elif statuses != {"passed"}:
                 item.update(status="unverified", reason="skipped")
             elif item.get("baseline_problem"):
                 item.update(status="unverified", reason=item["baseline_problem"])

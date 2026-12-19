@@ -42,10 +42,28 @@ def _run_chat(argv):
     parser.add_argument(
         "--port", type=int, default=18765, help="Local workspace port (default 18765)."
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--headless", action="store_true", help="Wait for the reply and print it in this terminal."
     )
+    mode.add_argument(
+        "--background",
+        action="store_true",
+        help="Submit the task and print its chat URL without opening a browser.",
+    )
+    parser.add_argument(
+        "--checks",
+        choices=("auto", "standard", "independent", "compare", "coverage", "adaptive"),
+        help="Request acceptance checks for a project coding task.",
+    )
+    parser.add_argument(
+        "--use-memory",
+        action="store_true",
+        help="Include the project's saved notes in this coding turn.",
+    )
     args = parser.parse_args(argv)
+    if (args.checks or args.use_memory) and args.project is None:
+        parser.error("--checks and --use-memory require --project.")
     if not 1 <= args.port <= 65535:
         parser.error("Choose a port from 1 to 65535.")
     if not args.prompt.strip() or len(args.prompt) > 12000 or "\0" in args.prompt:
@@ -65,10 +83,16 @@ def _run_chat(argv):
         cid = quote(chat["id"], safe="")
         path = f"/api/chats/{cid}"
         url = f"http://127.0.0.1:{args.port}/#chat/{cid}"
-        _local(args.port, path + "/messages", {"text": args.prompt, "request_id": str(uuid4())})
+        message = {"text": args.prompt, "request_id": str(uuid4())}
+        if args.checks:
+            message.update(acceptance=True, acceptance_mode=args.checks)
+        if args.use_memory:
+            message["use_memory"] = True
+        _local(args.port, path + "/messages", message)
         if not args.headless:
             print(url, flush=True)
-            open_browser(url)
+            if not args.background:
+                open_browser(url)
             return 0
         while True:
             chat = _local(args.port, path)
@@ -80,11 +104,20 @@ def _run_chat(argv):
                         print(f"Approval needed. Review the action at {url}", file=sys.stderr)
                         return 2
                     print(pending.get("text", "Project action requested"), file=sys.stderr)
-                    answer = input("Allow this action? [y/N] ").strip().lower()
+                    question = "Allow this action? [y/N] "
+                    if pending.get("scope_offer"):
+                        question = (
+                            "Allow once [y], rerun this check on changed project code "
+                            "for this task [t], or deny [N]? "
+                        )
+                    answer = input(question).strip().lower()
+                    permission = {"allow": answer in ("y", "yes", "是")}
+                    if pending.get("scope_offer") and answer == "t":
+                        permission = {"allow": True, "scope": "task"}
                     _local(
                         args.port,
                         path + "/permissions/" + quote(pending["permission_id"], safe=""),
-                        {"allow": answer in ("y", "yes", "是")},
+                        permission,
                     )
             if chat["status"] == "idle":
                 last = next(

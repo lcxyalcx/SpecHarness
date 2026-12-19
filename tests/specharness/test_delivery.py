@@ -1,11 +1,12 @@
 """Run real approved tests and edits against isolated projects and a scripted provider."""
 
 import json
+import threading
 import time
 
 import pytest
 
-from specharness import acceptance_plan, chat_runtime, delivery
+from specharness import acceptance, acceptance_plan, chat_runtime, delivery, native_chat
 from specharness.app import Application
 from specharness.chats import ChatError, Chats
 
@@ -35,6 +36,8 @@ class Script:
         self.design = TESTS
         self.changes = []
         self.coding = []
+        self.contexts = []
+        self.roles = []
         self.verifiers = []
 
     def __call__(self, role, req):
@@ -50,6 +53,8 @@ class Script:
         elif schema:
             message["content"] = '{"repairs":[]}'
         elif req["messages"][-1]["role"] == "user":
+            self.roles.append(role)
+            self.contexts.append(req["messages"][:-1])
             self.coding.append(req["messages"][-1]["content"])
             if self.changes:
                 path, old, new = self.changes.pop(0)
@@ -119,6 +124,145 @@ def _finish(app, sid, act=lambda description: True):
 
 def _reports(chat):
     return [e["acceptance"] for e in chat["events"] if e["kind"] == "acceptance"]
+
+
+def _grant_tests(app, sid, *, revoke=False):
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        chat = app.chats.detail(sid)
+        if chat["status"] == "idle":
+            return chat
+        if chat["status"] == "waiting":
+            event = chat["events"][-1]
+            pid = event["permission_id"]
+            if event.get("scope_offer"):
+                app.chats.answer(sid, pid, True, scope="task")
+            else:
+                with pytest.raises(ChatError, match="不支持"):
+                    app.chats.answer(sid, pid, True, scope="task")
+                if revoke:
+                    assert app.chats.revoke(sid)["test_grants"] == []
+                app.chats.answer(sid, pid, True)
+        time.sleep(0.01)
+    pytest.fail("Timed out waiting for a scoped test approval")
+
+
+@pytest.mark.parametrize("revoke", [False, True])
+def test_grants_are_separate_revocable_and_limited_to_one_task(work, revoke):
+    app, root, script = work
+    partial = BUG.replace("if v", "if len(v)")
+    script.changes = [("subject.py", BUG, partial), ("subject.py", partial, FIX)]
+    sid = _send(work, "compare")
+    chat = _grant_tests(app, sid, revoke=revoke)
+    (report,) = _reports(chat)
+    assert report["phase"] == "complete"
+    assert report["recovery"] == [{"attempt": 1, "reason": "assertion", "route": "auto"}]
+    approvals = [e for e in chat["events"] if e["kind"] == "permission"]
+    auto = [e for e in approvals if e.get("scope") == "automatic"]
+    assert len(approvals) == 7
+    assert len(auto) == (0 if revoke else 3)
+    assert all("intervention" not in e and e["decision"] == "allowed" for e in auto)
+    assert chat["interventions"]["allowed"] == report["delivery"]["interventions"] == 7 - len(auto)
+    assert (root / "subject.py").read_text() == FIX and not chat.get("test_grants")
+    _send(work, "independent", sid=sid, request="next")
+    _, prompts = _finish(app, sid)
+    assert len(prompts) == 2
+
+
+@pytest.mark.parametrize("name", ["pytest.toml", ".pytest.toml"])
+def test_pytest_toml_selects_runner_and_cannot_narrow_an_approved_suite(work, name, monkeypatch):
+    app, root, _ = work
+    for variable in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        monkeypatch.delenv(variable, raising=False)
+    sid = app.chats.create(str(root))["id"]
+    original = delivery.Delivery(app, sid, root)
+    config = root / name
+    config.write_text("[pytest]\n")
+    assert acceptance._runner(root, PROMPT, []) == "pytest"
+    assert not original.start_check()
+    existing = delivery.Delivery(app, sid, root)
+    assert existing.start_check()
+
+    def narrow(offer):
+        assert offer.kind == "suite"
+        config.write_text('[pytest]\npython_files = ["test_only.py"]\n')
+        return True
+
+    with pytest.raises(ValueError, match="测试范围已变化"):
+        native_chat.run_tests(
+            root, "pytest", narrow, threading.Event(), app.settings.read(), collect_cases=True
+        )
+    assert not existing.unchanged() and not existing.start_check()
+
+
+def test_custom_pytest_discovery_requires_new_approval_even_on_an_unchanged_rerun(work):
+    app, root, script = work
+    (root / "pytest.ini").write_text("[pytest]\npython_files = test_*.py check_*.py\n")
+    (root / "check_csv.py").write_text(
+        "from subject import parse\ndef test_csv(): assert parse('a') == ['a']\n"
+    )
+    partial = BUG.replace("if v", "if len(v)")
+    script.changes = [("subject.py", BUG, partial), ("subject.py", partial, FIX)]
+    chat = _grant_tests(app, _send(work, "compare"))
+    (report,) = _reports(chat)
+    assert report["phase"] == "complete" and report["delivery"]["suite_counts"]["passed"] == 2
+    approvals = [e for e in chat["events"] if e["kind"] == "permission"]
+    suite = [e for e in approvals if "运行全部测试" in e["text"]]
+    assert len(suite) == 2 and all(not e.get("scope") for e in suite)
+    assert sum(e.get("scope") == "automatic" for e in approvals) == 2  # independent only
+
+
+@pytest.mark.parametrize(
+    "name,content",
+    [
+        ("pytest.ini", "[pytest]\npython_files = check_*.py\n"),
+        ("pyproject.toml", '[tool.pytest.ini_options]\npython_files = ["check_*.py"]\n'),
+        ("conftest.py", "def pytest_collection_modifyitems(items): pass\n"),
+    ],
+)
+def test_custom_pytest_files_cannot_change_while_awaiting_approval(work, name, content):
+    app, root, _ = work
+    (root / name).write_text(content)
+    check = root / "check_csv.py"
+    check.write_text("def test_csv(): assert 0\n")
+
+    def change(offer):
+        assert offer.kind is None
+        check.write_text("def test_csv(): assert 1\n")
+        return True
+
+    with pytest.raises(ValueError, match="测试范围已变化"):
+        native_chat.run_tests(
+            root, "pytest", change, threading.Event(), app.settings.read(), collect_cases=True
+        )
+
+
+def test_repeat_failure_escalates_and_memory_never_enters_verifier(work):
+    app, root, script = work
+    app.settings.save({**app.settings.read(), "task_routing": "off"})
+    sid = app.chats.create(str(root))["id"]
+    note = "Prefer the streaming parser for CSV data"
+    app.chats.memory(sid, {"text": note})
+    app.chats.send(
+        sid, PROMPT, "one", 0, acceptance=True, acceptance_mode="compare", use_memory=True
+    )
+    done = _grant_tests(app, sid)
+    (report,) = _reports(done)
+    assert report["phase"] == "incomplete"
+    assert report["recovery"] == [
+        {"attempt": 1, "reason": "assertion", "route": "auto"},
+        {"attempt": 2, "reason": "repeated", "route": "strong"},
+    ]
+    assert script.roles == ["weak", "weak", "strong"]
+    assert len(script.coding) == 3 and note not in json.dumps(script.coding)
+    assert all(note in json.dumps(context) for context in script.contexts)
+    assert note not in json.dumps(script.verifiers)
+    assert note not in json.dumps(done["events"])
+    assert note not in json.dumps(app.chats.feedback_report(sid))
+    app.chats.send(sid, "Explain this method", "two", 0)
+    _finish(app, sid)
+    assert note not in script.coding[-1] and script.roles[-1] == "weak"
+    assert note not in json.dumps(script.contexts[-1])
 
 
 def test_frozen_independent_checks_and_turn_scoped_delivery(work):

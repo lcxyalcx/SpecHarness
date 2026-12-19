@@ -1,0 +1,492 @@
+{
+  "source": "scripted",
+  "arm": "F",
+  "functional": 30,
+  "controls": 2,
+  "approvals": {
+    "once": 193,
+    "task": 112
+  },
+  "pairs": [
+    {
+      "case": "csv-gap",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "pages",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "adult",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "port-ceiling",
+      "once": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 3,
+        "suite": 3
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "spaces",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 3,
+        "suite": 3
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "deduplicate",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 3,
+        "suite": 3
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "clamp-regression",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "preserve",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "cap-percent",
+      "once": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "triple",
+      "once": {
+        "edit": 3,
+        "baseline": 1,
+        "independent": 3,
+        "suite": 3
+      },
+      "task": {
+        "edit": 3,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "deny-edit",
+      "once": {
+        "edit": 0,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 0
+      },
+      "task": {
+        "edit": 0,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 0
+      }
+    },
+    {
+      "case": "stop-edit",
+      "once": {
+        "edit": 0,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 0
+      },
+      "task": {
+        "edit": 0,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 0
+      }
+    },
+    {
+      "case": "days",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "whole-hours",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "remove-prefix",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "truncate",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "dozen",
+      "once": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "extension",
+      "once": {
+        "edit": 2,
+        "baseline": 2,
+        "independent": 3,
+        "suite": 3
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "minimum",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "strip-crlf",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "last-two",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "contains-space",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "sign",
+      "once": {
+        "edit": 2,
+        "baseline": 2,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "threshold",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "ends",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "separator-count",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "safe-head",
+      "once": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "temperature",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "quote",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 3,
+        "suite": 3
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "active",
+      "once": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 2,
+        "suite": 2
+      },
+      "task": {
+        "edit": 2,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    },
+    {
+      "case": "floor-zero",
+      "once": {
+        "edit": 0,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 0
+      },
+      "task": {
+        "edit": 0,
+        "baseline": 2,
+        "independent": 0,
+        "suite": 0
+      }
+    },
+    {
+      "case": "without-first",
+      "once": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 1,
+        "suite": 1
+      },
+      "task": {
+        "edit": 1,
+        "baseline": 1,
+        "independent": 0,
+        "suite": 1
+      }
+    }
+  ]
+}

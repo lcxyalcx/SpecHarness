@@ -21,9 +21,15 @@ const assert=require("node:assert/strict");
   try {
     await page.goto(origin+"/#chat");
     await loc(".chat-history-item").first().waitFor();
-    for (const state of ["running","waiting","idle"]) {
+    for (const state of ["running","waiting","queued","idle"]) {
       assert.equal(await text('[data-stage-filter="'+state+'"] b'),state==="idle"?"2":"1");
     }
+    await click(".chat-background");
+    assert.match(await text(".task-load"),/2\/3.*排队中 1/);
+    assert.match(await text("[data-task-state=queued]"),/等待同一项目/);
+    await click("[data-task-state=queued] [data-stop-task]");
+    await loc("[data-task-state=queued]").waitFor({state:"detached"});
+    await page.keyboard.press("Escape");
     await click("[data-stage-filter=idle]");
     await click('.chat-history-item:has-text("decline")');
     await click(".chat-outputs");
@@ -87,7 +93,7 @@ const assert=require("node:assert/strict");
     await loc(".chat-status-event").waitFor();
     await click(".open-chat-side");
     await click("[data-stage-filter=idle]");
-    await loc('[data-state=idle]:has-text("中断")').waitFor();
+    await loc('[data-state=idle]:has-text("background"):has-text("中断")').waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await loc(".open-chat-side:focus").count(),1);
     assert.deepEqual(errors,[]);

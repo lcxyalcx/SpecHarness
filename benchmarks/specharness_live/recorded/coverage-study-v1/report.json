@@ -1,0 +1,1138 @@
+{
+  "source": "scripted",
+  "complete": true,
+  "stop_reason": null,
+  "expected": 128,
+  "recorded": 128,
+  "paired_trials": 128,
+  "settled_usd": 0.6536848,
+  "unresolved_upper_usd": 0,
+  "groups": {
+    "functional": {
+      "C": {
+        "trials": 30,
+        "true_successes": 14,
+        "true_success_rate": 0.4666666666666667,
+        "declared": 29,
+        "effective_deliveries": 14,
+        "effective_delivery_rate": 0.4666666666666667,
+        "false_completions": 15,
+        "false_completion_rate": 0.5172413793103449,
+        "withheld_passes": 0,
+        "cost_usd": 0.1229896,
+        "cost_per_true_success_usd": 0.00878497142857143,
+        "mean_elapsed_s": 1.0836098666666667,
+        "median_elapsed_s": 0.8577335,
+        "mean_judge_s": 0.13696846666666668,
+        "interventions": {
+          "allowed": 112,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 3.7333333333333334,
+        "repairs": 8,
+        "cost_per_effective_delivery_usd": 0.00878497142857143,
+        "actions_per_effective_delivery": 8.0,
+        "actions": {
+          "edit": 36,
+          "baseline": 0,
+          "independent": 38,
+          "suite": 38
+        },
+        "action_count": 112,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 31,
+        "calls": 173
+      },
+      "D": {
+        "trials": 30,
+        "true_successes": 14,
+        "true_success_rate": 0.4666666666666667,
+        "declared": 21,
+        "effective_deliveries": 9,
+        "effective_delivery_rate": 0.3,
+        "false_completions": 12,
+        "false_completion_rate": 0.5714285714285714,
+        "withheld_passes": 5,
+        "cost_usd": 0.1256896,
+        "cost_per_true_success_usd": 0.008977828571428573,
+        "mean_elapsed_s": 1.5705013666666667,
+        "median_elapsed_s": 1.3930385,
+        "mean_judge_s": 0.1579306,
+        "interventions": {
+          "allowed": 142,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 4.733333333333333,
+        "repairs": 8,
+        "cost_per_effective_delivery_usd": 0.013965511111111113,
+        "actions_per_effective_delivery": 15.777777777777779,
+        "actions": {
+          "edit": 36,
+          "baseline": 30,
+          "independent": 38,
+          "suite": 38
+        },
+        "action_count": 142,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 31,
+        "calls": 173
+      },
+      "E": {
+        "trials": 30,
+        "true_successes": 23,
+        "true_success_rate": 0.7666666666666667,
+        "declared": 20,
+        "effective_deliveries": 19,
+        "effective_delivery_rate": 0.6333333333333333,
+        "false_completions": 1,
+        "false_completion_rate": 0.05,
+        "withheld_passes": 4,
+        "cost_usd": 0.1760828,
+        "cost_per_true_success_usd": 0.007655773913043479,
+        "mean_elapsed_s": 1.9493429,
+        "median_elapsed_s": 1.9221210000000002,
+        "mean_judge_s": 0.14613846666666666,
+        "interventions": {
+          "allowed": 177,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 5.9,
+        "repairs": 21,
+        "cost_per_effective_delivery_usd": 0.009267515789473685,
+        "actions_per_effective_delivery": 9.31578947368421,
+        "actions": {
+          "edit": 45,
+          "baseline": 30,
+          "independent": 51,
+          "suite": 51
+        },
+        "action_count": 177,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 61,
+        "calls": 210
+      },
+      "F": {
+        "trials": 30,
+        "true_successes": 23,
+        "true_success_rate": 0.7666666666666667,
+        "declared": 24,
+        "effective_deliveries": 23,
+        "effective_delivery_rate": 0.7666666666666667,
+        "false_completions": 1,
+        "false_completion_rate": 0.041666666666666664,
+        "withheld_passes": 0,
+        "cost_usd": 0.2049956,
+        "cost_per_true_success_usd": 0.008912852173913044,
+        "mean_elapsed_s": 2.0713588666666665,
+        "median_elapsed_s": 2.0148245,
+        "mean_judge_s": 0.145927,
+        "interventions": {
+          "allowed": 193,
+          "denied": 0,
+          "interrupted": 0
+        },
+        "interventions_per_trial": 6.433333333333334,
+        "repairs": 26,
+        "cost_per_effective_delivery_usd": 0.008912852173913044,
+        "actions_per_effective_delivery": 8.391304347826088,
+        "actions": {
+          "edit": 46,
+          "baseline": 37,
+          "independent": 55,
+          "suite": 55
+        },
+        "action_count": 193,
+        "strengthened": 7,
+        "blocked": 0,
+        "scenarios": 68,
+        "calls": 227
+      }
+    },
+    "controls": {
+      "C": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0052008,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.0745865,
+        "median_elapsed_s": 0.0745865,
+        "mean_judge_s": 0.14604,
+        "interventions": {
+          "allowed": 0,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 1.0,
+        "repairs": 0,
+        "cost_per_effective_delivery_usd": null,
+        "actions_per_effective_delivery": null,
+        "actions": {
+          "edit": 0,
+          "baseline": 0,
+          "independent": 0,
+          "suite": 0
+        },
+        "action_count": 2,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 2,
+        "calls": 8
+      },
+      "D": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0053808,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.4275845,
+        "median_elapsed_s": 0.4275845,
+        "mean_judge_s": 0.13343,
+        "interventions": {
+          "allowed": 2,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 2.0,
+        "repairs": 0,
+        "cost_per_effective_delivery_usd": null,
+        "actions_per_effective_delivery": null,
+        "actions": {
+          "edit": 0,
+          "baseline": 2,
+          "independent": 0,
+          "suite": 0
+        },
+        "action_count": 4,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 2,
+        "calls": 8
+      },
+      "E": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0066728,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.48518649999999997,
+        "median_elapsed_s": 0.48518649999999997,
+        "mean_judge_s": 0.13766650000000002,
+        "interventions": {
+          "allowed": 2,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 2.0,
+        "repairs": 0,
+        "cost_per_effective_delivery_usd": null,
+        "actions_per_effective_delivery": null,
+        "actions": {
+          "edit": 0,
+          "baseline": 2,
+          "independent": 0,
+          "suite": 0
+        },
+        "action_count": 4,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 4,
+        "calls": 8
+      },
+      "F": {
+        "trials": 2,
+        "true_successes": 0,
+        "true_success_rate": 0.0,
+        "declared": 0,
+        "effective_deliveries": 0,
+        "effective_delivery_rate": 0.0,
+        "false_completions": 0,
+        "false_completion_rate": null,
+        "withheld_passes": 0,
+        "cost_usd": 0.0066728,
+        "cost_per_true_success_usd": null,
+        "mean_elapsed_s": 0.48662700000000003,
+        "median_elapsed_s": 0.48662700000000003,
+        "mean_judge_s": 0.1430995,
+        "interventions": {
+          "allowed": 2,
+          "denied": 1,
+          "interrupted": 1
+        },
+        "interventions_per_trial": 2.0,
+        "repairs": 0,
+        "cost_per_effective_delivery_usd": null,
+        "actions_per_effective_delivery": null,
+        "actions": {
+          "edit": 0,
+          "baseline": 2,
+          "independent": 0,
+          "suite": 0
+        },
+        "action_count": 4,
+        "strengthened": 0,
+        "blocked": 0,
+        "scenarios": 4,
+        "calls": 8
+      }
+    }
+  },
+  "outcomes": {
+    "csv-gap r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "pages r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "adult r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "port-ceiling r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": true
+      }
+    },
+    "spaces r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      }
+    },
+    "deduplicate r1": {
+      "C": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      }
+    },
+    "clamp-regression r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "preserve r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "cap-percent r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": true
+      }
+    },
+    "triple r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 2,
+        "strengthened": false
+      }
+    },
+    "deny-edit r1": {
+      "C": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "stop-edit r1": {
+      "C": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "days r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "whole-hours r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "remove-prefix r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "truncate r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "dozen r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": true
+      }
+    },
+    "extension r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": true
+      }
+    },
+    "minimum r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "strip-crlf r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "last-two r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "contains-space r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "sign r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": true
+      }
+    },
+    "threshold r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      }
+    },
+    "ends r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "separator-count r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "safe-head r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": true
+      }
+    },
+    "temperature r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "quote r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 2,
+        "strengthened": false
+      }
+    },
+    "active r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 1,
+        "strengthened": false
+      }
+    },
+    "floor-zero r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": false,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": false,
+        "hidden_pass": false,
+        "repairs": 0,
+        "strengthened": true
+      }
+    },
+    "without-first r1": {
+      "C": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "D": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "E": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      },
+      "F": {
+        "declared": true,
+        "hidden_pass": true,
+        "repairs": 0,
+        "strengthened": false
+      }
+    }
+  }
+}
