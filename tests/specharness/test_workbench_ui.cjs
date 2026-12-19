@@ -19,8 +19,18 @@ const assert=require("node:assert/strict");
   const text=s=>loc(s).textContent();
   const fits=async selector=>assert.equal(await loc(selector).evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,selector);
   try {
-    await page.goto(origin+"/#chat");
-    await loc(".chat-history-item").first().waitFor();
+    // A task link may be opened while other project tabs are loading.
+    const extras=await Promise.all([browser.newPage(),browser.newPage()]);
+    await Promise.all([page,...extras].map(async tab=>{
+      tab.on("requestfailed",req=>{
+        if(req.url().startsWith(origin+"/static/"))errors.push([req.url(),req.failure()?.errorText]);
+      });
+      await tab.goto(origin+"/#chat");
+      await tab.locator(".chat-history-item").first().waitFor({timeout:6500});
+      assert.equal(await tab.evaluate(()=>typeof window.SpecHarnessOutputs),"function");
+      assert.equal(await tab.evaluate(()=>typeof window.SpecHarnessTasks),"function");
+    }));
+    await Promise.all(extras.map(tab=>tab.close()));
     for (const state of ["running","waiting","queued","idle"]) {
       assert.equal(await text('[data-stage-filter="'+state+'"] b'),state==="idle"?"2":"1");
     }

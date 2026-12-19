@@ -356,6 +356,12 @@ class Application:
             return response, decision
 
 
+class WorkbenchServer(ThreadingHTTPServer):
+    # A cold tab requests styles, scripts and fonts in parallel. The default
+    # five pending sockets can drop assets when several task tabs open at once.
+    request_queue_size = 64
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"SpecHarness/{__version__}"
 
@@ -401,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
             if origin is not None and origin != f"http://{host}":
                 raise Problem(403, "Cross-origin access is disabled.")
             self.dispatch()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
         except (Problem, ValueError, UnicodeError) as exc:
             self.reply(
@@ -684,7 +690,7 @@ def main(argv=None):
     logging.basicConfig(level=logging.WARNING)
     # Upstream errors can include provider payloads; the API returns a bounded diagnostic.
     logging.getLogger("specagent.server").setLevel(logging.CRITICAL)
-    with data_lock(args.data_dir), ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with data_lock(args.data_dir), WorkbenchServer(("127.0.0.1", args.port), Handler) as server:
         server.app = Application(args.data_dir)
         if args.workspace_checks:
             from .workspace_checks import load_workspace_checks

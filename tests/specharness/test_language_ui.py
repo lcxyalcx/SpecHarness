@@ -3,11 +3,10 @@
 import os
 import subprocess
 import threading
-from http.server import ThreadingHTTPServer
 
 import pytest
 
-from specharness.app import Application, Handler
+from specharness.app import Application, Handler, WorkbenchServer
 
 BROWSER = r"""
 const { chromium } = require("playwright");
@@ -120,7 +119,7 @@ def test_language_switch_in_demo(tmp_path, monkeypatch, storage):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr("specharness.app.provider_client", lambda *_: pytest.fail("provider"))
     app = Application(tmp_path)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
+    with WorkbenchServer(("127.0.0.1", 0), Handler) as http:
         http.app = app
         thread = threading.Thread(target=http.serve_forever, args=(0.02,))
         thread.start()

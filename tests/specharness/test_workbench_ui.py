@@ -5,13 +5,12 @@ import os
 import subprocess
 import threading
 import time
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from specharness import cli
-from specharness.app import Application, Handler
+from specharness.app import Application, Handler, WorkbenchServer
 
 
 @pytest.fixture
@@ -43,7 +42,7 @@ def workbench(tmp_path, monkeypatch):
         return {"choices": [{"message": message}]}, {}
 
     monkeypatch.setattr(app, "step", step)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with WorkbenchServer(("127.0.0.1", 0), Handler) as server:
         server.app = app
         thread = threading.Thread(target=server.serve_forever, args=(0.02,))
         thread.start()
