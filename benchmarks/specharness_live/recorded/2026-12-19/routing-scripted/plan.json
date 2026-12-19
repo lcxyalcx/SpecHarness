@@ -1,0 +1,229 @@
+{
+  "suite": "task-routing-v1",
+  "study_id": "64effcbb657b46b48a101d6d4f1f1a0c",
+  "source": "scripted",
+  "started": "2026-12-19T07:45:31.552776+00:00",
+  "cases": [
+    "catalog-aliases",
+    "slot-conflicts",
+    "nested-prices",
+    "event-envelope",
+    "settings-v2",
+    "quota-units",
+    "dependency-batches",
+    "stock-journal",
+    "retry-queue",
+    "clamp-ends",
+    "running-balance",
+    "page-window"
+  ],
+  "task_types": {
+    "catalog-aliases": "refactor",
+    "slot-conflicts": "refactor",
+    "nested-prices": "refactor",
+    "event-envelope": "migration",
+    "settings-v2": "migration",
+    "quota-units": "migration",
+    "dependency-batches": "design",
+    "stock-journal": "design",
+    "retry-queue": "design",
+    "clamp-ends": "control",
+    "running-balance": "control",
+    "page-window": "control"
+  },
+  "task_sha256": {
+    "catalog-aliases": "dd0358ab166861a4e76012293e312eee5e5719723cd8445ab1d84bc794b80cdd",
+    "slot-conflicts": "41a87a291767ad53f1e2d4246d0ca854362404cf685a8699f1c1e5cd6dcb3f53",
+    "nested-prices": "d1b9bf236f0feaea80ea7b01abb94b5d40a4d0c98425da8fb65b600daa80b9e4",
+    "event-envelope": "5e628c8ebb66a55dcbf397a180747fa5b31b4a9994074b095b8673313d1c7c40",
+    "settings-v2": "b7e217a3cfc51c1692ef829565da060e2404e88d9b5be338c399ff405a254ebb",
+    "quota-units": "5c802341178306621e26967deabacc8f130a732481e5f82bcb9e677aeef2e773",
+    "dependency-batches": "6c1432a730a67668e1a23dbbe4fa0be30f9684bf0e0e3331d0b4af4c1d00a571",
+    "stock-journal": "5e86204ba2f3f35392164d322df10e08fcd6f99634b87de35508d0171f01e84f",
+    "retry-queue": "305e16147bce0b0d803e8a7f39eddb36762297a7f5e1f80fa8e3477a50d78090",
+    "clamp-ends": "cac0f9766f6e1246de8f1552c6b519eef2a9ea5767077cbd189d6f8d1006bb7c",
+    "running-balance": "4c2b829caa624b8bd7e3acccebf0b4fc1ce18e2f7df1f9d2c25f4bacfb17253a",
+    "page-window": "1d839f9a59039e959b998a61d1bf2d757b238f6d233cff23df48aaab151ffae9"
+  },
+  "code_sha256": {
+    "engine.py": "34f70468dc0ef37b0fbb9cdb7ed4ce1d5ff07996626c513c3bfaacef94ce90e4",
+    "selective.py": "9d7c0d8cedd204921764ed0d70215ee0e051118d7862bbabe74e675e7436f86f",
+    "task_routing.py": "22b2cc118c1377aee3b52fb3a2132d05cd18ec24b70e1190c9fbd5fe6b37b493",
+    "run_coding_study.py": "fc92e669b020f39cdfa4ffd534c74c238196063e1dc94f24717717389de17442",
+    "run_delegation.py": "e1bc529602808a8c6c2237f83223a1ef31b52906b208de604b35fd424eea728f",
+    "run_study.py": "5cebf6269ca30638d1674b0dcc184074bbed2ccdc9024bb7ca82385756dad80e",
+    "opencode_trial.py": "7c9bfc0a604710237edc15be4ff74b519859f281407ce9164a42e9eb41900506",
+    "run_routing_ablation.py": "2c76075d02d2b536a3c7b9aabbf33ad09022fec25c7483c3b2b3418939c8c3ed",
+    "scripted_routing.py": "f1f5d4127f707fc700fe9defde2a2026eaa475d79e229d05a02859e0ed177b25",
+    "complex_tasks.py": "1e5c20d907e2f5b912392545c3b4fe6368e6cb272758d523299e80d5d3fb1f7e"
+  },
+  "rounds": 1,
+  "arms": [
+    "off",
+    "local",
+    "llm"
+  ],
+  "schedule": [
+    [
+      1,
+      "catalog-aliases",
+      [
+        "off",
+        "local",
+        "llm"
+      ]
+    ],
+    [
+      1,
+      "slot-conflicts",
+      [
+        "local",
+        "llm",
+        "off"
+      ]
+    ],
+    [
+      1,
+      "nested-prices",
+      [
+        "llm",
+        "off",
+        "local"
+      ]
+    ],
+    [
+      1,
+      "event-envelope",
+      [
+        "off",
+        "local",
+        "llm"
+      ]
+    ],
+    [
+      1,
+      "settings-v2",
+      [
+        "local",
+        "llm",
+        "off"
+      ]
+    ],
+    [
+      1,
+      "quota-units",
+      [
+        "llm",
+        "off",
+        "local"
+      ]
+    ],
+    [
+      1,
+      "dependency-batches",
+      [
+        "off",
+        "local",
+        "llm"
+      ]
+    ],
+    [
+      1,
+      "stock-journal",
+      [
+        "local",
+        "llm",
+        "off"
+      ]
+    ],
+    [
+      1,
+      "retry-queue",
+      [
+        "llm",
+        "off",
+        "local"
+      ]
+    ],
+    [
+      1,
+      "clamp-ends",
+      [
+        "off",
+        "local",
+        "llm"
+      ]
+    ],
+    [
+      1,
+      "running-balance",
+      [
+        "local",
+        "llm",
+        "off"
+      ]
+    ],
+    [
+      1,
+      "page-window",
+      [
+        "llm",
+        "off",
+        "local"
+      ]
+    ]
+  ],
+  "expected_trials": 36,
+  "parallel_trials": 3,
+  "models": {
+    "weak": "gpt-4.1-mini-2025-04-14",
+    "strong": "gpt-4.1-2025-04-14"
+  },
+  "usd_per_million": {
+    "weak": {
+      "input": 0.4,
+      "cached": 0.1,
+      "output": 1.6
+    },
+    "strong": {
+      "input": 2,
+      "cached": 0.5,
+      "output": 8
+    }
+  },
+  "limit_usd": null,
+  "review_mode": "selective",
+  "sample_rate": 0,
+  "fallback_on_invalid": true,
+  "temperature": 0,
+  "service_tier": "default",
+  "max_completion_tokens": 1024,
+  "classifier_max_completion_tokens": 192,
+  "max_gateway_steps": 24,
+  "max_calls_per_trial": 24,
+  "timeout_s": 270,
+  "opencode": "2.3.2",
+  "escalate_after": 2,
+  "attempts": 291,
+  "http_posts": 291,
+  "rate_limited_posts": 0,
+  "estimate_usd": 0.506376,
+  "standard_usd": 0.506376,
+  "unresolved_upper_usd": 0.0,
+  "stop_reason": null,
+  "completed_trials": 36,
+  "complete_cases": [
+    "catalog-aliases",
+    "slot-conflicts",
+    "nested-prices",
+    "event-envelope",
+    "settings-v2",
+    "quota-units",
+    "dependency-batches",
+    "stock-journal",
+    "retry-queue",
+    "clamp-ends",
+    "running-balance",
+    "page-window"
+  ]
+}
