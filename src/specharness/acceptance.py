@@ -284,7 +284,13 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
         state["items"] = [
             {**item, "status": "pending", "reason": None, "evidence": []} for item in plan
         ]
-        if mode != "standard":
+        state["requested_tests"] = acceptance_plan._references(prompt)
+        if mode == "standard":
+            # Bound selectors already have per-item verdicts. Keep any others as
+            # suite requirements, including multiple selectors in one criterion.
+            for item in plan:
+                state["requested_tests"].pop(item.get("target", item["test"]), None)
+        else:
             state["phase"] = "designing"
             publish(state)
             emit("tool", "独立验收 Agent 正在设计用例。")
@@ -293,7 +299,6 @@ def run(app, sid, project, prompt, run_agent, emit, ask, stopped, publish, *, mo
             )
             if stopped.is_set():
                 return
-            state["requested_tests"] = acceptance_plan._references(prompt)
             independent = IndependentSuite(state["items"], tests, state["requested_tests"].values())
             if mode == "compare":
                 state["phase"] = "baseline"

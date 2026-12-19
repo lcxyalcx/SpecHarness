@@ -136,14 +136,26 @@ class IndependentSuite:
         lines = [
             "import sys",
             "import unittest",
-            "from importlib.machinery import PathFinder",
+            "from importlib.util import find_spec",
             "from pathlib import Path",
             "project = [str(Path.cwd()), str(Path.cwd() / 'src')]",
             "sys.path[:0] = project",
             "",
-            "def require_project(name):",
-            "    if PathFinder.find_spec(name, project) is None:",
-            "        raise ImportError('Missing project module: ' + name)",
+            # Check what the interpreter will load. A top-level namespace directory
+            # alone does not rule out an installed regular package of the same name.
+            "def require_project(name, members=()):",
+            "    spec = find_spec(name)",
+            "    if spec and spec.has_location:",
+            "        origin = Path(spec.origin).resolve()",
+            "        for root in project:",
+            "            local = Path(root).joinpath(*name.split('.'))",
+            "            if origin in (local.with_suffix('.py'), local / '__init__.py'):",
+            "                return",
+            "    elif spec and spec.submodule_search_locations is not None and members:",
+            "        for member in members:",
+            "            require_project(name + '.' + member)",
+            "        return",
+            "    raise ImportError('Missing project module: ' + name)",
             "",
             # A bare AssertionError in a dependency or the implementation is a runtime
             # error. Only the independent test's own assertion can establish reproduction.
@@ -162,14 +174,13 @@ class IndependentSuite:
                 item["project_test"] = item["test"]
             item.update(test=name, kind=test["kind"], reproduced=None, check_code=test["source"])
             # Check at execution time so an implementation can add a new Python module.
-            modules = set()
+            lines.append(f"    def {name}(self):")
             for node in ast.parse(test["source"]).body:
                 if isinstance(node, ast.ImportFrom):
-                    modules.add(node.module.split(".")[0])
+                    members = tuple(alias.name for alias in node.names)
+                    lines.append(f"        require_project({node.module!r}, {members!r})")
                 elif isinstance(node, ast.Import):
-                    modules.update(alias.name.split(".")[0] for alias in node.names)
-            lines.append(f"    def {name}(self):")
-            lines.extend(f"        require_project({m!r})" for m in sorted(modules))
+                    lines.extend(f"        require_project({a.name!r})" for a in node.names)
             lines.extend([textwrap.indent(test["source"], "        "), ""])
         self.source = "\n".join(lines)
 

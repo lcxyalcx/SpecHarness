@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from specharness import chat_runtime, delivery
+from specharness import acceptance_plan, chat_runtime, delivery
 from specharness.app import Application
 from specharness.chats import ChatError, Chats
 
@@ -247,14 +247,64 @@ def test_external_package_cannot_stand_in_for_project_code(work):
     assert "Missing project module" in report["items"][0]["evidence"][0]["detail"]
 
 
-def test_combined_named_requirements_all_need_fresh_receipts(work):
+def test_same_named_directory_cannot_validate_an_installed_package(work):
+    app, root, script = work
+    (root / "subject.py").write_text(FIX)
+    # A directory without __init__.py can match a local namespace while Python
+    # actually imports the regular package installed alongside pytest.
+    (root / "packaging").mkdir()
+    script.design = [
+        {
+            **TESTS[0],
+            "source": (
+                "from packaging.version import Version\nself.assertEqual(Version('1.2').major, 1)"
+            ),
+        },
+        TESTS[1],
+    ]
+    chat, _ = _finish(app, _send(work, "independent"))
+    (report,) = _reports(chat)
+    assert report["phase"] == "incomplete"
+    assert (
+        "Missing project module: packaging.version" in report["items"][0]["evidence"][0]["detail"]
+    )
+
+
+def test_local_namespace_modules_in_src_are_valid(work):
+    app, root, script = work
+    package = root / "src" / "local_csv"
+    package.mkdir(parents=True)
+    (package / "fields.py").write_text(FIX)
+    script.design = [
+        {
+            **TESTS[0],
+            "source": (
+                "from local_csv.fields import parse\nself.assertEqual(parse('x,'), ['x', ''])"
+            ),
+        },
+        {
+            **TESTS[1],
+            "source": "from local_csv import fields\nself.assertEqual(fields.parse('x'), ['x'])",
+        },
+    ]
+    chat, _ = _finish(app, _send(work, "independent"))
+    (report,) = _reports(chat)
+    assert report["phase"] == "complete"
+
+
+@pytest.mark.parametrize("mode", ["standard", "independent"])
+def test_combined_named_requirements_all_need_fresh_receipts(work, mode):
     app, root, _ = work
     (root / "subject.py").write_text(FIX)
     prompt = (
         "Implement CSV. Acceptance criteria:\n"
         "- Preserve blanks using test_normal, test_absent\n- Preserve ordinary fields"
     )
-    chat, _ = _finish(app, _send(work, "independent", prompt))
+    if mode == "standard":
+        plan = acceptance_plan.extract(prompt, lambda req: {})
+        generated = "".join(f"    def {item['test']}(self): pass\n" for item in plan)
+        (root / "test_public.py").write_text(PUBLIC + generated)
+    chat, _ = _finish(app, _send(work, mode, prompt))
     (report,) = _reports(chat)
     assert report["phase"] == "incomplete" and report["suite"] == "unverified"
     assert report["unverified_tests"] == ["test_absent"]

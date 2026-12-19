@@ -87,6 +87,9 @@ class Chats:
                 state = json.loads(row["text"])
                 if state["phase"] in checks.ACTIVE_PHASES:
                     checks.interrupt(state, "stopped")
+                    # The previous process never measured the final elapsed time or
+                    # changed files. Keep per-test evidence without reporting zeroes.
+                    state.pop("delivery", None)
                     db.execute(
                         "UPDATE events SET text=? WHERE id=?", (json.dumps(state), row["id"])
                     )
