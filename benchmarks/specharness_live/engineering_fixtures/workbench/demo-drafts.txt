@@ -1,0 +1,152 @@
+# File: src/specharness/demo.py
+# Symbol: DemoModels.complete
+# Base: 5360c5759b7df651f633cc2a5f6359f9790b1d30
+# Fixed: 4bfdd4aedc4537cb4763ed2efbefc9f49b138d25
+
+import json
+import time
+import uuid
+
+
+DOUBLE = "def double(n):\n    return n * 2\n"
+TRIPLE = "def triple(n):\n    return n * 3\n"
+
+
+def _actions(*actions):
+    calls = [
+        {
+            "id": "call_" + uuid.uuid4().hex[:12],
+            "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)},
+        }
+        for name, args in actions
+    ]
+    return {"role": "assistant", "content": None, "tool_calls": calls}
+
+
+class DemoModels:
+    def __init__(self):
+        self.turn = 0
+        self.drafts = {}
+
+
+# --- Before ---
+    def complete(self, role, request):
+        reviewing = request.get("response_format", {}).get("type") == "json_object"
+        if reviewing and role == "strong":
+            evidence = json.loads(request["messages"][-1]["content"])
+            repairs = []
+            for seg in evidence["segments"]:
+                value = seg["value"]
+                if (
+                    seg["id"] in evidence["target_ids"]
+                    and seg["kind"] == "tool_call"
+                    and value["name"] == "write_file"
+                    and value["arguments"]["path"] == "triple_value.py"
+                ):
+                    repairs.append(
+                        {
+                            "id": seg["id"],
+                            "reason": "triple 应乘以 3。",
+                            "replacement": {
+                                "name": "write_file",
+                                "arguments": {"path": "triple_value.py", "content": TRIPLE},
+                            },
+                        }
+                    )
+            message = {"role": "assistant", "content": json.dumps({"repairs": repairs})}
+        else:
+            drafts = [
+                _actions(("read_file", {"path": "test_math.py"})),
+                _actions(
+                    ("write_file", {"path": "double_value.py", "content": DOUBLE}),
+                    (
+                        "write_file",
+                        {"path": "triple_value.py", "content": TRIPLE.replace("* 3", "* 2")},
+                    ),
+                ),
+                _actions(("read_file", {"path": "pytest.ini"})),
+                _actions(("read_file", {"path": "pyproject.toml"})),
+                _actions(("run_tests", {})),
+                _actions(("read_file", {"path": "triple_value.py"})),
+                {"role": "assistant", "content": "double 与 triple 均已实现，单元测试通过。"},
+            ]
+            message = drafts[self.turn]
+            self.turn += 1
+        return {
+            "id": "chatcmpl-" + uuid.uuid4().hex,
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": "fixture-" + role,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": message,
+                    "finish_reason": "tool_calls" if message.get("tool_calls") else "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 32, "total_tokens": 152},
+        }
+
+
+# --- After ---
+    def complete(self, role, request):
+        reviewing = request.get("response_format", {}).get("type") == "json_object"
+        if reviewing and role == "strong":
+            evidence = json.loads(request["messages"][-1]["content"])
+            repairs = []
+            for seg in evidence["segments"]:
+                value = seg["value"]
+                if (
+                    seg["id"] in evidence["target_ids"]
+                    and seg["kind"] == "tool_call"
+                    and value["name"] == "write_file"
+                    and value["arguments"]["path"] == "triple_value.py"
+                ):
+                    repairs.append(
+                        {
+                            "id": seg["id"],
+                            "reason": "triple 应乘以 3。",
+                            "replacement": {
+                                "name": "write_file",
+                                "arguments": {"path": "triple_value.py", "content": TRIPLE},
+                            },
+                        }
+                    )
+            message = {"role": "assistant", "content": json.dumps({"repairs": repairs})}
+        else:
+            drafts = [
+                _actions(("read_file", {"path": "test_math.py"})),
+                _actions(
+                    ("write_file", {"path": "double_value.py", "content": DOUBLE}),
+                    (
+                        "write_file",
+                        {"path": "triple_value.py", "content": TRIPLE.replace("* 3", "* 2")},
+                    ),
+                ),
+                _actions(("read_file", {"path": "pytest.ini"})),
+                _actions(("read_file", {"path": "pyproject.toml"})),
+                _actions(("run_tests", {})),
+                _actions(("read_file", {"path": "triple_value.py"})),
+                {"role": "assistant", "content": "double 与 triple 均已实现，单元测试通过。"},
+            ]
+            message = drafts[self.turn]
+            for call in message.get("tool_calls", []):
+                if call["function"]["name"] == "write_file":
+                    args = json.loads(call["function"]["arguments"])
+                    self.drafts[args["path"]] = args["content"]
+            self.turn += 1
+        return {
+            "id": "chatcmpl-" + uuid.uuid4().hex,
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": "fixture-" + role,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": message,
+                    "finish_reason": "tool_calls" if message.get("tool_calls") else "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 32, "total_tokens": 152},
+        }

@@ -1,0 +1,83 @@
+# File: src/specharness/selective.py
+# Symbol: _valid_delegation_receipt
+# Base: bdce576d06c58bf53018c8d0cd97d2a7efd4c68f
+# Fixed: 19276c93c354ec7f974b39a20ee24f4e8456d403
+
+import json
+
+
+class InvalidStep(ValueError):
+    """The proposed message or repair cannot be safely interpreted."""
+
+
+def json_value(raw):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise InvalidStep("duplicate JSON property")
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise InvalidStep("non-finite JSON value")
+
+    if not isinstance(raw, str):
+        raise InvalidStep("expected JSON text")
+    try:
+        return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid_constant)
+    except (ValueError, RecursionError) as exc:
+        raise InvalidStep("invalid JSON value") from exc
+
+
+def json_object(raw):
+    value = json_value(raw)
+    if not isinstance(value, dict):
+        raise InvalidStep("expected a JSON object")
+    return value
+
+
+# --- Before ---
+def _valid_delegation_receipt(output):
+    try:
+        receipt = json_object(output)
+    except InvalidStep:
+        return False
+    evidence = receipt.get("evidence")
+    return (
+        receipt.get("ok") is True
+        and receipt.get("status") == "completed"
+        and isinstance(receipt.get("output"), str)
+        and bool(receipt["output"].strip())
+        and isinstance(evidence, list)
+        and bool(evidence)
+        and all(
+            isinstance(item, dict)
+            and item.get("tool") in ("read_file", "glob")
+            and all(isinstance(item.get(k), str) and item[k] for k in ("target", "result"))
+            for item in evidence
+        )
+    )
+
+
+# --- After ---
+def _valid_delegation_receipt(output):
+    try:
+        receipt = json_object(output)
+    except InvalidStep:
+        return False
+    evidence = receipt.get("evidence")
+    return (
+        receipt.get("ok") is True
+        and receipt.get("status") == "completed"
+        and isinstance(receipt.get("output"), str)
+        and bool(receipt["output"].strip())
+        and isinstance(evidence, list)
+        and bool(evidence)
+        and all(
+            isinstance(item, dict)
+            and item.get("tool") in ("read_file", "glob")
+            and all(isinstance(item.get(k), str) and item[k].strip() for k in ("target", "result"))
+            for item in evidence
+        )
+    )

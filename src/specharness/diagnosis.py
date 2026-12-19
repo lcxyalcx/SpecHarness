@@ -4,6 +4,7 @@ import json
 
 from . import native_chat
 from .engine import _get_message
+from .recovery import REPLAN_POLICIES
 from .segments import json_object, matches_schema
 
 _TEXT = {"type": "string", "minLength": 1, "maxLength": 750, "pattern": r"\S"}
@@ -74,7 +75,7 @@ def consult(app, sid, stopped, emit, state, context):
         ("diagnosis", "独立诊断 Agent 正在分析停滞原因。", "未能获得有效的独立诊断。"),
         ("plan", "正在制定替代修复方案。", "未能获得有效的替代修复方案。"),
     ):
-        if key == "plan" and state["recovery_policy"] != "I":
+        if key == "plan" and state["recovery_policy"] not in REPLAN_POLICIES:
             break
         if stopped.is_set():
             return None

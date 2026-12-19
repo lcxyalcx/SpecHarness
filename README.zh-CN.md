@@ -68,6 +68,14 @@ uv run --locked specharness
 
 </details>
 
+### 原有测试通过后，再试一个容易漏掉的输入
+
+选择 **J** 在 F 上增加交付前反例复验，或用 **K** 同时启用 I 的失败恢复。原有测试通过后，独立 Agent 根据需求和原验收用例，提出最多三个新输入。新脚本须经授权。若断言失败，修复后会复跑原有测试和同一组反例。两轮修复上限保持不变。预期不明确时，报告会提出需要你确认的问题。
+
+下面的脚本演示中，每消费满 25 元应发一张券。首次修改能通过 25 元的测试，却只给 50 元的订单发了一张券。展开反例可查看断言和复测结果。
+
+![工作台交付报告中，50 元优惠券反例从失败变为通过，原有测试也通过了复测](assets/zh-CN/specharness-challenge.png)
+
 | 对话入口 | 可以做什么 |
 | --- | --- |
 | [本轮授权](assets/zh-CN/specharness-approval.png) | 独立用例和项目测试分别授权，同一轮可自动复跑。随时撤销后续授权，文件修改仍须逐次确认。 |
@@ -172,6 +180,26 @@ flowchart TD
 [首步路由消融实验](docs/routing-ablation.md)另选 9 道多文件题和 3 道常规对照题，固定逐步路由，对比 `off`、`local`、`llm`。可先用离线脚本验证流程，再决定是否运行付费实测。
 
 [研究设计与结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [逐题变化](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [分题型编码结果](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [未通过的检查](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
+
+### 交付前复验发现了多少遗漏？
+
+[30 个工程任务](docs/engineering-study.md)使用 SpecHarness、SpecAgent 和评测工具的固定源码片段。其中 18 个有真实修复前后版本，12 个从真实函数重建缺失行为。四组共 120 个离线试次，模型回复、候选修改、用量和审批由脚本模拟。外部判题与工作台验收使用不同输入。
+
+| 策略 | 有效交付 | 虚假完成 / 声明完成 | 每次有效交付模拟美元 | 模拟审批 |
+| --- | ---: | ---: | ---: | ---: |
+| F · 原有验收 | 14/30 | 14/28 | 0.034473 | 146 |
+| I · 智能恢复 | 16/30 | 14/30 | 0.032738 | 144 |
+| J · F 加复验 | 22/30 | 6/28 | 0.027447 | 206 |
+| K · I 加复验 | 24/30 | 6/30 | 0.027041 | 206 |
+
+J 和 K 各发现并修复了 8 个漏检问题，仍各有 6 次误报。K 相比 F 总模拟费用增加 34.5%，每次有效交付的模拟费用降低 21.6%。这些结果只验证工作流。真实模型收益仍待实测。[配对报告](benchmarks/specharness_live/recorded/engineering-v1/report.md) · [复现与可选实测](docs/engineering-study.md#复现和实测)
+
+请使用新的输出路径。
+
+```sh
+uv run --offline --locked python benchmarks/specharness_live/audit_engineering_cases.py
+uv run --offline --locked python benchmarks/specharness_live/run_engineering_study.py outputs/engineering-demo
+```
 
 ### 哪种策略能救回停滞任务？
 

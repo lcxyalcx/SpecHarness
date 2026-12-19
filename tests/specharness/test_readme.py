@@ -38,6 +38,7 @@ def test_readmes_share_commands_and_link_to_local_screenshots():
             "acceptance",
             "scenarios",
             "recovery",
+            "challenge",
             "background",
             "approval",
             "notes",

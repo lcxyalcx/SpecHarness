@@ -1,0 +1,58 @@
+# File: src/specharness/acceptance.py
+# Symbol: _diagnostics
+# Base: ae6a1ab17e73f65b06aaac13edfbd1bdf3add323
+# Fixed: 4bfdd4aedc4537cb4763ed2efbefc9f49b138d25
+
+# Host receipt conversion.
+
+
+# --- Before ---
+def _diagnostics(state, receipt, expected):
+    problems = []
+    observed = {case["test"] for case in receipt["cases"]}
+    for item in state["items"]:
+        if item["status"] == "passed":
+            continue
+        evidence = [e for e in item["evidence"] if e["attempt"] == state["repairs"]]
+        problems.append(
+            {
+                "id": item["id"],
+                "problem": item["reason"] or item["status"],
+                "examples": evidence[-2:],
+                "missing": sorted(expected.get(item["id"], set()) - observed)[:3],
+            }
+        )
+    return {
+        "suite": state["suite"],
+        "must_pass_again": state["unverified_tests"],
+        "outstanding": problems,
+        "output": receipt["output"][-2000:],
+    }
+
+
+# --- After ---
+def _diagnostics(state, receipt, expected):
+    problems = []
+    observed = {case["test"] for case in receipt["cases"]}
+    for item in state["items"]:
+        if item["status"] == "passed":
+            continue
+        evidence = [
+            e
+            for e in item["evidence"]
+            if e["attempt"] == state["repairs"] and e["status"] != "passed"
+        ]
+        problems.append(
+            {
+                "id": item["id"],
+                "problem": item["reason"] or item["status"],
+                "examples": evidence[-2:],
+                "missing": sorted(expected.get(item["id"], set()) - observed)[:3],
+            }
+        )
+    return {
+        "suite": state["suite"],
+        "must_pass_again": state["unverified_tests"],
+        "outstanding": problems,
+        "output": receipt["output"][-2000:],
+    }

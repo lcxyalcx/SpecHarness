@@ -1,0 +1,53 @@
+# File: src/specharness/selective.py
+# Symbol: _read_text
+# Base: bdce576d06c58bf53018c8d0cd97d2a7efd4c68f
+# Fixed: 19276c93c354ec7f974b39a20ee24f4e8456d403
+
+import json
+import re
+
+
+def _text(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "\n".join(_text(item) for item in value)
+    if isinstance(value, dict):
+        return _text(value.get("text", value.get("content", value.get("output", ""))))
+    return ""
+
+
+# --- Before ---
+def _read_text(output):
+    if output.lstrip().startswith("{"):
+        try:
+            obj = json.loads(output)
+            if isinstance(obj, dict):
+                output = _text(obj) or output
+        except ValueError:
+            pass
+    output = output.replace("\r\n", "\n")
+    lines = output.splitlines()
+    if lines and lines[0].startswith("Read file "):
+        return "\n".join(m[1] for line in lines[1:] if (m := re.match(r"^\s*\d+: (.*)$", line)))
+    return output
+
+
+# --- After ---
+def _read_text(output):
+    if output.lstrip().startswith("{"):
+        try:
+            obj = json.loads(output)
+            if isinstance(obj, dict):
+                # A single page cannot establish uniqueness across the whole file.
+                if "next_offset" in obj or obj.get("offset"):
+                    return None
+                if any(key in obj for key in ("text", "content", "output")):
+                    output = _text(obj)
+        except ValueError:
+            pass
+    output = output.replace("\r\n", "\n")
+    lines = output.splitlines()
+    if lines and lines[0].startswith("Read file "):
+        return "\n".join(m[1] for line in lines[1:] if (m := re.match(r"^\s*\d+: (.*)$", line)))
+    return output

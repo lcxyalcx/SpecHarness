@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from specharness import acceptance, native_chat
+from specharness import acceptance, challenge, independent_agent, native_chat
 from specharness.app import Application
 from specharness.delivery import IndependentSuite
 
@@ -66,6 +66,7 @@ def run(tmp_path, monkeypatch):
         invalid=None,
         native=False,
         test_log=False,
+        challenge=None,
     ):
         path = root / "subject.py"
         path.write_text(initial)
@@ -81,6 +82,10 @@ def run(tmp_path, monkeypatch):
             schema = request["response_format"]["json_schema"]["name"]
             if schema == "acceptance_plan":
                 data = {"criteria": criteria}
+            elif schema == "delivery_challenge":
+                assert role == "strong" and "tools" not in request
+                log.advice.append((schema, role, request))
+                data = challenge
             elif schema.startswith("recovery_"):
                 log.advice.append((schema, role, request))
                 if schema == invalid:
@@ -147,6 +152,128 @@ def run(tmp_path, monkeypatch):
     yield invoke
     for store in app.stores.values():
         store.close()
+
+
+PROBE = dict(
+    id="AC1",
+    source="from subject import twice\nself.assertEqual(twice(10), 20)",
+    rationale="Doubling 10 must yield 20.",
+)
+EXTRA = {"tests": [PROBE], "question": ""}
+PARTIAL = FIX.replace("return n * 2", "return n if n == 10 else n * 2")
+
+
+@pytest.mark.parametrize("policy", ["J", "K"])
+def test_challenge_reopens_delivery_and_reuses_exact_approved_script(run, policy):
+    log = run(policy=policy, challenge=EXTRA, edits=(PARTIAL, FIX))
+    state = log.report
+    assert state["phase"] == "complete" and state["repairs"] == 1
+    assert state["challenge"]["status"] == "passed"
+    (case,) = state["challenge"]["cases"]
+    assert [(r["attempt"], r["status"]) for r in case["runs"]] == [(0, "failed"), (1, "passed")]
+    assert len(log.advice) == 1
+    data = json.loads(log.advice[0][2]["messages"][1]["content"])
+    assert set(data) == {"task", "criteria", "examples"} and len(data["examples"]["AC1"]) == 5
+    assert PROBE["source"] not in log.tasks[0] and "test_probe1" in log.tasks[1]
+    sources = [p.split("\n\n")[1:] for p in log.approvals if "交付前独立反例" in p]
+    assert len(sources) == 2 and sources[0] == sources[1]
+    assert all("test_probe1" not in p for p in log.approvals if "修改前" in p)
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        {**PROBE, "id": "unknown"},
+        {**PROBE, "source": NORMAL["source"]},
+        {**PROBE, "source": "from subject import twice\nself.assertEqual(twice(+1), 90)"},
+        {**PROBE, "source": NORMAL["source"].replace(", 2)", ", 90)")},
+        {**PROBE, "source": "from subject import twice\nself.assertTrue(True)"},
+        {**PROBE, "source": "from unknown import twice\nself.assertEqual(twice(10),20)"},
+    ],
+)
+def test_untrusted_challenge_cannot_create_a_pass(run, test):
+    state = run(policy="J", challenge={"tests": [test], "question": ""}).report
+    assert state["phase"] == "incomplete" and state["challenge"]["reason"] == "design_failed"
+    assert state["repairs"] == 0
+
+
+@pytest.mark.parametrize(
+    ("existing", "repeated"),
+    [
+        ("n = 10\nm = n\nself.assertEqual(twice(m), 20)", "+10"),
+        ("self.assertRaises(ValueError, twice, -1)", "-1"),
+        ("with self.assertRaises(ValueError):\n    twice(-1)", "-1"),
+    ],
+)
+def test_challenge_rejects_the_original_input_even_with_a_new_expectation(existing, repeated):
+    source = "from subject import twice\n" + existing
+    independent_agent._validate_body(source)
+    used = set(challenge._call_keys(source))
+    wrong = f"from subject import twice\nself.assertEqual(twice({repeated}), 90)"
+    with pytest.raises(ValueError, match="Duplicate challenge"):
+        challenge._check_source(wrong, [source], used)
+    fresh = "from subject import twice\nself.assertEqual(twice(11), 22)"
+    challenge._check_source(fresh, [source], used)
+
+
+def test_challenge_distinguishes_modules_and_resolves_import_aliases():
+    first = "import alpha as a\nself.assertEqual(a.parse(1), 2)"
+    same = "from alpha import parse\nself.assertEqual(parse(1), 2)"
+    other = "from beta import parse\nself.assertEqual(parse(1), 3)"
+    assert set(challenge._call_keys(first)) == set(challenge._call_keys(same))
+    used = set(challenge._call_keys(same))
+    challenge._check_source(other, [other.replace("parse(1)", "parse(2)")], used)
+    assert len(used) == 2
+
+
+def test_challenge_abstention_and_rejection_do_not_trigger_repairs(run):
+    state = run(policy="K", challenge={"tests": [], "question": "Which precision?"}).report
+    assert state["phase"] == "incomplete" and state["challenge"]["question"] == "Which precision?"
+    assert state["challenge"]["reason"] == "ambiguous" and state["repairs"] == 0
+
+
+def test_declined_challenge_stops_delivery(run):
+    state = run(policy="J", challenge=EXTRA, approve=lambda i, _: i < 5).report
+    assert state["phase"] == "incomplete" and state["challenge"]["status"] == "declined"
+    assert state["repairs"] == 0
+
+
+@pytest.mark.parametrize(
+    "initial,progress",
+    [(PARTIAL, "stalled"), (PARTIAL.replace("n == 10", "n in (10, 11)"), "improved")],
+)
+def test_progress_tracks_all_challenge_cases_without_false_restore(run, initial, progress):
+    extra = {
+        "tests": [
+            PROBE,
+            {**PROBE, "source": PROBE["source"].replace("10", "11").replace("20", "22")},
+        ],
+        "question": "",
+    }
+    log = run(policy="K", challenge=extra, edits=(initial, PARTIAL.replace("10", "11"), FIX))
+    first, second = log.report["recovery"]
+    assert first["progress"] == progress and "restore" not in first
+    assert ("diagnosis" in second) == (progress == "stalled")
+    assert log.report["phase"] == "complete"
+    assert log.tasks[1].count("twice(10)") == 1
+
+
+def test_last_challenge_failure_cannot_extend_repair_limit(run):
+    log = run(policy="J", challenge=EXTRA, edits=(BUG, BUG, PARTIAL))
+    assert log.report["phase"] == "incomplete" and log.report["repairs"] == 2
+    assert log.report["challenge"]["status"] == "failed"
+    assert len(log.tasks) == 3
+
+
+def test_challenge_uses_only_remaining_repairs_and_no_second_design(run):
+    log = run(policy="K", challenge=EXTRA, edits=(PARTIAL, PARTIAL, FIX))
+    assert log.report["phase"] == "complete" and log.report["repairs"] == 2
+    assert [a[0] for a in log.advice] == [
+        "delivery_challenge",
+        "recovery_diagnosis",
+        "recovery_plan",
+    ]
+    assert [r["attempt"] for r in log.report["challenge"]["cases"][0]["runs"]] == [0, 2]
 
 
 @pytest.mark.parametrize("policy,checks,repairs", [("F", 3, 2), ("G", 1, 1)])

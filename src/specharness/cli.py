@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from . import __version__
 from .processes import open_browser
+from .recovery import POLICIES
 
 
 def _local(port, path, body=None):
@@ -58,10 +59,11 @@ def _run_chat(argv):
     )
     parser.add_argument(
         "--recovery",
-        choices=("F", "G", "H", "I"),
+        choices=POLICIES,
         default="F",
         help="Repair policy for independent checks. F keeps the current retries, G detects "
-        "stalls, H adds diagnosis, I adds replanning and approved checkpoint restoration.",
+        "stalls, H adds diagnosis, I adds replanning and approved checkpoint restoration. "
+        "J and K add independent pre-delivery checks to F and I respectively.",
     )
     parser.add_argument(
         "--use-memory",
@@ -70,7 +72,7 @@ def _run_chat(argv):
     )
     args = parser.parse_args(argv)
     if args.recovery != "F" and args.checks in (None, "standard"):
-        parser.error("--recovery G/H/I requires independent checks, e.g. --checks auto.")
+        parser.error("--recovery G/H/I/J/K requires independent checks, e.g. --checks auto.")
     if (args.checks or args.use_memory) and args.project is None:
         parser.error("--checks and --use-memory require --project.")
     if not 1 <= args.port <= 65535:

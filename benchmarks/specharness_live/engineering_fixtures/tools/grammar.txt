@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import ast
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("Outside the restricted synthetic study grammar")
+
+
+def _literal(node):
+    value = ast.literal_eval(node)
+    atoms = value if isinstance(value, (list, tuple)) else [value]
+    require(len(atoms) <= 32)
+    for atom in atoms:
+        require(
+            atom is None
+            or type(atom) is bool
+            or type(atom) is int
+            and abs(atom) <= 1_000_000
+            or type(atom) is str
+            and len(atom) <= 128
+        )
+
+
+def check_subject(source, *, max_multiplier=100):
+    """Only first-order operations on small, plain literals supplied by the study."""
+    require(len(source) <= 1024 and source.startswith("def apply(value):"))
+    if "#" in source:
+        # A literal hash is valid data in some fixtures. Comments are still disallowed.
+        import io
+        import tokenize
+
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        require(all(token.type != tokenize.COMMENT for token in tokens))
+    module = ast.parse(source.encode("utf-8"))
+    require(len(module.body) == 1)
+    fn = module.body[0]
+    require(
+        isinstance(fn, ast.FunctionDef) and len(fn.body) == 1 and isinstance(fn.body[0], ast.Return)
+    )
+    value = fn.body[0].value
+    require(value is not None and len(list(ast.walk(value))) <= 60)
+
+    def visit(node):
+        if isinstance(node, ast.Name):
+            require(node.id == "value")
+        elif isinstance(node, ast.Call):
+            require(not node.keywords and len(node.args) <= 3)
+            if isinstance(node.func, ast.Name):
+                require(
+                    node.func.id
+                    in {
+                        "abs",
+                        "min",
+                        "max",
+                        "len",
+                        "bool",
+                        "int",
+                        "sorted",
+                        "list",
+                        "set",
+                        "tuple",
+                        "round",
+                        "sum",
+                        "reversed",
+                    }
+                )
+            else:
+                require(
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr
+                    in {
+                        "lower",
+                        "upper",
+                        "casefold",
+                        "strip",
+                        "lstrip",
+                        "rstrip",
+                        "removeprefix",
+                        "removesuffix",
+                        "startswith",
+                        "endswith",
+                        "split",
+                        "rsplit",
+                        "partition",
+                        "rpartition",
+                        "count",
+                    }
+                )
+                visit(node.func.value)
+            for arg in node.args:
+                visit(arg)
+        elif isinstance(node, ast.Subscript):
+            visit(node.value)
+            visit(node.slice)
+        elif isinstance(node, ast.Slice):
+            for child in ast.iter_child_nodes(node):
+                _literal(child)
+        elif isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Mult):
+                require(
+                    isinstance(node.right, ast.Constant)
+                    and type(node.right.value) is int
+                    and abs(node.right.value) <= max_multiplier
+                    and sum(isinstance(n, ast.Mult) for n in ast.walk(value)) <= 1
+                )
+            else:
+                require(isinstance(node.op, (ast.Add, ast.Sub, ast.FloorDiv, ast.Div)))
+            visit(node.left)
+            visit(node.right)
+        elif isinstance(node, (ast.Compare, ast.IfExp, ast.UnaryOp, ast.BoolOp)):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.expr):
+                    visit(child)
+        else:
+            _literal(node)
+
+    visit(value)

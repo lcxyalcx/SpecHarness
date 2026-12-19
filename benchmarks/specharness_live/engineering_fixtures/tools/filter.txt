@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from copy import deepcopy
+from typing import Any
+
+
+def _message(response: Mapping[str, Any]) -> dict[str, Any]:
+    choices = response.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise ValueError("completion response contains no choices")
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        raise ValueError("completion choice contains no message")
+    return message
+
+
+def _filter_tool_calls(response: Mapping[str, Any], allowed_ids: set[str]) -> dict[str, Any]:
+    filtered = deepcopy(dict(response))
+    message = _message(filtered)
+    original_count = len(message.get("tool_calls") or [])
+    message["tool_calls"] = [
+        call for call in message.get("tool_calls") or [] if str(call.get("id")) in allowed_ids
+    ]
+    if len(message["tool_calls"]) != original_count:
+        # The model reasoned about the full batch, including the dropped calls. Do not let that
+        # private suffix leak into the client's transcript after filtering the visible calls.
+        message.pop("reasoning_content", None)
+        message.pop("reasoning", None)
+        message["content"] = None
+    return filtered

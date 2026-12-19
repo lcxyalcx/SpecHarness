@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+from enum import Enum
+from dataclasses import replace
+
+
+class QuantityStatus(str, Enum):
+    MEASURED = "measured"
+    ESTIMATED = "estimated"
+    UNKNOWN = "unknown"
+    NOT_APPLICABLE = "not_applicable"
+    # Present in old logs as a bare number with no provenance.
+    LEGACY_UNSPECIFIED = "legacy_unspecified"
+    # Some components or token fields are known; the total is not complete.
+    INCOMPLETE = "incomplete"
+
+
+SGLANG_PREFIX_CACHE = "sglang_prefix_cache"
+
+
+SGLANG_CACHE_REPORT_MODELS = frozenset({"Qwen3.5-4B", "Qwen3.5-397B-A17B"})
+
+
+def serving_has_sglang_cache_report(model_id: str | None) -> bool:
+    return model_id is not None and str(model_id).strip() in SGLANG_CACHE_REPORT_MODELS
+
+
+def apply_sglang_cache_report(
+    parsed: ParsedUsage,
+    *,
+    model_id: str | None,
+) -> ParsedUsage:
+    """Mark cached tokens as compute reuse for SGLang cache-report models.
+
+    Missing usage is never turned into a measured zero. For a live ``openai_usage`` blob an
+    omitted prompt_tokens_details means cached_tokens=0.
+    """
+    if not serving_has_sglang_cache_report(model_id):
+        return parsed
+    if parsed.provenance == "missing_usage":
+        return parsed
+    if parsed.input_status is QuantityStatus.UNKNOWN:
+        return parsed
+    if parsed.cached_status is QuantityStatus.UNKNOWN:
+        # Only a live OpenAI-style blob proves the field was omitted by the server; records
+        # rebuilt from truncated logs (which drop usage details) stay unknown.
+        if parsed.provenance != "openai_usage":
+            return parsed
+        return replace(
+            parsed,
+            cached_input_tokens=0,
+            cached_status=QuantityStatus.MEASURED,
+            provenance=SGLANG_PREFIX_CACHE,
+        )
+    if parsed.provenance == SGLANG_PREFIX_CACHE:
+        return parsed
+    return replace(parsed, provenance=SGLANG_PREFIX_CACHE)

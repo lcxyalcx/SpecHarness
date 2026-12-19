@@ -1,0 +1,114 @@
+# File: src/specharness/acceptance.py
+# Symbol: _check
+# Base: d71b149edd424850d2faf00440d9f3448b0a2ee9
+# Fixed: 671045b7bdcded5713b9d18541d31d0f8754f276
+
+def _matches(test, target):
+    if not target:
+        return True
+    if "::" not in target and "[" in target:
+        test = test.rsplit("::", 1)[-1]
+    return test == target or ("[" not in target and test.partition("[")[0] == target)
+
+
+# --- Before ---
+def _check(state, receipt, expected):
+    """Use all instances of a named test, including parametrizations and duplicate names."""
+    cases = {}
+    for case in receipt["cases"]:
+        name = case["test"].split("[", 1)[0].rsplit("::", 1)[-1].rsplit(".", 1)[-1]
+        cases.setdefault(name, []).append(case)
+    outcome = receipt["outcome"]
+    if outcome == "unconfirmed" or (outcome == "failed" and not cases):
+        state["suite"] = "error"
+    elif outcome == "no_pass":
+        state["suite"] = "failed"
+    else:
+        state["suite"] = outcome
+    for item in state["items"]:
+        matches = [
+            c for c in cases.get(item["test"], []) if _matches(c["test"], item.get("target"))
+        ]
+        # A disappearing parameter or method cannot turn an earlier failure into success.
+        # Retain every required ID independently from the bounded evidence shown in chat.
+        required = expected.setdefault(item["id"], set())
+        observed = {c["test"] for c in matches}
+        missing = required - observed
+        required.update(observed)
+        statuses = {case["status"] for case in matches}
+        if statuses & {"failed", "error"}:
+            item.update(status="failed", reason=None)
+        elif "skipped" in statuses:
+            item.update(status="unverified", reason="skipped")
+        elif statuses == {"passed"} and not missing:
+            item.update(status="passed", reason=None)
+        else:
+            reason = "error" if state["suite"] == "error" else "missing"
+            item.update(status="unverified", reason=reason)
+        # Bound the chat payload, keeping failures even on large parameter matrices.
+        priority = {"error": 0, "failed": 0, "skipped": 1, "passed": 2}
+        sample = sorted(matches, key=lambda case: priority[case["status"]])[:12]
+        item["evidence"].extend(
+            {**case, "runner": state["runner"], "attempt": state["repairs"]}
+            for case in reversed(sample)
+        )
+    return state["suite"] == "passed" and all(i["status"] == "passed" for i in state["items"])
+
+
+# --- After ---
+def _check(state, receipt, expected):
+    """Use all instances of a named test, including parametrizations and duplicate names."""
+    cases = {}
+    # A repair must also resolve failures outside the checklist. Collection errors and
+    # unittest's synthetic module placeholders disappear when imports are fixed.
+    regressions = expected.setdefault("suite", set())
+    passed = set()
+    for case in receipt["cases"]:
+        test = case["test"]
+        if test.startswith("unittest.loader._FailedTest."):
+            continue
+        name = test.split("[", 1)[0].rsplit("::", 1)[-1].rsplit(".", 1)[-1]
+        cases.setdefault(name, []).append(case)
+        if case["status"] == "passed":
+            passed.add(test)
+        elif case["status"] == "failed" or (case["status"] == "error" and name.startswith("test")):
+            regressions.add(test)
+    unresolved = regressions - passed
+    state["unverified_tests"] = sorted(unresolved)[:3]
+    outcome = receipt["outcome"]
+    if outcome == "unconfirmed" or (outcome == "failed" and not receipt["cases"]):
+        state["suite"] = "error"
+    elif outcome == "no_pass":
+        state["suite"] = "failed"
+    elif outcome == "passed" and unresolved:
+        state["suite"] = "unverified"
+    else:
+        state["suite"] = outcome
+    for item in state["items"]:
+        matches = [
+            c for c in cases.get(item["test"], []) if _matches(c["test"], item.get("target"))
+        ]
+        # A disappearing parameter or method cannot turn an earlier failure into success.
+        # Retain every required ID independently from the bounded evidence shown in chat.
+        required = expected.setdefault(item["id"], set())
+        observed = {c["test"] for c in matches}
+        missing = required - observed
+        required.update(observed)
+        statuses = {case["status"] for case in matches}
+        if statuses & {"failed", "error"}:
+            item.update(status="failed", reason=None)
+        elif "skipped" in statuses:
+            item.update(status="unverified", reason="skipped")
+        elif statuses == {"passed"} and not missing:
+            item.update(status="passed", reason=None)
+        else:
+            reason = "error" if state["suite"] == "error" else "missing"
+            item.update(status="unverified", reason=reason)
+        # Bound the chat payload, keeping failures even on large parameter matrices.
+        priority = {"error": 0, "failed": 0, "skipped": 1, "passed": 2}
+        sample = sorted(matches, key=lambda case: priority[case["status"]])[:12]
+        item["evidence"].extend(
+            {**case, "runner": state["runner"], "attempt": state["repairs"]}
+            for case in reversed(sample)
+        )
+    return state["suite"] == "passed" and all(i["status"] == "passed" for i in state["items"])

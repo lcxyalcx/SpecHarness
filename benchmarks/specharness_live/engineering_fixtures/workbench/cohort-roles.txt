@@ -1,0 +1,75 @@
+# File: src/specharness/study_report.py
+# Symbol: _policy_matches
+# Base: 2216ea6681471c300e9fa062f142c9a1950ff5e4
+# Fixed: 7b2dfbbdfa54c638884628a4a6f89b47be1ebc69
+
+def _expected_route(arm, step):
+    if arm == "weak_only":
+        return "weak"
+    if arm == "strong_only":
+        return "strong"
+    if arm == "fixed_agent" and step["worker"] == "delegate":
+        complexity = step["delegate_complexity"]
+        return (
+            {"routine": "weak", "critical": "strong"}.get(complexity)
+            if isinstance(complexity, str)
+            else None
+        )
+    return "auto"
+
+
+# --- Before ---
+def _policy_matches(arm, steps):
+    locked = {}
+    for step in steps:
+        expected = _expected_route(arm, step)
+        if (
+            expected is None
+            or step["worker"] not in ("parent", "delegate")
+            or step["requested_route"] != expected
+            or step["route"] not in ("weak", "strong", "review")
+        ):
+            return False
+        if expected != "auto" and (
+            step["route"] != expected or any(call["role"] != expected for call in step["calls"])
+        ):
+            return False
+        if arm == "fixed_agent" and step["worker"] == "delegate":
+            child = step["delegate_id"]
+            if (
+                type(child) is not int
+                or child < 1
+                or locked.setdefault(child, expected) != expected
+            ):
+                return False
+    return True
+
+
+# --- After ---
+def _policy_matches(arm, steps):
+    complexities = {}
+    for step in steps:
+        expected = _expected_route(arm, step)
+        if (
+            expected is None
+            or step["worker"] not in ("parent", "delegate")
+            or step["requested_route"] != expected
+            or step["route"] not in ("weak", "strong", "review")
+        ):
+            return False
+        if expected != "auto" and (
+            step["route"] != expected or any(call["role"] != expected for call in step["calls"])
+        ):
+            return False
+        child, complexity = step["delegate_id"], step["delegate_complexity"]
+        if step["worker"] == "parent":
+            if child is not None or complexity is not None:
+                return False
+        elif (
+            type(child) is not int
+            or child < 1
+            or complexity not in ("routine", "critical")
+            or complexities.setdefault(child, complexity) != complexity
+        ):
+            return False
+    return True

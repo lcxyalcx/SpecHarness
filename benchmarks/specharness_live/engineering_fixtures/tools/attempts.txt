@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+
+def _charged(span: InferenceSpan) -> bool:
+    return span.charge_inference
+
+
+def transport_attempt_count(spans: Iterable[InferenceSpan]) -> int:
+    """Count dispatch attempts, including failed ones whose usage is unknown.
+
+    If only the successful attempt was stored but it reports index N, N attempts
+    are counted so a lost failed usage row is not silently dropped.
+    """
+    by_request: dict[str, list[InferenceSpan]] = {}
+    anonymous = 0
+    for span in spans:
+        if not _charged(span):
+            continue
+        if not span.request_id:
+            anonymous += 1
+            continue
+        by_request.setdefault(span.request_id, []).append(span)
+    total = anonymous
+    for group in by_request.values():
+        total += max(len(group), max(item.transport_attempt_index for item in group))
+    return total

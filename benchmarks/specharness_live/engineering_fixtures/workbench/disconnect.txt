@@ -1,0 +1,63 @@
+# File: src/specharness/app.py
+# Symbol: Handler.handle_request
+# Base: 5360c5759b7df651f633cc2a5f6359f9790b1d30
+# Fixed: 4bfdd4aedc4537cb4763ed2efbefc9f49b138d25
+
+import logging
+from urllib.parse import urlsplit
+
+LOG = logging.getLogger(__name__)
+
+
+class Problem(Exception):
+    def __init__(self, status, message, *, upstream_status=None):
+        super().__init__(message)
+        self.status = status
+        self.upstream_status = upstream_status
+
+
+class Handler:
+
+
+# --- Before ---
+    def handle_request(self):
+        try:
+            host = self.headers.get("Host", "")
+            if urlsplit("//" + host).hostname not in ("localhost", "127.0.0.1", "::1"):
+                raise Problem(403, "This service accepts loopback requests only.")
+            origin = self.headers.get("Origin")
+            if origin is not None and origin != f"http://{host}":
+                raise Problem(403, "Cross-origin access is disabled.")
+            self.dispatch()
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except (Problem, ValueError, UnicodeError) as exc:
+            self.reply(
+                getattr(exc, "status", 400),
+                {"error": {"message": str(exc), "type": "request_error"}},
+            )
+        except Exception:
+            LOG.exception("Request failed")
+            self.reply(500, {"error": {"message": "Internal server error."}})
+
+
+# --- After ---
+    def handle_request(self):
+        try:
+            host = self.headers.get("Host", "")
+            if urlsplit("//" + host).hostname not in ("localhost", "127.0.0.1", "::1"):
+                raise Problem(403, "This service accepts loopback requests only.")
+            origin = self.headers.get("Origin")
+            if origin is not None and origin != f"http://{host}":
+                raise Problem(403, "Cross-origin access is disabled.")
+            self.dispatch()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
+        except (Problem, ValueError, UnicodeError) as exc:
+            self.reply(
+                getattr(exc, "status", 400),
+                {"error": {"message": str(exc), "type": "request_error"}},
+            )
+        except Exception:
+            LOG.exception("Request failed")
+            self.reply(500, {"error": {"message": "Internal server error."}})

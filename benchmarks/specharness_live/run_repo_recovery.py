@@ -210,7 +210,7 @@ def _message(case, request):
     return {"role": "assistant", "content": json.dumps(data)}
 
 
-def _provider(case):
+def _provider(case, respond=_message):
     calls = 0
 
     def complete(role, request):
@@ -218,7 +218,7 @@ def _provider(case):
         calls += 1
         if calls > MAX_CALLS:
             raise ValueError("Call limit")
-        message = _message(case, request)
+        message = respond(case, request)
         return {
             "model": f"scripted-{role}",
             "choices": [
@@ -241,6 +241,7 @@ def _approve(text, case):
         return {
             "修改前运行独立验收用例。": "baseline",
             "修改后运行独立验收用例。": "independent",
+            "运行交付前独立反例。": "challenge",
             "运行全部测试并记录每个用例的结果，用于逐项验收。": "suite",
         }.get(lines[1])
     return None

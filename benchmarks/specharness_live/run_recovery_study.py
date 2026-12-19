@@ -58,11 +58,11 @@ def _wait(chats, sid, case, live, approval_policy):
             chats.stop(sid)
             stopping = True
             continue
-        if action not in ACTIONS:
+        if action not in ACTIONS and action != "challenge":
             chats.stop(sid)
             raise ValueError("Unexpected approval request")
         chats.answer(sid, event["permission_id"], True)
-        actions[action] += 1
+        actions[action] = actions.get(action, 0) + 1
     chats.stop(sid)
     raise TimeoutError("Recovery trial timed out")
 
@@ -127,7 +127,21 @@ def _workbench(app, project, case, arm, live, *, provider=None, approval_policy=
         for call in step["calls"]
     ]
     rounds = state.get("recovery", [])
+    extra = {}
+    if arm in ("J", "K"):
+        gate = state["challenge"]
+        histories = [c["runs"] for c in gate["cases"]]
+        if not live and gate["status"] not in ("skipped", "passed", "failed", "unverified"):
+            raise ValueError("Invalid scripted challenge")
+        if not live and gate.get("reason") not in (None, "not_reached", "stale"):
+            raise ValueError("Scripted challenge did not run as intended")
+        extra = {
+            "challenge_status": gate["status"],
+            "challenge_reason": gate.get("reason"),
+            "probe_runs": [[(r["attempt"], r["status"]) for r in runs] for runs in histories],
+        }
     return {
+        **extra,
         "phase": state["phase"],
         "declared": state["phase"] == "complete",
         "suite": state["suite"],
@@ -235,16 +249,22 @@ def run(folder, cases, *, arms=ARMS, rounds=1, live=None, catalog=SYNTHETIC, tri
     return write_report(folder, catalog=catalog)
 
 
-def main(argv=None, *, catalog=SYNTHETIC, trial_fn=trial, live_cls=Live):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path)
+def main(argv=None, *, catalog=SYNTHETIC, trial_fn=trial, live_cls=Live, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("folder", type=Path, nargs="?")
+    parser.add_argument("--list-cases", action="store_true", help="List task IDs and exit")
     parser.add_argument("--cases", nargs="+", choices=tuple(catalog.cases))
-    parser.add_argument("--arms", nargs="+", choices=ARMS, default=ARMS)
+    parser.add_argument("--arms", nargs="+", choices=catalog.arms, default=catalog.arms)
     parser.add_argument("--rounds", type=int, choices=range(1, 6), default=1)
     parser.add_argument("--live", action="store_true", help="Use paid configured models")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--budget-usd")
     args = parser.parse_args(argv)
+    if args.list_cases:
+        print("\n".join(catalog.cases))
+        return 0
+    if not args.folder:
+        parser.error("Supply a fresh output folder")
     live = None
     if args.live:
         if not (args.config and args.budget_usd and args.cases):

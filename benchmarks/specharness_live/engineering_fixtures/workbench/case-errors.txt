@@ -1,0 +1,60 @@
+# File: src/specharness/compare.py
+# Symbol: parse_cases
+# Base: bdce576d06c58bf53018c8d0cd97d2a7efd4c68f
+# Fixed: f4cb355572064d80cc7521b05ccba8197e39179c
+
+ARMS = ("weak_only", "adaptive", "strong_only")
+
+
+def _identifier(value):
+    return isinstance(value, str) and bool(value.strip()) and all(ord(c) >= 32 for c in value)
+
+
+# --- Before ---
+def parse_cases(manifest):
+    """Validate case identities before making any network requests."""
+    cases = manifest.get("cases") if isinstance(manifest, dict) else None
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("清单需要非空的 cases 数组。")
+    seen_cases, seen_sessions = set(), set()
+    for case in cases:
+        if not isinstance(case, dict) or not _identifier(case.get("id")):
+            raise ValueError("每个 case 必须提供有效的 id。")
+        if case["id"] in seen_cases:
+            raise ValueError(f"重复 case ID：{case['id']}")
+        seen_cases.add(case["id"])
+        for arm in ARMS:
+            sid = case.get(arm)
+            if sid is None or sid == "":
+                continue
+            if not _identifier(sid):
+                raise ValueError(f"{case['id']} 的 {arm} session ID 无效。")
+            if sid in seen_sessions:
+                raise ValueError(f"重复使用 session：{sid}")
+            seen_sessions.add(sid)
+    return cases
+
+
+# --- After ---
+def parse_cases(manifest):
+    """Validate case identities before making any network requests."""
+    cases = manifest.get("cases") if isinstance(manifest, dict) else None
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("The manifest must include a nonempty cases array.")
+    seen_cases, seen_sessions = set(), set()
+    for case in cases:
+        if not isinstance(case, dict) or not _identifier(case.get("id")):
+            raise ValueError("Each case needs a valid ID.")
+        if case["id"] in seen_cases:
+            raise ValueError(f"Duplicate case ID {case['id']}.")
+        seen_cases.add(case["id"])
+        for arm in ARMS:
+            sid = case.get(arm)
+            if sid is None or sid == "":
+                continue
+            if not _identifier(sid):
+                raise ValueError(f"Invalid {arm} session ID for {case['id']}.")
+            if sid in seen_sessions:
+                raise ValueError(f"Duplicate session ID {sid}.")
+            seen_sessions.add(sid)
+    return cases

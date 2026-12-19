@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+from typing import Any
+from enum import Enum
+
+
+class ContextPolicy(str, Enum):
+    MIXED_THINKING = "mixed_thinking"
+    ACTION_OBSERVATION_ONLY = "action_observation_only"
+    PRIVATE_THINKING = "private_thinking"
+
+
+def _include_reasoning(step: AgentStep, consumer: ModelRole, policy: ContextPolicy) -> bool:
+    if policy is ContextPolicy.MIXED_THINKING:
+        return True
+    if policy is ContextPolicy.PRIVATE_THINKING:
+        return step.actor is consumer
+    return False
+
+
+def render_step(
+    step: AgentStep,
+    *,
+    consumer: ModelRole,
+    policy: ContextPolicy,
+    force_reasoning: bool = False,
+) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "actor": step.actor.value,
+        "action": step.action,
+        "observation": step.observation,
+        "terminal": step.terminal,
+    }
+    if (step.metadata or {}).get("pending"):
+        record["pending"] = True
+    if step.reasoning and (force_reasoning or _include_reasoning(step, consumer, policy)):
+        record["reasoning"] = step.reasoning
+    return record

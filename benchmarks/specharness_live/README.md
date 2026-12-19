@@ -1,5 +1,9 @@
 # SpecHarness 配对评测
 
+## 交付前独立反例验证
+
+`run_engineering_study.py` 在 30 个工程任务上比较 F、I、J、K。`audit_engineering_cases.py` 检查起始版本、参考修复与 204 个样例，使用 `--git` 可核对本地提交历史。[任务来源、离线复现与付费实测](../../docs/engineering-study.md) · [配对结果](recorded/engineering-v1/report.md)
+
 ## 失败恢复与历史缺陷回放
 
 [设计、离线复现和可选实测命令](../../docs/recovery-study.md)介绍 F、G、H、I 四组的试次配对、隐藏判题和预算限制。`run_recovery_study.py` 运行 [12 个跨模块合成任务](recorded/recovery-study-v1/report.md)，`run_repo_recovery.py` 运行 [2 个仓库历史缺陷](recorded/recovery-repo-v1/report.md)。归档均使用脚本模拟模型回复与审批，两套结果分开统计。
