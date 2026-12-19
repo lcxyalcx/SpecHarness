@@ -97,6 +97,9 @@ class Run:
                 "stop_reason": self.stop,
             }
 
+    def post(self, identity, payload):
+        return self.http.post(URL, json=payload)
+
     def request(self, identity, role, req):
         # Reserve the full model window at uncached rates, plus the entire completion.
         # This overestimates each possible call even if a client changes its tokenizer.
@@ -129,7 +132,7 @@ class Run:
             release = False
             failure = "transport_error"
             try:
-                response = self.http.post(URL, json=payload)
+                response = self.post(identity, payload)
                 if response.status_code != 200:
                     failure = _http_failure(response)
                     if failure == "http_429_rate_limit_exceeded":

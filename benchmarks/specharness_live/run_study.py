@@ -61,6 +61,9 @@ class Study:
         with self.append_lock, (self.output / file).open("a", encoding="utf-8") as f:
             f.write(json.dumps(data, ensure_ascii=False) + "\n")
 
+    def step_limit(self, sid):
+        raise Problem(429, "Trial exceeded its gateway step limit.")
+
     def complete(self, sid, step, role, req, *, phase=None):
         if self.total_usd >= 10:
             raise Problem(429, "Study cost cutoff reached.")
@@ -188,8 +191,15 @@ class Study:
 class Endpoint:
     """A loopback port per trial keeps every OpenCode auxiliary call in its assigned arm."""
 
-    def __init__(self, study, arm, sid):
+    def __init__(self, study, arm, sid, *, task_routing=None):
         self.study, self.arm, self.sid = study, arm, sid
+        self.config = study.config
+        if task_routing is not None:
+            if task_routing not in ("off", "local", "llm") or arm != task_routing:
+                raise ValueError("Unknown or inconsistent task routing arm")
+            # All three interventions use the same adaptive policy after task assessment.
+            self.arm = "adaptive"
+            self.config = {**study.config, "task_routing": task_routing}
         self.stores = study.app.stores
         self.settings = study.app.settings
         self.lock = threading.Lock()
@@ -203,7 +213,7 @@ class Endpoint:
             store = self.stores["live"]
             idx = store.next_step(self.sid)
             if idx > self.study.max_steps:
-                raise Problem(429, "Trial exceeded its gateway step limit.")
+                self.study.step_limit(self.sid)
 
             def call(role, body):
                 return self.study.complete(self.sid, idx, role, body)
@@ -223,7 +233,7 @@ class Endpoint:
                     req,
                     self.sid,
                     complete=call,
-                    config=self.study.config,
+                    config=self.config,
                     request_id=request_id,
                     workspace=workspace,
                     repair_complete=repair if workspace else None,
@@ -266,11 +276,18 @@ class Endpoint:
             return dict(result, model="specharness"), decision
 
 
-def one(study, case_id, arm):
+def trial_id(case_id, arm, number=None):
+    return f"{case_id}--{arm}" if number is None else f"{case_id}--r{number}--{arm}"
+
+
+def one(study, case_id, arm, *, round_number=None, task_routing=None):
     from opencode_trial import run_trial
 
-    sid = f"{case_id}--{arm}"
-    endpoint = Endpoint(study, arm, sid)
+    sid = trial_id(case_id, arm, round_number)
+    endpoint = Endpoint(study, arm, sid, task_routing=task_routing)
+    root = study.output / "trials"
+    if round_number is not None:
+        root = root / f"round-{round_number}"
     if getattr(study, "patch_validation", False):
         from patch_trials import TrialChecks
 
@@ -283,7 +300,7 @@ def one(study, case_id, arm):
         print(f"START {sid}", flush=True)
         try:
             row = run_trial(
-                root=study.output / "trials",
+                root=root,
                 case_id=case_id,
                 arm=arm,
                 case=copy.deepcopy(study.cases[case_id]),

@@ -120,6 +120,8 @@ flowchart TD
 
 另一组实测用 OpenCode 处理了 8 类共 40 道合成 Python 编程题。仅小模型和自适应各通过 **37/40**，仅大模型通过 **39/40**。同一道题要求拒绝 `None` 输入，三组都漏掉了这项检查。下一轮可以对比两种做法的效果，分别要求智能体为非法输入编写测试，或让模型多做一轮审核。
 
+[首步路由消融实验](docs/routing-ablation.md)另选 9 道多文件题和 3 道常规对照题，固定逐步路由，对比 `off`、`local`、`llm`。可先用离线脚本验证流程，再决定是否运行付费实测。
+
 [研究设计与结果](benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md) · [逐题变化](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [分题型编码结果](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [未通过的检查](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
 
 ## 💻 终端与 API

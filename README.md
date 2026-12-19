@@ -120,6 +120,8 @@ When the sixth step gathered new evidence and the subagent had read file content
 
 A separate OpenCode study ran 40 synthetic Python tasks across eight categories. Small only and Adaptive each passed **37/40**. Large only passed **39/40**. All three missed a requirement to reject `None` on the same task. The next experiment could compare an explicit test for invalid inputs with another round of model review.
 
+The [first-step routing experiment](docs/routing-ablation.md) compares `off`, `local` and `llm` on nine multi-file tasks and three controls. It keeps step-level routing fixed. Run the scripted rehearsal locally to check the setup before starting a paid study.
+
 [Study design and results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Paired changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Coding results by task type](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failed checks](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
 
 ## 💻 Terminal and API

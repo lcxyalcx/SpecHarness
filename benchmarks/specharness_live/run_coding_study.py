@@ -77,7 +77,7 @@ def trace(step):
 
 
 class CodingStudy(Study):
-    def __init__(self, scratch, output, cases, key, cap):
+    def __init__(self, scratch, output, cases, key, cap, *, budget_class=CodingBudget):
         # The inherited HTTP client belongs only to this process. The original complete()
         # and its independent cutoff are never used.
         super().__init__(
@@ -90,7 +90,7 @@ class CodingStudy(Study):
             fallback_on_invalid=True,
         )
         self.http.headers["Authorization"] = "Bearer " + key
-        self.budget = CodingBudget(output, cap, self.http)
+        self.budget = budget_class(output, cap, self.http)
         self.identities = {
             f"{cid}--{arm}": {"case_id": cid, "arm": arm} for cid in cases for arm in ARMS
         }
@@ -131,8 +131,15 @@ class CodingStudy(Study):
             return
         if sid in self.exhausted:
             row.update(success=False, stop_reason="call_limit")
+        result = self.result(row)
+        with self.append_lock:
+            budget.append(self.budget.folder / "runs.jsonl", result)
+            self.finished.add(sid)
+
+    def result(self, row):
+        sid = row["session_id"]
         detail = row["detail"]
-        result = {
+        return {
             **{
                 key: row[key]
                 for key in (
@@ -156,17 +163,15 @@ class CodingStudy(Study):
                 "cost_usd": detail.get("cost_usd"),
             },
         }
-        with self.append_lock:
-            budget.append(self.budget.folder / "runs.jsonl", result)
-            self.finished.add(sid)
 
     def record_progress(self, plan):
+        remaining = {
+            job["case_id"] for sid, job in self.identities.items() if sid not in self.finished
+        }
         plan.update(
             **self.budget.report(),
             completed_trials=len(self.finished),
-            complete_cases=[
-                cid for cid in self.cases if all(f"{cid}--{arm}" in self.finished for arm in ARMS)
-            ],
+            complete_cases=[cid for cid in self.cases if cid not in remaining],
         )
         path = self.budget.folder / "plan.json"
         budget.write_json(path.with_suffix(".tmp"), plan)
@@ -225,6 +230,20 @@ def run(output, cases, key, limit, workers):
     return int(plan["completed_trials"] != plan["expected_trials"])
 
 
+def api_key(parser):
+    key = os.environ.pop("OPENAI_API_KEY", "").strip()
+    if not key and sys.stdin.isatty():
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", GetPassWarning)
+                key = getpass("OpenAI API key (hidden): ").strip()
+        except (GetPassWarning, EOFError, OSError):
+            parser.error("Hidden input unavailable.")
+    if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
+        parser.error("Set OPENAI_API_KEY.")
+    return key
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -240,16 +259,7 @@ def main(argv=None):
     if args.output.exists():
         parser.error("Select a new output directory.")
     cases = {cid: CASES[cid] for cid in args.cases or CASES}
-    key = os.environ.pop("OPENAI_API_KEY", "").strip()
-    if not key and sys.stdin.isatty():
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", GetPassWarning)
-                key = getpass("OpenAI API key (hidden): ").strip()
-        except (GetPassWarning, EOFError, OSError):
-            parser.error("Hidden input unavailable.")
-    if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
-        parser.error("Set OPENAI_API_KEY.")
+    key = api_key(parser)
     try:
         return run(args.output, cases, key, args.budget_usd, args.workers)
     except (httpx.HTTPError, OSError, ValueError, RuntimeError, ImportError):
