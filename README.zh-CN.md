@@ -4,7 +4,7 @@
 
 SpecHarness 是一个开源的本地 AI 编程工作台。接入自己的模型 API 后，小模型负责起草代码，大模型按需审核或接手复杂步骤。
 
-独立验收 Agent 会根据需求设计测试。修复缺陷时，你可以在交付报告里看到哪些用例复现了问题、修复后是否通过，以及哪些需求还缺少验证。
+独立验收 Agent 会根据需求设计测试。测试通过后，SpecHarness 会结合代码改动、测试结果和你的偏好，决定是否补测。交付报告会说明补测原因，列出修复前后的测试结果。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/zh-CN/specharness-replay.png">
@@ -36,7 +36,7 @@ uv run --locked specharness
 
 - [使用指南](docs/specharness.md) — 模型配置、项目权限、命令行与 API
 - [工作台图解](docs/tour.zh-CN.md) — 从模型路由到修复前后对照
-- [50 个工程任务的离线评测](docs/engineering-study.md) — 对比四种验收策略
+- [按需复验与配对评测](docs/adaptive-study.zh-CN.md) — 查看 50 题四组离线对照，或接入自己的模型试跑
 
 ## 许可证
 

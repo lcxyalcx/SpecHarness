@@ -8,6 +8,10 @@
   const en = (requested || saved) !== "zh-CN";
   const locale = en ? "en-US" : "zh-CN";
   const t = (english, chinese) => en ? english : chinese;
+  const preferences = {
+    quality:t("Quality","质量优先"), balanced:t("Balanced","均衡"), cost:t("Economy","成本优先")
+  };
+  const adaptiveChecks = t("Adaptive checks","按需复验");
   const recoveryNames = {
     F:t("Standard repairs","常规修复"),
     G:t("Detect stalls","识别停滞"),
@@ -16,7 +20,7 @@
     J:t("Pre-delivery checks","交付前反例复验"),
     K:t("Replan & verify","重规划与反例复验"),
     L:t("Coverage & targeted checks","需求覆盖与定向复验"),
-    M:t("Adaptive verification","自适应反例复验")
+    M:t("Coverage with evidence reuse","需求覆盖与用例复用")
   };
   document.documentElement.lang = en ? "en" : locale;
   if (!en) {
@@ -269,5 +273,5 @@
     }
     return lines.join("");
   }
-  window.SpecI18n = Object.freeze({t, en, locale, systemText, recoveryNames});
+  window.SpecI18n = Object.freeze({t, en, locale, systemText, recoveryNames, preferences, adaptiveChecks});
 })();

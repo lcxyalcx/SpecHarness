@@ -20,6 +20,18 @@ from scripted_recovery import scripted_provider
 from specharness.app import Application
 
 
+class _StrongApplication(Application):
+    """Pin every step, including the planner and independent agents, before routing.
+
+    The default client and ledger still see the actual model role. Simply replacing
+    the weak endpoint would also charge weak prices and allow draft-review calls.
+    """
+
+    def step(self, request, session, **kwargs):
+        hints = {**request.get("spec_harness", {}), "route": "strong"}
+        return super().step({**request, "spec_harness": hints}, session, **kwargs)
+
+
 def _permission(text, case):
     lines = text.splitlines()
     if not lines:
@@ -86,6 +98,7 @@ def _workbench(app, project, case, arm, live, *, provider=None, approval_policy=
             output_price=prices["output"],
         )
     app.settings.save(settings)
+    policy = "adaptive" if arm == "strong" else arm
     with (
         patch("specharness.chats.executable", return_value=None),
         patch("specharness.app.provider_client", return_value=client),
@@ -100,7 +113,7 @@ def _workbench(app, project, case, arm, live, *, provider=None, approval_policy=
             0,
             acceptance=True,
             acceptance_mode="adaptive",
-            recovery_policy=arm,
+            recovery_policy=policy,
         )
         chat, actions = _wait(app.chats, sid, case, live, approval_policy)
         elapsed = time.perf_counter() - start
@@ -108,7 +121,7 @@ def _workbench(app, project, case, arm, live, *, provider=None, approval_policy=
         return None
 
     (state,) = (e["acceptance"] for e in chat["events"] if e["kind"] == "acceptance")
-    if state.get("recovery_policy") != arm or state.get("coverage") != "adaptive":
+    if state.get("recovery_policy") != policy or state.get("coverage") != "adaptive":
         raise ValueError("Unexpected policy in the delivery receipt")
     # All scripted cases have a reproducer and at least one patch. A schema
     # fallback or broken script must not look like a measured failure to repair.
@@ -129,19 +142,24 @@ def _workbench(app, project, case, arm, live, *, provider=None, approval_policy=
     ]
     rounds = state.get("recovery", [])
     extra = {}
-    if arm in ("J", "K", "L", "M"):
+    if policy == "adaptive":
+        # Persist only the host's decision codes, never text from the project or model.
+        extra["adaptive"] = {k: state["adaptive"][k] for k in ("preference", "level", "reasons")}
+    if "challenge" in state:
         gate = state["challenge"]
         histories = [c["runs"] for c in gate["cases"]]
         if not live and gate["status"] not in ("skipped", "passed", "failed"):
             raise ValueError("Invalid scripted challenge")
         if not live and gate.get("reason") not in (None, "not_reached", "covered"):
             raise ValueError("Scripted challenge did not run as intended")
-        extra = {
-            "challenge_status": gate["status"],
-            "challenge_reason": gate.get("reason"),
-            "probe_runs": [[(r["attempt"], r["status"]) for r in runs] for runs in histories],
-        }
-        if arm in ("L", "M"):
+        extra.update(
+            {
+                "challenge_status": gate["status"],
+                "challenge_reason": gate.get("reason"),
+                "probe_runs": [[(r["attempt"], r["status"]) for r in runs] for runs in histories],
+            }
+        )
+        if "requirement_coverage" in state:
             extra["coverage"] = coverage_receipt(state)
     return {
         **extra,
@@ -182,7 +200,7 @@ def trial(
             target = project / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8", newline="\n")
-        app = Application(root / "state")
+        app = (_StrongApplication if arm == "strong" else Application)(root / "state")
         try:
             if live:
                 live.begin(identity)

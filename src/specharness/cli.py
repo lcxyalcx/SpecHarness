@@ -64,7 +64,13 @@ def _run_chat(argv):
         help="Repair policy for independent checks. F keeps the current retries, G detects "
         "stalls, H adds diagnosis, I adds replanning and approved checkpoint restoration. "
         "J and K add independent pre-delivery checks to F and I respectively. "
-        "L targets missing behaviors. M reuses sufficient low-risk evidence.",
+        "L targets missing behaviors. M reuses sufficient low-risk evidence. "
+        "adaptive selects verification depth from task risk, test evidence and --policy.",
+    )
+    parser.add_argument(
+        "--policy",
+        choices=("balanced", "cost", "quality"),
+        help="Chat routing and adaptive verification preference (default balanced).",
     )
     parser.add_argument(
         "--use-memory",
@@ -81,6 +87,8 @@ def _run_chat(argv):
     if not args.prompt.strip() or len(args.prompt) > 12000 or "\0" in args.prompt:
         parser.error("Enter a message between 1 and 12,000 characters.")
     payload = {}
+    if args.policy:
+        payload["policy"] = args.policy
     if args.project is not None:
         try:
             project = args.project.expanduser().resolve(strict=True)

@@ -148,6 +148,7 @@ async function serve(route) {
     await loc(".chat-pending").waitFor();
     assert.equal(sent[0].acceptance,true);
     assert.equal(sent[0].acceptance_mode,"auto");
+    assert.equal(sent[0].recovery_policy,"adaptive");
     assert.ok(await loc(mode).isDisabled());
     assert.ok(await loc(toggle).isDisabled());
     assert.match(await text(".chat-permission pre"),/Run the full suite/);
@@ -195,6 +196,7 @@ async function serve(route) {
     await loc(".chat-reply").waitFor();
     assert.equal(sent[1].acceptance,false);
     assert.equal(Object.hasOwn(sent[1],"acceptance_mode"),false);
+    assert.equal(Object.hasOwn(sent[1],"recovery_policy"),false);
     await click(".chat-new");
     await loc(".chat-bind:enabled").waitFor();
     assert.ok(await loc(toggle).isHidden());
@@ -202,6 +204,7 @@ async function serve(route) {
     await loc(".chat-reply").waitFor();
     assert.equal(Object.hasOwn(sent[2],"acceptance"),false);
     assert.equal(Object.hasOwn(sent[2],"acceptance_mode"),false);
+    assert.equal(Object.hasOwn(sent[2],"recovery_policy"),false);
     await click(".chat-outputs");
     assert.ok(await loc("[data-category=acceptance]").isHidden());
     await page.keyboard.press("Escape");

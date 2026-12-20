@@ -56,7 +56,7 @@ flowchart TD
 
 Open **Outputs → Checks** for [evidence by requirement](../assets/specharness-acceptance.png). In the [CSV example](../assets/specharness-scenarios.png), the initial checks missed the bug. A new counterexample reproduced it and passed after the second repair. The [recovery record](../assets/specharness-recovery.png) shows a regression and an approved checkpoint restore.
 
-Even a passing test suite can miss a branch. Choose L or M to inspect requirement coverage. Here, selectors with a file path worked, but a parameterized test name without a path exposed a bug.
+A passing test suite can miss a branch. **Adaptive checks** explains why it ran an extra probe or inspected requirement coverage. You can also choose L or M in the advanced settings. Here, selectors with a file path worked, but a parameterized test name without a path exposed a bug.
 
 ![A targeted example fails on the first edit and passes after the repair](../assets/specharness-coverage.png)
 
@@ -66,7 +66,8 @@ Inspect another [counterexample for cumulative vouchers](../assets/specharness-c
 
 [Paired evaluation](../assets/specharness-evaluation.png) compares outcomes on the same tasks. The [recorded model runs](../assets/specharness-measured.png) show an earlier read-only delegation study. The engineering study uses scripted model responses.
 
-- [Offline comparison on 50 engineering tasks](../benchmarks/specharness_live/recorded/engineering-v2/report.md) and [optional paid pilot](guide.md#engineering-pilot)
+- [Adaptive checks, four matched strategies and an optional live pilot](adaptive-study.md)
+- [Earlier coverage study on 50 engineering tasks](../benchmarks/specharness_live/recorded/engineering-v2/report.md)
 - [First-step routing](routing-ablation.md) and [failure recovery](recovery-study.md)
 - [Recorded delegation study](../benchmarks/specharness_live/recorded/2026-12-15/README.md)
 - [SpecAgent research](../README.SpecAgent.md)

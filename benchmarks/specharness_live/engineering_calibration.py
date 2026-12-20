@@ -96,7 +96,7 @@ def validate_coverage(row, *, script=None):
             or bool(gaps) != (reason == "gap")
             or bool(high and not gaps) != (reason == "high_risk")
             or reason == "fixed"
-            and row["arm"] != "L"
+            and row["arm"] not in ("L", "adaptive", "strong")
             or reason == "repairs"
             and not row["repairs"]
         ):
