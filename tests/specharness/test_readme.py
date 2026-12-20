@@ -16,6 +16,7 @@ def test_readme_demo_has_a_local_animation_and_reduced_motion_alternative():
         picture = text.split("<picture>", 1)[1].split("</picture>", 1)[0]
         assert 'media="(prefers-reduced-motion: reduce)"' in picture
         assert f'srcset="{folder}/specharness-replay.png"' in picture
+        assert (ROOT / folder / "specharness-replay.png").is_file()
         path = f"{folder}/specharness-demo.webp"
         assert f'src="{path}"' in picture
         data = (ROOT / path).read_bytes()
@@ -23,12 +24,24 @@ def test_readme_demo_has_a_local_animation_and_reduced_motion_alternative():
         assert b"ANIM" in data and data.count(b"ANMF") > 1
 
 
-def test_readmes_share_commands_and_link_to_local_screenshots():
+def test_readmes_share_quick_start_and_link_to_localized_tours():
     english = (ROOT / "README.md").read_text(encoding="utf-8")
     chinese = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
     commands = r"```sh\n(.*?)\n```"
-    assert re.findall(commands, english, re.S) == re.findall(commands, chinese, re.S)
-    for text, folder in ((english, "assets"), (chinese, "assets/zh-CN")):
+    blocks = re.findall(commands, english, re.S)
+    assert blocks == re.findall(commands, chinese, re.S)
+    assert len(blocks) == 1 and "uv run --locked specharness" in blocks[0]
+    for text, folder, tour in (
+        (english, "assets", "docs/tour.md"),
+        (chinese, "assets/zh-CN", "docs/tour.zh-CN.md"),
+    ):
+        assert f"]({tour})" in text
+        assert "![" not in text and text.count("<picture>") == 1
+        guide = (ROOT / tour).read_text(encoding="utf-8")
+        for base, body in ((ROOT, text), (ROOT / "docs", guide)):
+            for url in re.findall(r"\]\(([^)]+)\)", body):
+                if not url.startswith(("http:", "https:", "#")):
+                    assert (base / url.split("#")[0]).is_file(), url
         for view in (
             "workbench",
             "replay",
@@ -45,5 +58,5 @@ def test_readmes_share_commands_and_link_to_local_screenshots():
             "notes",
         ):
             path = f"{folder}/specharness-{view}.png"
-            assert f"]({path})" in text
+            assert f"](../{path})" in guide
             assert (ROOT / path).is_file()

@@ -290,3 +290,7 @@ specharness lab --live --rounds 1 --json
 默认在用户目录的 `.specharness` 保存端点配置及 SQLite 数据。用 `--data-dir` 可指定另一个目录，用 `--port` 可改变端口。服务仅监听本机回环地址。浏览器对话保存在本机，重新打开同一数据目录即可继续。网关步骤持久化模型选择、用量、分段状态以及简短的修复和接手原因。使用幂等键的请求另有受限的响应缓存。请按代码敏感级别管理本机数据目录。
 
 源码目录完成锁定依赖安装后，可运行 `uv run --offline --locked pytest -q` 验证测试套件，缺少可选依赖时会跳过相应测试。再运行 `uv run --offline --locked specharness lab --json` 核对脚本化评测。两者都无需配置模型密钥。
+
+## 测试与打包
+
+安装依赖后，在仓库根目录运行 `uv run --offline --locked pytest -q`。构建便携包时，在 Windows PowerShell 中执行 `.\packaging\windows\build.ps1`，在 macOS 或 Linux 中执行 `bash packaging/unix/build.sh`。默认输出目录为 `outputs/product/`。

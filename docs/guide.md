@@ -179,3 +179,9 @@ uv run --locked python benchmarks/specharness_live/run_delegation.py outputs/stu
 ```
 
 Further reading in Chinese covers the [workspace and gateway](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/specharness.md), [delegation study](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/delegation-study.md), [offline reports](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/study-report.md) and [coding study](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/coding-study.md).
+
+## Downloads and development
+
+[Release v0.3.1](https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.1) includes Windows, macOS and Linux archives. Use the source instructions above for the current interface.
+
+After setup, run `uv run --offline --locked pytest -q`. To build a portable archive, run `.\packaging\windows\build.ps1` in PowerShell or `bash packaging/unix/build.sh` on macOS or Linux. The default output directory is `outputs/product/`.
