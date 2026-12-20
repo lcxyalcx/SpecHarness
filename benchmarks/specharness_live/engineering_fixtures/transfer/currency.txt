@@ -1,0 +1,14 @@
+# File: src/specharness/compare.py
+# Symbol: _usd
+# Base: 7f20b7a6d335a85ecd27042233009f9273a66161
+# Fixed: af7ea3a2cf6befcf7d4c4aa235d23902f14ac3fb
+
+# --- Before ---
+def _usd(value):
+    return "—" if value is None else f"${value:.6g}"
+
+# --- After ---
+def _usd(value):
+    if value is None:
+        return "n/a"
+    return f"-${-value:.6g}" if value < 0 else f"${value:.6g}"

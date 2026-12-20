@@ -18,6 +18,7 @@ from specharness.app import Application, Handler, WorkbenchServer
         "test_tasks_ui.cjs",
         "test_recovery_ui.cjs",
         "test_challenge_ui.cjs",
+        "test_coverage_ui.cjs",
     ],
 )
 def test_acceptance_ui(tmp_path, monkeypatch, script):

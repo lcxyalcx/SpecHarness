@@ -1,0 +1,32 @@
+# File: src/specharness/segments.py
+# Symbol: _unified_hunk
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+import re
+
+InvalidStep = ValueError
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:[^\r\n]*)$")
+
+
+# --- After ---
+def _unified_hunk(lines):
+    head = _HUNK.fullmatch(lines[0].rstrip("\r\n")) if lines else None
+    if not head:
+        raise InvalidStep("invalid unified hunk header")
+    old, old_count, new, new_count = head.groups()
+    old_count = 1 if old_count is None else int(old_count)
+    new_count = 1 if new_count is None else int(new_count)
+    left = right = 0
+    if len(lines) < 2:
+        raise InvalidStep("empty unified hunk")
+    for line in lines[1:]:
+        if line.rstrip("\r\n") == "\\ No newline at end of file":
+            continue
+        if line[:1] not in {" ", "-", "+"}:
+            raise InvalidStep("invalid line in unified hunk")
+        left += line[0] in " -"
+        right += line[0] in " +"
+    if (left, right) != (old_count, new_count):
+        raise InvalidStep("unified hunk line counts do not match its header")
+    return int(old), old_count, int(new), new_count

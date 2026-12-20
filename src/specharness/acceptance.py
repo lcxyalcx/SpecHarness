@@ -6,9 +6,23 @@ from contextlib import nullcontext
 from itertools import chain, islice
 from pathlib import Path
 
-from . import acceptance_plan, challenge, diagnosis, independent_agent, native_chat, repair_progress
+from . import (
+    acceptance_plan,
+    challenge,
+    diagnosis,
+    independent_agent,
+    native_chat,
+    repair_progress,
+    requirement_coverage,
+)
 from .delivery import PYTEST_CONFIGS, Delivery, IndependentSuite, _snapshot, resolve_mode
-from .recovery import CHALLENGE_POLICIES, POLICIES, REPLAN_POLICIES, recovery_decision
+from .recovery import (
+    CHALLENGE_POLICIES,
+    COVERAGE_POLICIES,
+    POLICIES,
+    REPLAN_POLICIES,
+    recovery_decision,
+)
 
 MAX_REPAIRS = 2
 INCOMPLETE = "自动验收未完成，请查看各项验证依据。"
@@ -221,6 +235,12 @@ def _diagnostics(state, receipt, expected):
 def interrupt(state, reason):
     repairing = state["phase"] == "repairing"
     state["phase"] = "stopped" if reason == "stopped" else "incomplete"
+    if reason == "stopped":
+        # Also used for persisted turns interrupted by a service restart.
+        if gate := state.get("challenge"):
+            gate.update(status="unverified", reason="stopped")
+        for row in state.get("requirement_coverage", {}).get("behaviors", []):
+            row["status"] = "unverified"
     for item in state["items"]:
         if repairing or item["status"] == "pending":
             item.update(status="unverified", reason=reason)
@@ -264,11 +284,18 @@ def run(
     if coverage:
         state.update(coverage=coverage, strengthened=False)
     gate = challenge.Challenge(state) if recovery_policy in CHALLENGE_POLICIES else None
-    publish(state)
+    audit = requirement_coverage.Coverage(state) if recovery_policy in COVERAGE_POLICIES else None
     declined = False
     failed = False
     reply = []
     independent = None
+
+    def update():
+        if audit and independent:
+            audit.refresh(state, independent.scenarios)
+        publish(state)
+
+    update()
 
     def approve(description):
         nonlocal declined
@@ -288,7 +315,7 @@ def run(
     def recover(decision, edit, diagnostics, prior_changes, *, prior_diagnostics=None):
         """Decide whether the remaining repair is justified. Advice has no tools or vote."""
         if decision["progress"] == "regressed" and recovery_policy in REPLAN_POLICIES:
-            publish(state)
+            update()
             status = decision["restore"] = edit.restore(approve, stopped)
             if status != "restored":
                 if status != "declined":
@@ -301,7 +328,7 @@ def run(
             report.summary["suite_counts"] = None
             for item in state["items"]:
                 item.update(status="unverified", reason="stale")
-                for scenario in item.get("scenarios", []):
+                for scenario in independent.scenarios[item["id"]]:
                     scenario["after"] = None
             emit("tool", "已恢复较优的检查点，仍需重新验收。")
             if not report.start_check() or report.checkpoint != edit.before:
@@ -319,7 +346,7 @@ def run(
             state["handoff"] = "stalled"
             emit("error", "修复没有进展，请核对失败证据并补充样例。")
             return None
-        publish(state)
+        update()
         restored = decision.get("restore") == "restored"
         reference = prior_diagnostics if restored else diagnostics
         context = {
@@ -364,18 +391,48 @@ def run(
         record = gate.record
         if gate.suite is None:
             record.update(status="designing")
-            publish(state)
-            emit("tool", "独立验收 Agent 正在设计交付前反例。")
+            update()
             try:
+                targets = None
+                if audit:
+                    emit("tool", "正在分析需求覆盖与验证缺口。")
+                    targets, question = audit.plan(
+                        app, sid, stopped, prompt, state, independent.scenarios
+                    )
+                    if stopped.is_set():
+                        return None
+                    if not report.unchanged():
+                        state["integrity"] = "stale"
+                        return None
+                    if question:
+                        record.update(status="unverified", reason="ambiguous", question=question)
+                        return None
+                    update()
+                    if audit.record["decision"] == "reuse":
+                        if not all(r["status"] == "passed" for r in audit.record["behaviors"]):
+                            raise ValueError("Missing current evidence")
+                        record.update(status="skipped", reason="covered")
+                        return True
+                emit("tool", "独立验收 Agent 正在设计交付前反例。")
                 probes, question = challenge.design(
-                    app, sid, stopped, prompt, state["items"], independent.scenarios
+                    app,
+                    sid,
+                    stopped,
+                    prompt,
+                    state["items"],
+                    independent.scenarios,
+                    targets=targets,
                 )
                 if question:
+                    if audit:
+                        audit.record.update(decision="clarify", reason="ambiguous")
                     record.update(status="unverified", reason="ambiguous", question=question)
                     return None
                 gate.freeze(probes)
             except Exception:
                 # Never expose raw provider errors or fall back to an unchecked verdict.
+                if audit:
+                    audit.record.update(decision="clarify", reason="design_failed")
                 record.update(status="unverified", reason="design_failed")
                 return None
         if stopped.is_set():
@@ -384,7 +441,7 @@ def run(
             state["integrity"] = "stale"
             return None
         record.update(status="checking")
-        publish(state)
+        update()
         emit("tool", "正在运行交付前独立反例。")
         try:
             result = native_chat.run_tests(
@@ -414,7 +471,7 @@ def run(
             raise ValueError("已有测试文件发生变更，无法确认回归结果。")
         while True:
             state["phase"] = "baseline"
-            publish(state)
+            update()
             if not verify(before=True):
                 if declined:
                     emit("error", INCOMPLETE)
@@ -446,7 +503,7 @@ def run(
             # Only the independent designer receives the original green checks. No coding
             # step or previously approved implementation has run at this point.
             state["phase"] = "designing"
-            publish(state)
+            update()
             emit("tool", "未复现缺陷，独立验收 Agent 正在补充反例。")
             try:
                 additions = independent_agent.design(
@@ -493,7 +550,7 @@ def run(
                 state["requested_tests"].pop(item.get("target", item["test"]), None)
         else:
             state["phase"] = "designing"
-            publish(state)
+            update()
             emit("tool", "独立验收 Agent 正在设计用例。")
             tests = independent_agent.design(
                 app,
@@ -532,13 +589,14 @@ def run(
                 state.update(phase="repairing", repairs=attempt, suite=None)
                 report.summary["suite_counts"] = None
                 for item in state["items"]:
-                    for scenario in item.get("scenarios", []):
-                        scenario["after"] = None
+                    if independent:
+                        for scenario in independent.scenarios[item["id"]]:
+                            scenario["after"] = None
                     if item["status"] == "passed":
                         item.update(status="pending", reason=None)
             else:
                 state["phase"] = "implementing"
-            publish(state)
+            update()
             reply.clear()
             # A test run may have emitted logs or reports since the last check.
             # Only compare files across the coding step itself.
@@ -574,11 +632,11 @@ def run(
             state["phase"] = "checking"
             for item in state["items"]:
                 item.update(status="pending", reason=None)
-            publish(state)
+            update()
             if independent:
                 if not verify(before=False):
                     break
-                publish(state)
+                update()
             emit("tool", "正在运行验收测试 · " + state["runner"])
             receipt = native_chat.run_tests(
                 root, state["runner"], approve, stopped, app.settings.read(), collect_cases=True
@@ -657,4 +715,4 @@ def run(
         try:
             report.finish()
         finally:
-            publish(state)
+            update()

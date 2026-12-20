@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from specharness import acceptance, challenge, independent_agent, native_chat
+from specharness import acceptance, challenge, independent_agent, native_chat, requirement_coverage
 from specharness.app import Application
 from specharness.delivery import IndependentSuite
 
@@ -67,6 +67,7 @@ def run(tmp_path, monkeypatch):
         native=False,
         test_log=False,
         challenge=None,
+        mapping=None,
     ):
         path = root / "subject.py"
         path.write_text(initial)
@@ -82,10 +83,10 @@ def run(tmp_path, monkeypatch):
             schema = request["response_format"]["json_schema"]["name"]
             if schema == "acceptance_plan":
                 data = {"criteria": criteria}
-            elif schema == "delivery_challenge":
+            elif schema in ("delivery_challenge", "requirement_coverage"):
                 assert role == "strong" and "tools" not in request
                 log.advice.append((schema, role, request))
-                data = challenge
+                data = challenge if schema == "delivery_challenge" else mapping
             elif schema.startswith("recovery_"):
                 log.advice.append((schema, role, request))
                 if schema == invalid:
@@ -161,6 +162,173 @@ PROBE = dict(
 )
 EXTRA = {"tests": [PROBE], "question": ""}
 PARTIAL = FIX.replace("return n * 2", "return n if n == 10 else n * 2")
+
+LINK = dict(id="AC1", text="Double positive values", risk="low", examples=[1, 4, 5])
+ZERO_LINK = dict(LINK, text="Keep zero", examples=[2])
+NEGATIVE_LINK = dict(LINK, text="Reject negatives", examples=[3])
+GAP = dict(LINK, text="Double two-digit values", examples=[])
+MAPPED = dict(behaviors=[LINK, ZERO_LINK, NEGATIVE_LINK], question="")
+GAPPED = dict(behaviors=[*MAPPED["behaviors"], GAP], question="")
+TARGETED = dict(tests=[dict(PROBE, behavior="B4")], question="")
+
+
+@pytest.mark.parametrize("policy", ["L", "M"])
+def test_missing_behavior_requires_fresh_receipts_and_frozen_repair(run, policy):
+    log = run(policy=policy, mapping=GAPPED, challenge=TARGETED, edits=(PARTIAL, FIX))
+    state = log.report
+    assert state["phase"] == "complete"
+    plan = state["requirement_coverage"]
+    assert plan["decision"] == "challenge" and plan["reason"] == "gap"
+    assert plan["inputs"] == {"AC1": 5}
+    assert all(r["status"] == "passed" for r in plan["behaviors"])
+    first, *_, last = plan["behaviors"]
+    assert first["tests"] == ["test_ac1", "test_ac1_4", "test_ac1_5"]
+    assert last["tests"] == [] and last["targeted"] and last["behavior"] == "B4"
+    assert [event[0] for event in log.advice] == ["requirement_coverage", "delivery_challenge"]
+    mapping, probe = [json.loads(event[2]["messages"][1]["content"]) for event in log.advice]
+    assert set(mapping) == {"task", "criteria", "examples"}
+    assert probe == {**mapping, "targets": [dict(behavior="B4", id="AC1", text=GAP["text"])]}
+    (case,) = state["challenge"]["cases"]
+    assert [r["status"] for r in case["runs"]] == ["failed", "passed"]
+    assert case["behavior"] == "B4" and case["test"] == "test_probe1"
+    assert GAP["text"] not in log.tasks[0] and "test_probe1" in log.tasks[1]
+
+
+def test_only_m_can_reuse_and_only_with_sufficient_current_receipts(run):
+    m = run(policy="M", mapping=MAPPED)
+    assert m.report["phase"] == "complete"
+    assert m.report["requirement_coverage"]["decision"] == "reuse"
+    assert m.report["challenge"] == dict(status="skipped", reason="covered", cases=[])
+    assert [call[0] for call in m.advice] == ["requirement_coverage"]
+    probe = dict(tests=[dict(PROBE, behavior="B1")], question="")
+    for policy, edits, reason in (("L", (FIX,), "fixed"), ("M", (BUG, FIX), "repairs")):
+        log = run(policy=policy, mapping=MAPPED, challenge=probe, edits=edits)
+        assert log.report["phase"] == "complete"
+        assert log.report["requirement_coverage"]["reason"] == reason
+        assert log.report["challenge"]["status"] == "passed"
+
+
+def test_m_challenges_high_risk_even_when_linked(run):
+    mapping = dict(behaviors=[LINK, dict(ZERO_LINK, risk="high"), NEGATIVE_LINK], question="")
+    log = run(policy="M", mapping=mapping, challenge=dict(tests=[], question="Which domain?"))
+    assert log.report["phase"] == "incomplete"
+    assert log.report["challenge"]["question"] == "Which domain?"
+    assert json.loads(log.advice[-1][2]["messages"][1]["content"])["targets"] == [
+        dict(behavior="B2", id="AC1", text="Keep zero")
+    ]
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        dict(behaviors=[], question=""),
+        dict(behaviors=[LINK], question=""),
+        dict(behaviors=[*MAPPED["behaviors"], dict(GAP, id="AC2")], question=""),
+        dict(behaviors=[*MAPPED["behaviors"], LINK], question=""),
+        dict(behaviors=[dict(LINK, examples=[1, 2, 3, 4, 5, 6])], question=""),
+        dict(behaviors=[dict(LINK, examples=[1, 2, 3, 4, 5, 1])], question=""),
+        dict(behaviors=[dict(LINK, examples=[True, 2, 3, 4, 5])], question=""),
+        dict(behaviors=[dict(LINK, status="passed")], question=""),
+        dict(MAPPED, question="Unsure"),
+    ],
+)
+def test_m_never_reuses_invalid_maps(run, mapping):
+    log = run(policy="M", mapping=mapping)
+    assert log.report["phase"] == "incomplete"
+    assert log.report["challenge"]["reason"] == "design_failed" and len(log.advice) == 1
+
+
+@pytest.mark.parametrize("count", [0, 4])
+def test_ambiguous_or_overlimit_coverage_requests_clarification(run, count):
+    mapping = dict(behaviors=[], question="Which inputs?")
+    if count:
+        gaps = [dict(GAP, text=f"gap {i}") for i in range(count)]
+        mapping = dict(behaviors=[*MAPPED["behaviors"], *gaps], question="")
+    log = run(policy="L", mapping=mapping)
+    assert log.report["phase"] == "incomplete" and len(log.advice) == 1
+    assert log.report["requirement_coverage"]["decision"] == "clarify"
+    assert log.report["challenge"]["question"]
+
+
+def test_all_targets_must_be_covered_and_bound_to_the_right_probe(run):
+    for mapping, probes in (
+        (GAPPED, dict(tests=[dict(PROBE, behavior="B2")], question="")),
+        (dict(behaviors=[*GAPPED["behaviors"], dict(GAP, text="More")], question=""), TARGETED),
+    ):
+        state = run(policy="L", mapping=mapping, challenge=probes).report
+        assert state["phase"] == "incomplete" and state["challenge"]["reason"] == "design_failed"
+        assert state["requirement_coverage"]["behaviors"][-1]["status"] == "unverified"
+
+
+def test_coverage_is_per_criterion_and_duplicate_calls_are_sparse():
+    state = dict(repairs=0, recovery_policy="M")
+    one = dict(test="test_a", check_code=NORMAL["source"])
+    two = dict(test="test_b", check_code=ZERO["source"])
+    examples = {"AC1": [one, two], "AC2": [one, dict(one, test="test_c")]}
+    rows = [dict(LINK, examples=[1, 2]), dict(LINK, id="AC2", examples=[1, 2])]
+    with pytest.raises(ValueError):
+        requirement_coverage._map(rows[:1], examples)
+    behaviors = requirement_coverage._map(rows, examples)
+    counts = requirement_coverage._inputs(examples)
+    assert counts == {"AC1": 2, "AC2": 1}
+    assert requirement_coverage._reason(state, behaviors, counts, examples) == "sparse"
+
+
+def test_refused_recheck_drops_previous_target_verdict(run):
+    log = run(
+        policy="M",
+        mapping=GAPPED,
+        challenge=TARGETED,
+        edits=(PARTIAL, FIX),
+        approve=lambda i, _: i < 8,
+    )
+    assert log.report["phase"] == "incomplete" and log.report["challenge"]["status"] == "declined"
+    assert log.report["requirement_coverage"]["behaviors"][-1]["status"] == "unverified"
+
+
+def test_non_scenario_mode_clears_old_evidence_before_rechecking_an_edit(run):
+    case = {k: v for k, v in NORMAL.items() if k != "scenario"}
+    result = run(
+        policy="M",
+        mode="independent",
+        cases=[case],
+        mapping=dict(behaviors=[dict(LINK, examples=[1]), GAP], question=""),
+        challenge=dict(tests=[dict(PROBE, behavior="B2")], question=""),
+        edits=(PARTIAL, FIX),
+        approve=lambda i, _: i < 4,
+    ).report
+    assert result["phase"] == "incomplete" and result["repairs"] == 1
+    assert {b["status"] for b in result["requirement_coverage"]["behaviors"]} == {"unverified"}
+
+
+def test_restart_interrupts_requirement_evidence_and_its_probe():
+    state = {
+        "phase": "checking",
+        "items": [],
+        "challenge": {"status": "checking"},
+        "requirement_coverage": {"behaviors": [{"status": "passed"}, {"status": "pending"}]},
+    }
+    acceptance.interrupt(state, "stopped")
+    assert state["challenge"] == dict(status="unverified", reason="stopped")
+    assert {b["status"] for b in state["requirement_coverage"]["behaviors"]} == {"unverified"}
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "self.assertEqual(len(lookup(1)), 1)",
+        "self.assertEqual(lookup(value=1), [2])",
+        "unused = lookup(2)\nself.assertEqual(lookup(1), [2])",
+        "self.assertEqual(lookup(1).count(2), 1)",
+        "n = 1\nself.assertEqual(lookup(n), [2])",
+    ],
+)
+def test_wrappers_and_argument_spellings_do_not_manufacture_distinct_inputs(other):
+    first = "self.assertEqual(lookup(1), [2])"
+    rows = [{"check_code": "from api import lookup\n" + body} for body in (first, other)]
+    for row in rows:
+        independent_agent._validate_body(row["check_code"])
+    assert requirement_coverage._distinct_inputs(rows) == 1
 
 
 @pytest.mark.parametrize("policy", ["J", "K"])

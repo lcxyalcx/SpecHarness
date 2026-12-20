@@ -1,0 +1,71 @@
+# File: src/specharness/native_chat.py
+# Symbol: model_step
+# Base: 7f20b7a6d335a85ecd27042233009f9273a66161
+# Fixed: af7ea3a2cf6befcf7d4c4aa235d23902f14ac3fb
+
+import queue
+from contextlib import nullcontext
+
+
+class threading:
+    # Execute synchronously to make stop / track_step ordering deterministic.
+    class Thread:
+        def __init__(self, target, daemon):
+            self.start = target
+
+
+# --- Before ---
+def model_step(app, request, sid, stopped):
+    """Let the browser stop waiting while an in-flight upstream call finishes accounting."""
+    result = queue.Queue(maxsize=1)
+
+    def complete():
+        try:
+            if stopped.is_set():
+                result.put(None)
+                return
+            response, _ = app.step(request, sid)
+            result.put(response)
+        except Exception as exc:
+            result.put(exc)
+
+    threading.Thread(target=complete, daemon=True).start()
+    while not stopped.is_set():
+        try:
+            value = result.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        if isinstance(value, Exception):
+            raise value
+        return value
+    return None
+
+# --- After ---
+def model_step(app, request, sid, stopped):
+    """Let the browser stop waiting while an in-flight upstream call finishes accounting."""
+    result = queue.Queue(maxsize=1)
+
+    def complete():
+        try:
+            # Register before checking stop so an idle chat cannot miss a late request.
+            # Standalone lab trials have no chat history.
+            chats = getattr(app, "chats", None)
+            with chats.track_step(sid) if chats is not None else nullcontext():
+                if stopped.is_set():
+                    result.put(None)
+                    return
+                response, _ = app.step(request, sid)
+            result.put(response)
+        except Exception as exc:
+            result.put(exc)
+
+    threading.Thread(target=complete, daemon=True).start()
+    while not stopped.is_set():
+        try:
+            value = result.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        if isinstance(value, Exception):
+            raise value
+        return value
+    return None

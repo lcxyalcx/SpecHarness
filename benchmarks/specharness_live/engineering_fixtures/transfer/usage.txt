@@ -1,0 +1,8 @@
+# File: src/specharness/engine.py
+# Symbol: _usage
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+# --- After ---
+def _usage(usage, *keys):
+    return next((usage[k] for k in keys if type(usage.get(k)) is int and usage[k] >= 0), None)

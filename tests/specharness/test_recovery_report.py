@@ -283,10 +283,10 @@ def test_live_engineering_with_mock_http_and_individual_challenge_approval(
         [cid],
         arms=["F", "J"],
         live=adapter.HistoricalLive(config, "2"),
-        catalog=eng.CATALOG,
+        catalog=eng.LEGACY,
         trial_fn=eng.trial,
     )
-    assert result == report.summarize(folder, catalog=eng.CATALOG)
+    assert result == report.summarize(folder, catalog=eng.LEGACY)
     assert result["settled_usd"] > 0 and result["complete"] is not deny
     assert len(designs) == 1 and set(designs[0]) == {"task", "criteria", "examples"}
     assert not any(x in json.dumps(designs) for x, _ in case.hidden)
@@ -320,6 +320,56 @@ def test_engineering_report_rejects_stale_or_missing_proof(report):
     ]:
         with pytest.raises(ValueError):
             report._validate_probes({**row, **change})
+
+
+def test_live_coverage_pilot_uses_independent_context_and_settled_calls(
+    report, config, monkeypatch, tmp_path
+):
+    eng = importlib.import_module("run_engineering_study")
+    adapter = importlib.import_module("recovery_live")
+    cid = "wb-runner-selector"
+    case = eng.CASES[cid]
+    plans, targets = [], []
+
+    def send(url, *, content, **kwargs):
+        data = json.loads(content)
+        name = data.get("response_format", {}).get("json_schema", {}).get("name")
+        if name in {"requirement_coverage", "delivery_challenge"}:
+            assert "tools" not in data and len(data["messages"]) == 2
+            payload = json.loads(data["messages"][1]["content"])
+            assert not any(x in json.dumps(payload) for x, _ in case.hidden)
+            if name == "requirement_coverage":
+                assert set(payload) == {"task", "criteria", "examples"}
+                plans.append(payload)
+            elif "targets" in payload:
+                targets.append(payload["targets"])
+        response = eng._provider(case, eng._message)(data["model"].split("-")[-1], data)
+        return httpx.Response(200, json=response, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", send)
+    monkeypatch.setattr(adapter, "_interactive", lambda: True)
+    monkeypatch.setattr(adapter, "_review", lambda _: True)
+    folder = tmp_path / "pilot"
+    opts = [str(folder), "--live", "--cases", cid, "--config", str(config), "--budget-usd"]
+    assert eng.main([*opts, "2"]) == 0
+    result = report.summarize(folder, catalog=eng.CATALOG)
+    assert result["source"] == "live" and result["settled_usd"] > 0
+    assert result["arms"] == list("FKLM")
+    assert result["paired_trials"] == 4 and result["calibration"]["advice"] == "pilot_only"
+    assert result["groups"]["K"]["false_completions"] == 1
+    assert result["groups"]["M"]["coverage"]["passed_gaps"] == 2
+    assert len(plans) == len(targets) == 2
+    assert plans[0] == plans[1] and targets[0] == targets[1]
+    assert eng.main([str(tmp_path / "stopped"), *opts[1:], "0.000001"]) == 1
+    halted = report.summarize(tmp_path / "stopped", catalog=eng.CATALOG)
+    assert halted["stop_reason"] == "budget" and not halted["groups"]
+    assert halted["calibration"]["candidate"] is None
+    settings = json.loads(config.read_text(encoding="utf8"))
+    settings["strong"]["input_price"] = 0
+    config.write_text(json.dumps(settings), encoding="utf8")
+    with pytest.raises(ValueError):
+        eng.main([str(tmp_path / "no-price"), *opts[1:], "2"])
+    assert not (tmp_path / "no-price").exists()
 
 
 def test_repository_requires_terminal_and_individual_reviews(report, config, tmp_path, monkeypatch):

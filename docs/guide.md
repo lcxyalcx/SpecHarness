@@ -86,7 +86,11 @@ Only approve tests in a trusted environment. Each run can execute changed projec
 
 **Challenge a passing candidate.** Choose J for F with pre-delivery checks or K for I with those checks. In the CLI use `--checks auto --recovery K`. After the original checks pass, one additional large-model call proposes one to three novel examples. Review the expectations and approve the new script separately. Any remaining repairs must pass both the original tests and these same probes. An unclear expectation, refusal or missing receipt leaves the task incomplete. See the [engineering study](../benchmarks/specharness_live/recorded/engineering-v1/report.md).
 
-**Choose a recovery policy.** With independent checks, open **Recovery · F** or pass `--checks auto --recovery I` to `specharness run` with a project. F keeps the two attempts above. G stops when a repair stalls. H can use an independent diagnosis for the next attempt. I also requests a new plan and, if the edit caused a clear regression, can offer to restore the earlier file. Only a verified change to one existing Python file by the built-in tools is eligible. Read and approve the restore diff separately, then check the new result. Diagnosis and planning may send failure details and code changes to your configured provider and incur additional fees. See the [matched offline results](../benchmarks/specharness_live/recorded/recovery-study-v1/report.md).
+**Check requirement coverage.** Choose L or M in **Strategy · F** or add `--checks auto --recovery M` to a project command. Both include I’s recovery. Once the original tests pass, an independent large-model call maps up to 24 behaviors to the original examples. L requests a probe for every gap or one for the highest-risk behavior if all have evidence. M skips this second call and the new test run only when all behaviors are covered and low risk, each criterion has at least two test methods and two distinct inputs, and no repair was needed. An ambiguous expectation or more than three gaps blocks completion. Review the proposed assertions. A model can still miss or misinterpret a requirement.
+
+For the API, set `recovery_policy` to `L` or `M` with independent checks. Read `requirement_coverage.decision` and `reason` on the acceptance event. Expand `behaviors` to see each criterion ID, risk and supporting test names. Match the behavior ID to `challenge.cases[].behavior` for probe history. Only tests from the latest edit count. The [paired study](../benchmarks/specharness_live/recorded/engineering-v2/report.md) evaluates these choices on 50 functions.
+
+**Choose a recovery policy.** With independent checks, open **Strategy · F** or pass `--checks auto --recovery I` to `specharness run` with a project. F keeps the two attempts above. G stops when a repair stalls. H can use an independent diagnosis for the next attempt. I also requests a new plan and, if the edit caused a clear regression, can offer to restore the earlier file. Only a verified change to one existing Python file by the built-in tools is eligible. Read and approve the restore diff separately, then check the new result. Diagnosis and planning may send failure details and code changes to your configured provider and incur additional fees. See the [matched offline results](../benchmarks/specharness_live/recorded/recovery-study-v1/report.md).
 
 Open **Outputs → Checks** or expand the **Delivery report** in chat. Compare test IDs, assertions, failures and repair attempts. The report shows the mode used, project suite counts, elapsed time including approval waits, estimated cost, interventions and changed paths for this turn. Incomplete pricing or usage leaves cost unknown. The panel shows up to 12 matching project results per check per attempt, prioritizing failures. All instances count toward the verdict. A pass covers only the assertions exercised.
 
@@ -127,6 +131,25 @@ uv run --locked python benchmarks/specharness_live/run_coverage_study.py outputs
 
 The harness restricts edits and test syntax to these fixtures and simulates confirmations. Run it in an isolated environment. The ledger records reservations and usage. Missing usage or insufficient remaining budget stops the run. Incomplete pairs stay out of the paired metrics. [Study protocol and limits in Chinese](coverage-study.md)
 
+### Engineering pilot
+
+The [offline engineering report](../benchmarks/specharness_live/recorded/engineering-v2/report.md) compares F, K, L and M. The 50 Python tasks use isolated source excerpts. All start with a defect detected by at least one private check. Each task runs once per strategy in rotating order. Compare the same task and round across all selected strategies. Missing trials stay out of matched results, but their charges still count.
+
+**Optional paid pilot.** Use the model configuration described above. Run in a trusted isolated environment with a fresh output directory. Each edit, test, restore and external judge invocation needs interactive review. Tests execute local code. The provider receives prompts, project excerpts and tool results. The estimated budget is for the whole batch and may stop it early. The example uses six original tasks and six new tasks.
+
+```sh
+study=benchmarks/specharness_live/run_engineering_study.py
+uv run --locked python "$study" outputs/live-pilot --live \
+  --config "$SPECHARNESS_CONFIG" --budget-usd 3 --arms F K L M --rounds 1 \
+  --cases wb-runner-selector wb-read-pages wb-test-verdict tools-cache-provenance \
+    tools-schema-links tools-paired-cost transfer-schedule transfer-accounting \
+    transfer-queue transfer-selectors transfer-usage transfer-files
+```
+
+For all 50 tasks, use another output directory and replace the names after `--cases` with `$(uv run --locked python "$study" --list-cases)`. Select a budget of at most USD 30 and one to five rounds. The runner stops on missing usage, a refusal or insufficient budget. Read `report.md` and the itemized ledger together.
+
+Calibration first requires preserving each K delivery on the original 30 tasks. Among eligible strategies it favors more correct deliveries, fewer false claims, lower cost per delivery, fewer approvals and fewer challenges, then alphabetical order. The additional 20 tasks can disqualify that candidate. Only a complete live comparison can recommend a strategy for review. The tool never changes your settings. [Protocol and task provenance](engineering-study.md)
+
 ## Use a terminal or API client
 
 With the service running, open a second terminal in the repository root.
@@ -156,3 +179,9 @@ uv run --locked python benchmarks/specharness_live/run_delegation.py outputs/stu
 ```
 
 Further reading in Chinese covers the [workspace and gateway](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/specharness.md), [delegation study](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/delegation-study.md), [offline reports](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/study-report.md) and [coding study](https://github.com/lcxyalcx/SpecHarness/blob/main/docs/coding-study.md).
+
+## Downloads and development
+
+[Release v0.3.1](https://github.com/lcxyalcx/SpecHarness/releases/tag/v0.3.1) includes Windows, macOS and Linux archives. Use the source instructions above for the current interface.
+
+After setup, run `uv run --offline --locked pytest -q`. To build a portable archive, run `.\packaging\windows\build.ps1` in PowerShell or `bash packaging/unix/build.sh` on macOS or Linux. The default output directory is `outputs/product/`.

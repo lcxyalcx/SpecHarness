@@ -1,0 +1,65 @@
+# File: benchmarks/specharness_live/report_recovery_study.py
+# Symbol: _metrics
+# Base: 2c08d0a7a5423e1949bacf1a1fae5fc65a8fb954
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+import math
+
+ACTIONS = {"edit", "restore", "baseline", "independent", "suite"}
+
+def _passed(row):
+    return row["passed"]
+
+
+def _summary(rows):
+    return dict(effective_deliveries=sum(r["declared"] and _passed(r) for r in rows),
+                repairs=0, cost_usd=0, interventions={})
+
+
+# --- Before ---
+def _metrics(rows):
+    result = _summary(rows)
+    delivered, repairs = result["effective_deliveries"], result["repairs"]
+    result.update(
+        cost_per_effective_delivery_usd=result["cost_usd"] / delivered if delivered else None,
+        p95_elapsed_s=sorted(r["elapsed_s"] for r in rows)[math.ceil(0.95 * len(rows)) - 1],
+        action_count=sum(result["interventions"].values()),
+        actions={k: sum(r["actions"][k] for r in rows) for k in sorted(ACTIONS)},
+        calls=sum(len(r["calls"]) for r in rows),
+        handoffs=sum(r["handoff"] for r in rows),
+        incomplete=sum(not r["declared"] for r in rows),
+        blocked_trials=sum(r["blocked"] > 0 for r in rows),
+    )
+    for key in ("no_edit_repairs", "stalls", "diagnoses", "plans", "restores", "blocked"):
+        result[key] = sum(r[key] for r in rows)
+    result["no_edit_repair_rate"] = result["no_edit_repairs"] / repairs if repairs else None
+    return result
+
+# --- After ---
+def _metrics(rows):
+    result = _summary(rows)
+    delivered, repairs = result["effective_deliveries"], result["repairs"]
+    result.update(
+        cost_per_effective_delivery_usd=result["cost_usd"] / delivered if delivered else None,
+        p95_elapsed_s=sorted(r["elapsed_s"] for r in rows)[math.ceil(0.95 * len(rows)) - 1],
+        action_count=sum(result["interventions"].values()),
+        actions={k: sum(r["actions"][k] for r in rows) for k in sorted(ACTIONS)},
+        calls=sum(len(r["calls"]) for r in rows),
+        handoffs=sum(r["handoff"] for r in rows),
+        incomplete=sum(not r["declared"] for r in rows),
+        blocked_trials=sum(r["blocked"] > 0 for r in rows),
+    )
+    for key in ("no_edit_repairs", "stalls", "diagnoses", "plans", "restores", "blocked"):
+        result[key] = sum(r[key] for r in rows)
+    result["no_edit_repair_rate"] = result["no_edit_repairs"] / repairs if repairs else None
+    if "challenge_status" in rows[0]:
+        result["actions"]["challenge"] = sum(r["actions"].get("challenge", 0) for r in rows)
+        result["challenged"] = sum(bool(r["probe_runs"]) for r in rows)
+        caught = [
+            r
+            for r in rows
+            if any(status == "failed" for history in r["probe_runs"] for _, status in history)
+        ]
+        result["counterexamples"] = len(caught)
+        result["recovered_after_challenge"] = sum(r["declared"] and _passed(r) for r in caught)
+    return result

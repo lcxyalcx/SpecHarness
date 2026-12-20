@@ -59,7 +59,11 @@
     J:t("After the original checks pass, an independent agent looks for missed cases. Extra model calls may cost more. Any fixes share the two repair attempts.",
         "原有验收通过后，独立 Agent 会寻找遗漏的反例。额外调用可能增加费用。修复反例仍共用原有的两轮机会。"),
     K:t("Run the same pre-delivery checks as J. If a repair stalls, diagnose and try a new plan. Extra model calls may cost more. Restores require separate approval.",
-        "与 J 一样在交付前复验反例。若修复停滞，先独立诊断，再换方案。额外调用可能增加费用，恢复检查点需单独确认。")
+        "与 J 一样在交付前复验反例。若修复停滞，先独立诊断，再换方案。额外调用可能增加费用，恢复检查点需单独确认。"),
+    L:t("Map each behavior to tests. Always request new checks for gaps or key risks before delivery. Includes K’s repair strategy. Extra calls may cost more. Restores require approval.",
+        "逐项核对需求与用例，交付前始终针对缺口或重点风险补充反例。沿用 K 的修复策略。额外调用可能增加费用，恢复检查点需单独确认。"),
+    M:t("Use L’s checks unless every behavior has low risk and test evidence, each requirement has at least two distinct inputs and no repairs were needed. Extra calls may cost more. Restores require approval.",
+        "逐项核对需求覆盖。仅当所有行为均为低风险且有验证依据、每项需求至少覆盖两个不同输入且无需修复时，才省去额外反例。其余同 L。额外调用可能增加费用，恢复检查点需单独确认。")
   };
   const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",recovery:"F",request:null,sending:false,error:""});
   function draftFor(id) {
@@ -560,7 +564,7 @@
     const description=find("#recovery-help");
     if(description.textContent!==recoveryHelp[d.recovery])description.textContent=recoveryHelp[d.recovery];
     hint.parentElement.dataset.badge=showRecovery?d.recovery:"?";
-    const hintText=showRecovery?t("Recovery · ","失败恢复 · ")+d.recovery
+    const hintText=showRecovery?t("Strategy · ","验收策略 · ")+d.recovery
       :d.acceptance?t("Extra model calls","额外模型调用"):t("How checks work","验收说明");
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const bind=find(".chat-bind");

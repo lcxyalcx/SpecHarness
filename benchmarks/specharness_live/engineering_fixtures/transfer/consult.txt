@@ -1,0 +1,65 @@
+# File: src/specharness/diagnosis.py
+# Symbol: consult
+# Base: 2c08d0a7a5423e1949bacf1a1fae5fc65a8fb954
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+REPLAN_POLICIES = ("I", "K")
+
+
+def _consult(app, sid, stopped, name, payload):
+    return app(name, payload)
+
+
+# --- Before ---
+def consult(app, sid, stopped, emit, state, context):
+    """Never continue a paid chain on an invalid response or an interrupted call."""
+    advice = {}
+    for key, event, failure in (
+        ("diagnosis", "独立诊断 Agent 正在分析停滞原因。", "未能获得有效的独立诊断。"),
+        ("plan", "正在制定替代修复方案。", "未能获得有效的替代修复方案。"),
+    ):
+        if key == "plan" and state["recovery_policy"] != "I":
+            break
+        if stopped.is_set():
+            return None
+        emit("tool", event)
+        try:
+            result = _consult(app, sid, stopped, "recovery_" + key, {**context, **advice})
+        except Exception:
+            # Provider diagnostics can include the entire request. Keep them out of chat.
+            if not stopped.is_set():
+                state["recovery"][-1].update(advice)
+                state["handoff"] = key + "_failed"
+                emit("error", failure)
+            return None
+        if result is None or stopped.is_set():
+            return None
+        advice[key] = result
+    return advice
+
+# --- After ---
+def consult(app, sid, stopped, emit, state, context):
+    """Never continue a paid chain on an invalid response or an interrupted call."""
+    advice = {}
+    for key, event, failure in (
+        ("diagnosis", "独立诊断 Agent 正在分析停滞原因。", "未能获得有效的独立诊断。"),
+        ("plan", "正在制定替代修复方案。", "未能获得有效的替代修复方案。"),
+    ):
+        if key == "plan" and state["recovery_policy"] not in REPLAN_POLICIES:
+            break
+        if stopped.is_set():
+            return None
+        emit("tool", event)
+        try:
+            result = _consult(app, sid, stopped, "recovery_" + key, {**context, **advice})
+        except Exception:
+            # Provider diagnostics can include the entire request. Keep them out of chat.
+            if not stopped.is_set():
+                state["recovery"][-1].update(advice)
+                state["handoff"] = key + "_failed"
+                emit("error", failure)
+            return None
+        if result is None or stopped.is_set():
+            return None
+        advice[key] = result
+    return advice

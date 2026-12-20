@@ -2,7 +2,7 @@
 
 The default audit needs only the checkout. Pass --git to additionally compare the
 named functions against local Git objects, including the original PR #7 and #9
-branches (d71b149 and 5360c57). The audit never fetches missing history.
+branches (d71b149, 5360c57, a91f0b7 and 1f5c962). The audit never fetches missing history.
 
 The provenance claim covers the target function, not an entire checkout. Imports,
 adapters, stubs for external resources and helper code provide a fixed test context.
@@ -22,8 +22,9 @@ import tempfile
 from pathlib import Path
 from textwrap import dedent
 
-from coverage_live import child_environment
-from run_engineering_study import CASES
+from coverage_live import check_test, child_environment
+from delivery_cases import assertion
+from run_engineering_study import CASES, plan
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -85,8 +86,22 @@ def _replay(case, source, examples):
         return json.loads(result.stdout)
 
 
+def _additional_probes(case):
+    """K and L/M can use the same probe, but never reuse a hidden or initial input."""
+    rows = plan(case)
+    if {i for _, _, indices, _ in rows for i in indices} != {1, 2, 3}:
+        raise ValueError(f"Incomplete example map for {case.symbol}")
+    targets = [row for row in rows if not row[2]] or [max(rows, key=lambda row: row[1] == "high")]
+    probes = [row[3] for row in targets]
+    if len(probes) > 3 or None in probes or len(set(probes)) != len(probes):
+        raise ValueError(f"Invalid targeted probes for {case.symbol}")
+    for probe in probes:
+        check_test(assertion(probe))
+    return [probe for probe in probes if probe != case.probe]
+
+
 def audit_case(case, *, git=False):
-    vectors = [case.smoke, *case.checks, case.probe, *case.hidden]
+    vectors = [case.smoke, *case.checks, case.probe, *_additional_probes(case), *case.hidden]
     if len(case.checks) != 2 or len(case.hidden) < 2:
         raise ValueError("Missing coverage")
     if len({x for x, _ in vectors}) != len(vectors):
@@ -101,9 +116,11 @@ def audit_case(case, *, git=False):
         excerpt = _symbol(source, symbol)
         if git:
             _compare(revision, case, excerpt)
-    smoke, first = _replay(case, case.initial, vectors[:2])
+    smoke, first, *hidden = _replay(case, case.initial, [*vectors[:2], *case.hidden])
     if smoke != case.smoke[1] or first == case.checks[0][1]:
         raise ValueError(f"{case.symbol} needs a passing smoke test and failing first check")
+    if hidden == [expected for _, expected in case.hidden]:
+        raise ValueError(f"{case.symbol} hidden checks do not detect the initial bug")
     if _replay(case, case.reference, vectors) != [expected for _, expected in vectors]:
         raise ValueError(f"{case.symbol} reference failed")
     return len(vectors)
@@ -115,7 +132,8 @@ def main():
     args = parser.parse_args()
     total = sum(audit_case(case, git=args.git) for case in CASES.values())
     historical = sum(case.origin != "reconstruction" for case in CASES.values())
-    print(f"Verified {len(CASES)} reproductions and {total} reference results.")
+    hidden = sum(len(case.hidden) for case in CASES.values())
+    print(f"Verified {len(CASES)} reproductions and {total} reference results ({hidden} hidden).")
     if args.git:
         print(f"Matched {len(CASES)} reference functions and {historical} historical bases.")
 

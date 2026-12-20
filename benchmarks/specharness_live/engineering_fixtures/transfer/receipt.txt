@@ -1,0 +1,29 @@
+# File: src/specharness/test_receipts.py
+# Symbol: read_cases
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+import json
+
+
+# --- After ---
+def read_cases(path):
+    """Missing or partial runner output cannot establish a pass, even on exit zero."""
+    try:
+        cases = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(cases, list):
+        return None
+    for item in cases:
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"test", "status", "detail"}
+            or not isinstance(item["test"], str)
+            or not item["test"].strip()
+            or item["status"] not in ("passed", "failed", "skipped", "error")
+            or not isinstance(item["detail"], str)
+            or len(item["detail"]) > 500
+        ):
+            return None
+    return cases

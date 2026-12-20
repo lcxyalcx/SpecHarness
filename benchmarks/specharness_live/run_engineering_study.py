@@ -1,22 +1,83 @@
-"""Matched F/I/J/K trials on pinned SpecHarness and SpecAgent engineering tasks."""
+"""Matched F/K/L/M trials on 50 engineering tasks. Use --legacy for the 30-task F/I/J/K study."""
 
+import argparse
 import json
+from dataclasses import replace
 from difflib import SequenceMatcher
+from functools import partial
 
+import engineering_obligations
+import engineering_transfer
 import run_recovery_study as runner
 from delivery_cases import assertion
 from engineering_tools import CASES as TOOLS
 from engineering_workbench import CASES as WORKBENCH
 from recovery_live import HistoricalLive
-from report_recovery_study import ENGINEERING_SUITE, Catalog
+from report_recovery_study import COVERAGE_SUITE, ENGINEERING_SUITE, Catalog, _validate
 from run_delivery_ablation import DELIVERED, _tool
 from run_repo_recovery import _approve, _provider
 from scripted_recovery import _checks
 
 from specharness.acceptance_plan import MAX_TEXT
 
-CASES = WORKBENCH | TOOLS
-CATALOG = Catalog(CASES, {key: case.hidden for key, case in CASES.items()}, ENGINEERING_SUITE)
+_ORIGINAL = WORKBENCH | TOOLS
+_TRANSFER = engineering_transfer.CASES
+CASES = _ORIGINAL | _TRANSFER
+# Keep v1 byte-for-byte reproducible. Four of the original external panels
+# checked preservation only. Require the v2 judge to detect the initial bug too.
+_TRIGGERS = {
+    "tools-cache-provenance": (
+        "Qwen3.5-397B-A17B|openai_usage|measured|?",
+        "sglang_prefix_cache:measured:0",
+    ),
+    "transfer-progress": ('[{"z":"passed"},{"z":"error"}]', "regressed"),
+    "transfer-outcome": ("[5,0,null,false]", "empty"),
+    "transfer-receipt": ('[{"test":"  ","status":"passed","detail":""}]', "invalid"),
+}
+for _cid, _trigger in _TRIGGERS.items():
+    _case = CASES[_cid]
+    CASES[_cid] = replace(_case, hidden=(*_case.hidden, _trigger))
+_SYMBOLS = {(c.path, c.symbol) for c in _TRANSFER.values()}
+
+
+def plan(case):
+    """Look up a frozen rehearsal by public source identity, never by an outcome."""
+    source = (
+        engineering_transfer if (case.path, case.symbol) in _SYMBOLS else engineering_obligations
+    )
+    checks, preserved, *gaps = source.MAPS[case.symbol]
+    return [
+        (checks, "low", [1, 2], None if gaps else case.probe),
+        (preserved, "low", [3], None),
+        *(
+            (gap, "high", [], case.probe) if isinstance(gap, str) else (gap[0], "high", [], gap[1])
+            for gap in gaps
+        ),
+    ]
+
+
+LEGACY = Catalog(_ORIGINAL, {k: c.hidden for k, c in _ORIGINAL.items()}, ENGINEERING_SUITE)
+CATALOG = Catalog(
+    CASES,
+    {k: c.hidden for k, c in CASES.items()},
+    COVERAGE_SUITE,
+    transfer=frozenset(_TRANSFER),
+    scripts={k: plan(c) for k, c in CASES.items()},
+)
+
+
+def _targeted(behaviors, targets):
+    # The workbench selects the targets. The provider cannot silently substitute
+    # a more convenient behavior or read the arm, implementation or judge.
+    choices = {f"B{i}": entry for i, entry in enumerate(behaviors, 1)}
+    tests = []
+    for target in targets:
+        key = target["behavior"]
+        text, _, _, probe = choices[key]
+        if not probe or target["text"] != text or target["id"] != "AC1":
+            raise ValueError("Unexpected scripted coverage target")
+        tests.append(dict(id="AC1", behavior=key, source=assertion(probe), rationale=text))
+    return tests
 
 
 def _local_fix(case):
@@ -36,11 +97,19 @@ def _message(case, request):
         data = {"criteria": [text]}
     elif name == "independent_tests":
         data = {"tests": _checks(case, request)}
+    elif name == "requirement_coverage":
+        behaviors = [
+            dict(id="AC1", text=text, risk=risk, examples=examples)
+            for text, risk, examples, _ in plan(case)
+        ]
+        data = {"behaviors": behaviors, "question": ""}
     elif name == "delivery_challenge":
-        data = {
-            "tests": [{"id": "AC1", "source": assertion(case.probe), "rationale": case.hint}],
-            "question": "",
-        }
+        payload = json.loads(next(m["content"] for m in request["messages"] if m["role"] == "user"))
+        if "targets" in payload:
+            tests = _targeted(plan(case), payload["targets"])
+        else:
+            tests = [{"id": "AC1", "source": assertion(case.probe), "rationale": case.hint}]
+        data = {"tests": tests, "question": ""}
     elif name == "recovery_diagnosis":
         data = dict(
             cause="The proposed edit implements only part of the contract.",
@@ -72,19 +141,36 @@ def _message(case, request):
     return {"role": "assistant", "content": json.dumps(data)}
 
 
-def trial(cid, arm, number=1, live=None):
+def trial(cid, arm, number=1, live=None, *, catalog=CATALOG):
     options = (
         {}
         if live
         else {
-            "provider": _provider(CASES[cid], _message),
+            "provider": _provider(replace(catalog.cases[cid], hidden=()), _message),
             "approval_policy": _approve,
         }
     )
-    return runner.trial(cid, arm, number, live, catalog=CATALOG, **options)
+    row = runner.trial(cid, arm, number, live, catalog=catalog, **options)
+    if row is not None and not live:
+        # A malformed scripted reply or stale receipt must stop a rehearsal
+        # immediately, not surface as a legitimate failure after all 200 trials.
+        _validate(row, runner.manifest([cid], catalog.arms, number, catalog=catalog), catalog)
+    return row
+
+
+def main(argv=None):
+    switch = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    switch.add_argument("--legacy", action="store_true")
+    selection, remaining = switch.parse_known_args(argv)
+    catalog = LEGACY if selection.legacy else CATALOG
+    return runner.main(
+        remaining,
+        catalog=catalog,
+        trial_fn=partial(trial, catalog=catalog),
+        live_cls=HistoricalLive,
+        description=__doc__,
+    )
 
 
 if __name__ == "__main__":
-    raise SystemExit(
-        runner.main(catalog=CATALOG, trial_fn=trial, live_cls=HistoricalLive, description=__doc__)
-    )
+    raise SystemExit(main())
