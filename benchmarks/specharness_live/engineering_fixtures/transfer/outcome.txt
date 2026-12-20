@@ -1,0 +1,29 @@
+# File: src/specharness/native_chat.py
+# Symbol: _test_outcome
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+# --- After ---
+def _test_outcome(runner, code, output, ran, passed, skipped, *, failures=False):
+    if ran == 0 and code in (0, 5):
+        outcome, label = "empty", "未发现可执行测试，验证未完成。"
+    elif code != 0 or failures:
+        outcome, label = "failed", "测试运行失败，验证未完成。"
+    elif passed is None:
+        outcome, label = "unconfirmed", "无法确认执行过通过的用例，验证未完成。"
+    elif passed == 0:
+        outcome, label = "no_pass", "没有实际通过的测试用例，验证未完成。"
+    else:
+        outcome, label = "passed", f"通过 {passed} 个测试用例。"
+    if skipped:
+        label += f" 跳过 {skipped} 个用例。"
+    return {
+        "runner": runner,
+        "exit_code": code,
+        "ok": outcome == "passed",
+        "outcome": outcome,
+        "tests_run": ran,
+        "tests_passed": passed,
+        "skipped": skipped,
+        "output": f"测试退出码 {code}\n{label}\n{output}",
+    }

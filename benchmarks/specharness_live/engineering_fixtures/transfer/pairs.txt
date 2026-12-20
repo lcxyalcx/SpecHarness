@@ -1,0 +1,36 @@
+# File: src/specharness/compare.py
+# Symbol: _paired_outcomes
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+PAIR_OUTCOMES = {
+    ("success", "failed"): "arm_only_success",
+    ("failed", "success"): "strong_only_success",
+    ("success", "success"): "both_success",
+    ("failed", "failed"): "both_failed",
+}
+
+
+def _ratio(a, b):
+    return a / b if b else None
+
+
+# --- After ---
+def _paired_outcomes(pairs, case_count):
+    by_outcome = {outcome: [] for outcome in PAIR_OUTCOMES.values()}
+    for case_id, row, strong in pairs:
+        by_outcome[PAIR_OUTCOMES[row["status"], strong["status"]]].append(case_id)
+    counts = {outcome: len(ids) for outcome, ids in by_outcome.items()}
+    wins = counts["arm_only_success"]
+    losses = counts["strong_only_success"]
+    both = counts["both_success"]
+    return {
+        "success_case_ids": [case_id for case_id, _, _ in pairs],
+        "success_pairs": len(pairs),
+        "arm_success_rate": _ratio(wins + both, len(pairs)),
+        "strong_success_rate": _ratio(losses + both, len(pairs)),
+        "success_rate_delta": _ratio(wins - losses, len(pairs)),
+        "success_rate_preserved": wins >= losses if len(pairs) == case_count else None,
+        "outcome_counts": counts,
+        "outcome_case_ids": by_outcome,
+    }

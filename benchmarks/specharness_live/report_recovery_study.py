@@ -8,6 +8,12 @@ from dataclasses import asdict, dataclass
 from itertools import combinations
 from pathlib import Path
 
+from engineering_calibration import (
+    calibrate,
+    calibration_lines,
+    coverage_metrics,
+    validate_coverage,
+)
 from recovery_cases import ARMS, CASES, HIDDEN
 from recovery_live import MAX_CALLS
 from report_coverage_study import _account, _amount, _key, _read
@@ -16,6 +22,8 @@ from report_delivery_ablation import PRICES, _count, _measure, _passed, _ratio, 
 SUITE = "recovery-study-v1"
 REPOSITORY_SUITE = "recovery-repo-v1"
 ENGINEERING_SUITE = "engineering-v1"
+COVERAGE_SUITE = "engineering-v2"
+ENGINEERING_SUITES = {ENGINEERING_SUITE, COVERAGE_SUITE}
 ACTIONS = {"edit", "restore", "baseline", "independent", "suite"}
 
 
@@ -26,9 +34,13 @@ class Catalog:
     cases: dict
     hidden: dict
     suite: str = REPOSITORY_SUITE
+    transfer: frozenset = frozenset()
+    scripts: dict | None = None
 
     @property
     def arms(self):
+        if self.suite == COVERAGE_SUITE:
+            return ("F", "K", "L", "M")
         return ("F", "I", "J", "K") if self.suite == ENGINEERING_SUITE else ARMS
 
 
@@ -59,6 +71,8 @@ def schedule(cases, arms, rounds, *, catalog=None):
 def _fingerprint(cid, catalog):
     case = catalog.cases[cid]
     inputs = [asdict(case), case.prompt, case.files, catalog.hidden[cid]]
+    if catalog.suite == COVERAGE_SUITE:
+        inputs.extend([catalog.scripts[cid], cid in catalog.transfer])
     data = json.dumps(inputs, sort_keys=True, allow_nan=False)
     return hashlib.sha256(data.encode()).hexdigest()
 
@@ -66,7 +80,11 @@ def _fingerprint(cid, catalog):
 def manifest(cases, arms, rounds, live=None, *, catalog=None):
     catalog = catalog or SYNTHETIC
     cases, arms = list(cases), list(arms)
+    split = {}
+    if catalog.suite == COVERAGE_SUITE:
+        split["transfer_cases"] = [c for c in cases if c in catalog.transfer]
     return {
+        **split,
         "suite": catalog.suite,
         "source": "live" if live else "scripted",
         "arms": arms,
@@ -89,9 +107,14 @@ def manifest(cases, arms, rounds, live=None, *, catalog=None):
 def _validate_probes(row):
     status, runs = row["challenge_status"], row["probe_runs"]
     actions = _count(row["actions"].get("challenge", 0))
+    reused = row.get("coverage", {}).get("decision") == "reuse" and status == "skipped"
     if (
         status not in ("skipped", "unverified", "declined", "passed", "failed")
-        or row["declared"] != (status == "passed")
+        or row["declared"] != (status == "passed" or reused)
+        or status in ("passed", "failed")
+        and row.get("challenge_reason") is not None
+        or status == "skipped"
+        and row.get("challenge_reason") not in ("covered", "not_reached")
         or not isinstance(runs, list)
         or len(runs) > 3
         or status == "skipped"
@@ -122,8 +145,12 @@ def _validate(row, plan, catalog):
     _measure(row["elapsed_s"])
     _measure(row["judge_s"])
     actions, events = row["actions"], row["interventions"]
-    engineering = catalog.suite == ENGINEERING_SUITE
-    probes = engineering and arm in ("J", "K")
+    probes = catalog.suite in ENGINEERING_SUITES and arm in ("J", "K", "L", "M")
+    if catalog.suite == COVERAGE_SUITE and arm in ("L", "M"):
+        script = catalog.scripts[cid] if plan["source"] == "scripted" else None
+        validate_coverage(row, script=script)
+    elif "coverage" in row or row.get("challenge_reason") == "covered":
+        raise ValueError("Unexpected coverage receipt")
     if probes:
         _validate_probes(row)
     elif any(key in row for key in ("challenge_status", "probe_runs", "challenge_reason")):
@@ -142,9 +169,9 @@ def _validate(row, plan, catalog):
         or row["handoff"]
         and row["declared"]
         or _count(row["diagnoses"])
-        and arm not in ("H", "I", "K")
+        and arm not in ("H", "I", "K", "L", "M")
         or (_count(row["plans"]) or _count(row["restores"]))
-        and arm not in ("I", "K")
+        and arm not in ("I", "K", "L", "M")
         or _count(row["restores"]) > actions["restore"]
         or set(actions)
         != (ACTIONS | {"challenge"} if probes and "challenge" in actions else ACTIONS)
@@ -199,6 +226,8 @@ def _metrics(rows):
         ]
         result["counterexamples"] = len(caught)
         result["recovered_after_challenge"] = sum(r["declared"] and _passed(r) for r in caught)
+    if "coverage" in rows[0]:
+        result["coverage"] = coverage_metrics(rows)
     return result
 
 
@@ -252,14 +281,14 @@ def summarize(folder, *, catalog=None):
     aligned = {a: [index[n, c, a] for n, c in pairs] for a in arms} if pairs else {}
     groups = {a: _metrics(items) for a, items in aligned.items()}
     extra = {}
-    if catalog.suite == ENGINEERING_SUITE:
+    if catalog.suite in ENGINEERING_SUITES:
         cohorts = {}
-        for cohort, reconstructed in (("history", False), ("reconstruction", True)):
-            tasks = [
-                cid
-                for cid in cases
-                if (catalog.cases[cid].origin == "reconstruction") == reconstructed
-            ]
+        reconstructed = {c for c in cases if catalog.cases[c].origin == "reconstruction"}
+        partitions = {"history": set(cases) - reconstructed, "reconstruction": reconstructed}
+        if catalog.suite == COVERAGE_SUITE:
+            partitions.update(original=set(cases) - catalog.transfer, transfer=catalog.transfer)
+        for cohort, members in partitions.items():
+            tasks = [cid for cid in cases if cid in members]
             cohort_rows = {
                 a: [r for r in items if r["case"] in tasks] for a, items in aligned.items()
             }
@@ -268,6 +297,14 @@ def summarize(folder, *, catalog=None):
                 "groups": {a: _metrics(items) for a, items in cohort_rows.items() if items},
             }
         extra.update(cohorts=cohorts)
+        if catalog.suite == COVERAGE_SUITE:
+            extra["arms"] = arms
+            extra["calibration"] = calibrate(
+                cohorts,
+                aligned,
+                source=plan["source"],
+                full=not plan["stop_reason"] and set(cases) == catalog.cases.keys(),
+            )
     return {
         **extra,
         "suite": plan["suite"],
@@ -299,8 +336,9 @@ def summarize(folder, *, catalog=None):
 
 
 def markdown(report):
-    engineering = report["suite"] == ENGINEERING_SUITE
-    replay = report["suite"] in (REPOSITORY_SUITE, ENGINEERING_SUITE)
+    engineering = report["suite"] in ENGINEERING_SUITES
+    coverage = report["suite"] == COVERAGE_SUITE
+    replay = report["suite"] == REPOSITORY_SUITE or engineering
     scripted = report["source"] == "scripted"
     subject = "historical repository excerpts" if replay else "restricted synthetic projects"
     if engineering:
@@ -318,13 +356,19 @@ def markdown(report):
         else "Test and edit approvals are simulated."
     )
     lines = [
-        "# Engineering tasks · F / I / J / K" if engineering else "# Paired recovery study",
+        "# Engineering tasks · " + " / ".join(report.get("arms", "FIJK"))
+        if engineering
+        else "# Paired recovery study",
         "",
         "> " + warning,
         "",
         (
-            "F uses adaptive independent checks. I adds stall detection, diagnosis, replanning "
-            "and approved restores. J and K add a pre-delivery challenge to F and I respectively."
+            "F uses adaptive independent checks. K adds recovery and an independent challenge. "
+            "L directs that challenge to requirement gaps. M may reuse low-risk evidence."
+            if coverage
+            else "F uses adaptive independent checks. I adds stall detection, diagnosis, "
+            "replanning and approved restores. J and K add a pre-delivery challenge to F and I "
+            "respectively."
             if engineering
             else "F uses multi-scenario checks with one optional expansion. "
             "G detects stalled repairs. H adds an independent diagnosis. "
@@ -356,7 +400,9 @@ def markdown(report):
             "",
             "No-edit repairs use file comparisons in every arm. Stalls count detected events. "
             + (
-                "F and J have no stall detector."
+                "F has no stall detector."
+                if coverage
+                else "F and J have no stall detector."
                 if engineering
                 else "F has no stall detector, so its zero does not establish progress."
             ),
@@ -417,6 +463,8 @@ def markdown(report):
                 f"{s.get('recovered_after_challenge', '—')} | {s['withheld_passes']} | "
                 f"{cohorts[0]} | {cohorts[1]} |"
             )
+    if coverage:
+        lines.extend(calibration_lines(report))
     lines.extend(
         [
             "",
@@ -465,10 +513,10 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     folder = parser.parse_args().folder
     plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
-    if plan["suite"] == ENGINEERING_SUITE:
-        from run_engineering_study import CATALOG
+    if plan["suite"] in ENGINEERING_SUITES:
+        from run_engineering_study import CATALOG, LEGACY
 
-        write_report(folder, catalog=CATALOG)
+        write_report(folder, catalog=LEGACY if plan["suite"] == ENGINEERING_SUITE else CATALOG)
     elif plan["suite"] == REPOSITORY_SUITE:
         from run_repo_recovery import CATALOG
 

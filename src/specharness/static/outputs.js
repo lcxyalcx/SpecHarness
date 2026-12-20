@@ -73,7 +73,7 @@
   // Earlier runs remain visible even when a later edit invalidates their verdict.
   function challengeRecord(data,finished) {
     const c=data.challenge;
-    if(!c && !["J","K"].includes(data.recovery_policy))return null;
+    if(!c && !["J","K","L","M"].includes(data.recovery_policy))return null;
     const stale=c?.reason==="stale" || !!data.integrity || data.recovery?.at(-1)?.restore==="restored";
     const cases=(Array.isArray(c?.cases)?c.cases:[]).map(probe=>{
       const runs=(Array.isArray(probe?.runs)?probe.runs:[]).filter(Boolean).map(r=>{
@@ -86,7 +86,7 @@
         data.items?.some(item=>item.id===probe.id);
       const status=current?last.status:finished?"unverified":"pending";
       const fixed=status==="passed" && runs.some(r=>r.status==="failed");
-      return {id:probe?.id,rationale:probe?.rationale,test:probe?.test,source:probe?.source,runs,status,fixed};
+      return {id:probe?.id,behavior:probe?.behavior,rationale:probe?.rationale,test:probe?.test,source:probe?.source,runs,status,fixed};
     });
     const passed=cases.filter(p=>p.status==="passed").length;
     const fixed=cases.filter(p=>p.fixed).length;
@@ -99,16 +99,87 @@
     }
     const tone=["pending","designing","checking"].includes(status)?"pending":resultState(status);
     const count=cases.length?t(`${passed}/${cases.length} passed`,`通过 ${passed}/${cases.length}`):"";
-    const label=Object.hasOwn(finalStages,status)?finalStages[status]:states[tone];
+    const label=status==="skipped" && reason==="covered"?states.skipped:
+      Object.hasOwn(finalStages,status)?finalStages[status]:states[tone];
     const summary=[finalChecks,status==="passed"?"":label,count].filter(Boolean).join(" · ");
     const change=fixed?t(`${fixed} previously failing ${fixed===1?"case now passes":"cases now pass"}.`,
       `${fixed} 个反例曾经失败，修复后已通过。`):"";
-    const message=reason==="ambiguous" && c?.question ? c.question
+    const message=reason==="ambiguous" && c?.question ? (data.requirement_coverage?.reason==="limit"?systemText(c.question):c.question)
       :Object.hasOwn(finalReasons,reason)?finalReasons[reason]:"";
     const text=[summary,change,message,...cases.flatMap(p=>[
-      p.id+" · "+states[p.status],p.rationale,p.test,p.source,...p.runs.flatMap(r=>[r.label,r.detail])
+      [p.id,p.behavior,states[p.status]].filter(Boolean).join(" · "),p.rationale,p.test,p.source,...p.runs.flatMap(r=>[r.label,r.detail])
     ])].filter(Boolean).join("\n");
     return {status,tone,label,count,change,message,cases,text};
+  }
+  const coverageTitle=t("Requirement coverage","需求覆盖");
+  const coverageReasons={
+    gap:t("The original tests missed part of the request.","原有测试遗漏了部分需求。"),
+    high_risk:t("High-risk behavior needs a second check.","高风险行为需要独立复验。"),
+    repairs:t("A repair changed the code. Check for regressions.","修复后需要复验，排查回归问题。"),
+    sparse:t("Too few distinct examples support the original checks.","原有用例覆盖的不同输入不足。"),
+    fixed:t("This strategy always requests a new counterexample.","当前策略要求始终补充独立反例。"),
+    covered:t("Low risk, no repairs and at least two distinct inputs per requirement.",
+      "所有行为均为低风险，未经历修复，每项需求至少覆盖两个不同输入。"),
+    design_failed:t("The agent could not establish a valid coverage plan.","未能生成有效的需求覆盖方案。")
+  };
+  function originalProof(item,index,test,attempt){
+    const scenario=item?.scenarios[index-1];
+    const single=item && !item.scenarios.length && index===1;
+    const linked=Number.isInteger(index) && !!test && (single?item.method===test:scenario?.test===test);
+    if(!linked)return {test,runs:[],valid:false};
+    const runs=single?item.evidence.filter(e=>e.independent && e.test?.split(".").at(-1)===test):scenario.runs;
+    const source=single?item.check_code:scenario.code;
+    const current=runs.at(-1);
+    return {test,source,runs,valid:!!source && current?.index===attempt && current.status==="passed"};
+  }
+  // A model proposes links. Only current host receipts can substantiate them.
+  function coverageRecord(data,items,challenge,finished){
+    if(!["L","M"].includes(data.recovery_policy))return null;
+    const {decision,reason,behaviors,inputs}=data.requirement_coverage || {};
+    const stale=!!data.integrity || data.recovery?.at(-1)?.restore==="restored" || data.challenge?.reason==="stale" || data.phase==="stopped";
+    const rows=(Array.isArray(behaviors)?behaviors:[]).filter(Boolean).map(row=>{
+      const {id,behavior,text,risk,targeted}=row;
+      const item=items.find(i=>i.id===id);
+      const examples=Array.isArray(row.examples)?row.examples:[];
+      const names=Array.isArray(row.tests)?row.tests:[];
+      const tests=names.map((test,i)=>originalProof(item,examples[i],test,data.repairs || 0));
+      const probes=challenge.cases.filter(p=>p.id===id && p.behavior===behavior);
+      const valid=item && behavior && text && ["low","high"].includes(risk) &&
+        examples.length===tests.length && new Set(names).size===tests.length && tests.every(test=>test.valid) &&
+        (tests.length || probes.length) && targeted===!!probes.length && probes.length<=1 && probes.every(p=>p.status==="passed");
+      let status=resultState(row.status);
+      if((status==="passed" && !valid) || (finished && status==="pending") || stale)status="unverified";
+      const fixed=status==="passed" && probes.some(p=>p.fixed);
+      const priority=risk==="high"?t("High risk","高风险"):risk==="low"?t("Low risk","低风险"):t("Unknown risk","风险未知");
+      const basis=!tests.length?t("Original gap","原有缺口"):t("Original tests","原有用例");
+      const extra=targeted?t("Targeted check","定向反例"):"";
+      return {id,behavior,text,risk,priority,basis,extra,status,fixed,tests,probes};
+    });
+    const passed=rows.filter(r=>r.status==="passed").length;
+    const mapped=rows.length && new Set(rows.map(r=>r.behavior)).size===rows.length && items.every(item=>{
+      const methods=new Set(rows.filter(r=>r.id===item.id).flatMap(r=>r.tests.map(test=>test.test)));
+      return methods.size===(item.scenarios.length || 1);
+    });
+    const linked=challenge.cases.every(p=>rows.some(r=>r.probes.includes(p)));
+    const reuse=mapped && passed===rows.length && decision==="reuse" && reason==="covered" && data.recovery_policy==="M" &&
+      challenge.status==="skipped" && data.challenge?.reason==="covered" && !challenge.cases.length && !data.repairs &&
+      rows.every(r=>r.risk==="low") && items.every(({id,scenarios})=>Number.isInteger(inputs?.[id]) &&
+        inputs[id]>=2 && scenarios.length>=2);
+    const checked=decision==="challenge" && ["gap","high_risk","repairs","sparse","fixed"].includes(reason) &&
+      linked && challenge.status==="passed";
+    const complete=reuse || (mapped && passed===rows.length && checked);
+    const tone=complete?"passed":rows.some(r=>r.status==="failed")?"failed":finished?"unverified":"pending";
+    const count=rows.length?t(`${passed}/${rows.length} ${rows.length===1?"behavior":"behaviors"} verified`,`已验证 ${passed}/${rows.length} 项行为`):states[tone];
+    const action=decision==="challenge"?t("Targeted checks","定向复验"):decision==="clarify"?t("Needs clarification","需要澄清")
+      :reuse?t("Reused original tests","复用原有用例"):finished?states.unverified
+      :challenge.status==="pending"?finalStages.pending:t("Analyzing coverage","分析覆盖情况");
+    const why=Object.hasOwn(coverageReasons,reason) && (reason!=="covered" || reuse)?coverageReasons[reason]:"";
+    const missing=finished && !complete && ["skipped","passed"].includes(challenge.status);
+    const message=challenge.message || (missing?finalReasons.invalid_receipt:"");
+    const text=[coverageTitle,count,action,why,!challenge.message && message,...rows.map(r=>
+      [r.id,r.behavior,r.text,r.priority,r.basis,r.extra,states[r.status],...r.tests.map(test=>test.test),
+        ...r.probes.map(p=>p.test)].filter(Boolean).join(" · "))].filter(Boolean).join("\n");
+    return {rows,count,tone,action,why,message,text,complete,linked};
   }
   const causes={
     assertion:t("Assertion failed","断言失败"), regression:t("Regression","出现回归"),
@@ -219,8 +290,10 @@
     const target=name?t(`Expected test · ${name}`,`预期测试 · ${name}`):"";
     const test=independent && item.test && !scenarios.length?t(`Independent test · ${item.test}`,`独立用例 · ${item.test}`):"";
     const count=scenarios.length?t(`${scenarios.length} ${scenarios.length===1?"scenario":"scenarios"}`,`${scenarios.length} 个场景`):"";
-    return {...item,status,reason,evidence:evidence.filter(e=>!linked.has(e)),scenarios,target,test,
-      check_code:scenarios.length?"":item.check_code,description:[kind,reproduction,count].filter(Boolean).join(" · ")};
+    const inputs=data.requirement_coverage?.inputs?.[item.id];
+    const distinct=Number.isInteger(inputs)?t(`${inputs} distinct ${inputs===1?"input":"inputs"}`,`${inputs} 个不同输入`):"";
+    return {...item,status,reason,evidence:evidence.filter(e=>!linked.has(e)),scenarios,target,test,method:item.test,
+      check_code:scenarios.length?"":item.check_code,description:[kind,reproduction,count,distinct].filter(Boolean).join(" · ")};
   }
 
   function deliveryRecord(delivery) {
@@ -271,6 +344,7 @@
     let phase=Object.hasOwn(phases,data.phase)?data.phase:"incomplete";
     const finished=["complete","incomplete","stopped"].includes(phase);
     const challenge=challengeRecord(data,finished);
+    const coverage=coverageRecord(data,items,challenge,finished);
     const passed=items.filter(item=>item.status==="passed").length;
     const warnings=[];
     if(data.truncated)warnings.push(t("Only eight checks fit in one turn. Send the remaining requirements separately.","单次最多验收 8 项，请拆分剩余要求。"));
@@ -281,8 +355,8 @@
     }
     // A project-wide failure can coexist with green results for every named requirement.
     if(phase==="complete" && (data.handoff || warnings.length || !items.length || passed!==items.length ||
-      (challenge && challenge.status!=="passed") || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
-    const count=!items.length?"":challenge?t(`${passed}/${items.length} requirements met`,`验收项 ${passed}/${items.length} 通过`)
+      (coverage?!coverage.complete:challenge && challenge.status!=="passed") || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
+    const count=!items.length?"":challenge && !coverage?t(`${passed}/${items.length} requirements met`,`验收项 ${passed}/${items.length} 通过`)
       :mode?t(`${passed}/${items.length} checks passed`,`验收项 ${passed}/${items.length} 通过`)
       :t(`${passed}/${items.length} passed`,`通过 ${passed}/${items.length} 项`);
     const delivery=data.delivery && finished?deliveryRecord(data.delivery):null;
@@ -306,14 +380,14 @@
       ? t("Adding counterexamples","补充反例中"):phases[phase];
     const title=[suiteProblem || stage,count].filter(Boolean).join(" · ");
     const proof=e=>[e.label,e.test,e.detail];
-    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,challenge?.text,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
+    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,coverage?.text,challenge?.text,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
       `${item.id} · ${states[item.status]} · ${item.text}`,item.description,item.reason,item.target,item.test,item.check_code,
       ...item.scenarios.flatMap(s=>[s.title,s.test,s.code,...s.runs.flatMap(proof)]),
       ...item.evidence.flatMap(proof)
     ])].filter(Boolean).join("\n");
     const note=[t("Verified","已验证"),data.runner,...items.filter(i=>i.status==="passed").map(i=>i.text)].filter(Boolean).join(" · ")+
       (recovery.length?"\n"+[t("Repair causes","修复原因"),...new Set(recovery.map(r=>r.cause))].join(" · "):"");
-    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,challenge,
+    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,challenge,coverage,
       suite:mode && suite,steps:verificationSteps(data)};
   }
 
@@ -413,10 +487,46 @@
         }).join("")}
       </section>`;
     }
+    function proofHTML({test,source,runs},rationale) {
+      return `<div class="check-evidence">
+        ${rationale?`<span>${esc(rationale)}</span>`:""}
+        <code>${esc(test)}</code>
+        ${source?`<code class="check-source">${esc(source)}</code>`:""}
+        <section>${runs.map(r=>`<div data-result="${r.status}"><strong>${esc(r.label)}</strong>
+          ${r.detail?`<p>${esc(r.detail)}</p>`:""}</div>`).join("") || t("No test results yet.","暂无测试结果。")}</section>
+      </div>`;
+    }
+    function verdictHTML({status,fixed}){
+      return `<span class="challenge-verdict">
+        ${fixed?`<b data-result="failed">${states.failed}</b>`+icon("arrow"):""}
+        <b data-result="${status}">${states[status]}</b>
+      </span>`;
+    }
+    function coverageHTML(coverage,open){
+      if(!coverage)return "";
+      const {tone,action,why,message,count,rows}=coverage;
+      return `<section class="check-challenge check-coverage" data-result="${tone}" aria-label="${coverageTitle}">
+        <header><h4>${icon("map")}${coverageTitle}</h4><strong>${count}</strong></header>
+        <p><b>${icon("trace")}${action}</b> ${esc(why)}</p>
+        ${message?`<p class="coverage-message">${icon("alert")}${esc(message)}</p>`:""}
+        ${rows.map((r,i)=>{
+          const key="behavior-"+i;
+          const meta=[r.id,r.behavior,r.basis,r.extra].filter(Boolean).join(" · ");
+          return `<details data-check="${key}" ${open.has(key)?"open":""}>
+            <summary>
+              <span>${esc(r.text)}<small>${esc(meta)}</small></span>
+              <span class="coverage-risk" data-high="${r.risk==="high"}">${r.priority}</span>
+              ${verdictHTML(r)}${icon("down")}
+            </summary>
+            ${[...r.tests,...r.probes].map(p=>proofHTML(p,p.rationale)).join("") ||
+              `<div class="check-evidence">${t("No test evidence yet.","暂无对应的测试依据。")}</div>`}
+          </details>`;
+        }).join("")}
+      </section>`;
+    }
     function challengeHTML(challenge,open) {
       if(!challenge)return "";
       const {status,tone,label,count,change,message,cases}=challenge;
-      const badge=(result,text)=>`<b data-result="${result}">${text}</b>`;
       return `<section class="check-challenge" data-result="${tone}" aria-label="${finalChecks}">
         <header>
           <h4>${icon("target")}${finalChecks}</h4>
@@ -429,17 +539,9 @@
           return `<details data-check="${key}" ${open.has(key)?"open":""}>
             <summary>
               <span><code>${esc(p.id)}</code> ${esc(p.rationale || p.test)}</span>
-              <span class="challenge-verdict">
-                ${p.fixed?badge("failed",states.failed)+icon("arrow"):""}
-                ${badge(p.status,states[p.status])}
-              </span>${icon("down")}
+              ${verdictHTML(p)}${icon("down")}
             </summary>
-            <div class="check-evidence">
-              <code>${esc(p.test)}</code>
-              ${p.source?`<code class="check-source">${esc(p.source)}</code>`:""}
-              <section>${p.runs.map(r=>`<div data-result="${r.status}"><strong>${esc(r.label)}</strong>
-                ${r.detail?`<p>${esc(r.detail)}</p>`:""}</div>`).join("") || t("No test results yet.","暂无测试结果。")}</section>
-            </div>
+            ${proofHTML(p)}
           </details>`;
         }).join("")}
       </section>`;
@@ -480,7 +582,8 @@
           </li>`).join("")}</ol></section>`
           :`<div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>`}
         ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
-        ${challengeHTML(record.challenge,open)}
+        ${coverageHTML(record.coverage,open)}
+        ${record.coverage?.linked?"":challengeHTML(record.challenge,open)}
         ${record.delivery?deliveryHTML(record.delivery,open):""}
         ${recoveryHTML(record.recovery,open)}
         ${record.handoff?`<section class="repair-handoff"><h4>${icon("alert")}${t("Your next step","下一步")}</h4>${record.handoff}</section>`:""}

@@ -1,0 +1,78 @@
+# File: src/specharness/chats.py
+# Symbol: Chats.feedback_report
+# Base: 658e9b32a8a9a24e6e4e8269c6d75458ece822ed
+# Fixed: c47fd612e54b56fcea9e80b36a92aff58b12974c
+
+import math
+
+POLICIES = {"balanced"}
+OUTCOMES = {"accepted"}
+REASONS = {"other"}
+
+
+# --- Before ---
+class Chats:
+    def feedback_report(self, sid):
+        # Build the downloadable file from a closed set of values. Never serialize a chat,
+        # trace, model name, timestamp, request ID or free text into it.
+        with self.lock:
+            chat = self.detail(sid)
+            if chat["status"] != "idle" or not chat["events"]:
+                raise ChatError(409, "请等待对话结束后再下载。")
+            session = self.app.stores["live"].session_detail(sid)
+        feedback = chat["feedback"] or {}
+        outcome, reason = feedback.get("outcome"), feedback.get("reason")
+        policy = chat["policy"]
+        stats = chat["interventions"]
+        steps = session["steps"] if session else []
+        cost = session["cost_usd"] if steps else None
+        if type(cost) not in (float, int) or not math.isfinite(cost) or cost < 0:
+            cost = None
+        return {
+            "policy": policy if policy in POLICIES else None,
+            "user_outcome": outcome if outcome in OUTCOMES else None,
+            "user_reason": reason if reason in REASONS else None,
+            "interventions": {
+                k: stats[k]
+                for k in ("allowed", "denied", "interrupted", "confirmation_ms", "complete")
+            }
+            if stats
+            else None,
+            "steps": len(steps),
+            "cost_usd": cost,
+            "priced_steps": sum(type(step.get("cost_usd")) in (float, int) for step in steps),
+        }
+
+# --- After ---
+class Chats:
+    def feedback_report(self, sid):
+        # Build the downloadable file from a closed set of values. Never serialize a chat,
+        # trace, model name, timestamp, request ID or free text into it.
+        with self.lock:
+            chat = self.detail(sid)
+            if chat["status"] != "idle" or not chat["events"]:
+                raise ChatError(409, "请等待对话结束后再下载。")
+            session = self.app.stores["live"].session_detail(sid)
+        feedback = chat["feedback"] or {}
+        outcome, reason = feedback.get("outcome"), feedback.get("reason")
+        policy = chat["policy"]
+        stats = chat["interventions"]
+        steps = session["steps"] if session else []
+        cost = session["cost_usd"] if steps and not chat["accounting_pending"] else None
+        if type(cost) not in (float, int) or not math.isfinite(cost) or cost < 0:
+            cost = None
+        return {
+            "policy": policy if policy in POLICIES else None,
+            "user_outcome": outcome if outcome in OUTCOMES else None,
+            "user_reason": reason if reason in REASONS else None,
+            "interventions": {
+                k: stats[k]
+                for k in ("allowed", "denied", "interrupted", "confirmation_ms", "complete")
+            }
+            if stats
+            else None,
+            "steps": len(steps),
+            "accounting_pending": chat["accounting_pending"],
+            "cost_usd": cost,
+            "priced_steps": sum(type(step.get("cost_usd")) in (float, int) for step in steps),
+        }

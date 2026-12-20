@@ -1,8 +1,10 @@
 # SpecHarness 配对评测
 
-## 交付前独立反例验证
+## 需求覆盖与自适应反例复验
 
-`run_engineering_study.py` 在 30 个工程任务上比较 F、I、J、K。`audit_engineering_cases.py` 检查起始版本、参考修复与 204 个样例，使用 `--git` 可核对本地提交历史。[任务来源、离线复现与付费实测](../../docs/engineering-study.md) · [配对结果](recorded/engineering-v1/report.md)
+`run_engineering_study.py` 默认在 50 个工程任务上比较 F、K、L、M。原 30 题用于校准，新增 20 题单独检查候选策略。脚本默认离线运行。加 `--legacy` 可重放原 30 题的 F、I、J、K。`audit_engineering_cases.py` 核对缺陷复现、原始用例、固定反例、定向反例和外部判题输入，使用 `--git` 可验证本地提交历史。
+
+[任务来源与实测命令](../../docs/engineering-study.md) · [50 题配对报告](recorded/engineering-v2/report.md) · [30 题历史对照](recorded/engineering-v1/report.md)
 
 ## 失败恢复与历史缺陷回放
 

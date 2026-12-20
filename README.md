@@ -59,7 +59,7 @@ In this scripted CSV example, the first two checks missed the bug. The added cou
 
 ### When a repair stalls
 
-With independent checks enabled on a project, open **Recovery · F**. The default **F** allows two repairs. **G** hands a stalled repair back to you. **H** asks an independent agent for a diagnosis. **I** also proposes a different plan. If a repair breaks working behavior without fixing a failure, I can offer to undo that repair. Review the diff and approve it separately. This requires a verified edit to a single existing Python file by the built-in tools. Diagnosis and planning can add model charges.
+With independent checks enabled on a project, open **Strategy · F**. The default **F** allows two repairs. **G** hands a stalled repair back to you. **H** asks an independent agent for a diagnosis. **I** also proposes a different plan. If a repair breaks working behavior without fixing a failure, I can offer to undo that repair. Review the diff and approve it separately. This requires a verified edit to a single existing Python file by the built-in tools. Diagnosis and planning can add model charges.
 
 <details>
 <summary>See how a CSV fix recovers after breaking a second check</summary>
@@ -75,6 +75,14 @@ Choose **J** to add pre-delivery checks to F, or **K** to combine them with I’
 In this scripted example, every 25 units spent should earn one voucher. The first edit passed at 25 but awarded only one voucher at 50. Expand the check to see the assertion and the result after repair.
 
 ![The voucher check at 50 changes from failed to passed alongside the original test results](assets/specharness-challenge.png)
+
+### Which requirement still needs a test?
+
+Choose **L** to map the request to individual behaviors and test the gaps. **M** can reuse the original results when every behavior is covered and low risk, every criterion has at least two tests with distinct inputs, and no repair was needed. Both keep K’s recovery policy. Coverage analysis adds a model call.
+
+In this scripted example, a file-based selector passed, but a parameterized name without a path still selected the wrong runner. Open **Outputs → Checks** to inspect the missing behavior, the targeted example and its result after repair.
+
+![Delivery report showing a missing pytest selector case, the failed assertion and the passing rerun](assets/specharness-coverage.png)
 
 | In Chat | What you control |
 | --- | --- |
@@ -181,18 +189,22 @@ The [first-step routing experiment](docs/routing-ablation.md) compares `off`, `l
 
 [Study design and results](benchmarks/specharness_live/recorded/2026-12-15/README.md) · [Paired changes](benchmarks/specharness_live/recorded/2026-12-15/comparison.md) · [Coding results by task type](benchmarks/specharness_live/recorded/2026-12-15/coding/task-types.md) · [Failed checks](benchmarks/specharness_live/recorded/2026-12-15/coding/failed-checks.json)
 
-### What did pre-delivery checks catch?
+### What did requirement coverage catch?
 
-The [30 engineering tasks](docs/engineering-study.md) use pinned excerpts from SpecHarness, SpecAgent and the evaluation tools. Eighteen have historical before/after versions. Twelve reconstruct missing behavior in real functions. The 120 offline trials used scripted replies, candidate edits, usage and approvals. The external judge used separate inputs.
+The [50 engineering tasks](docs/engineering-study.md) use pinned functions from SpecHarness, SpecAgent and their evaluation tools. Twenty-nine start from historical code and 21 reconstruct a defect in a real function. In **200 scripted offline trials**, the workbench edited files and ran tests. Replies, risks, proposed changes, prices and approvals were simulated. All 148 hidden inputs were separate from the examples used by the agents.
 
-| Policy | Verified deliveries | False claims / claims | Simulated USD / delivery | Simulated approvals |
-| --- | ---: | ---: | ---: | ---: |
-| F · Original checks | 14/30 | 14/28 | 0.034473 | 146 |
-| I · Recovery | 16/30 | 14/30 | 0.032738 | 144 |
-| J · F plus challenges | 22/30 | 6/28 | 0.027447 | 206 |
-| K · I plus challenges | 24/30 | 6/30 | 0.027041 | 206 |
+| Strategy | Verified deliveries | False claims / claims | Simulated USD / delivery | Mean / P95 (s) | Approvals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| F · Original checks | 18/50 (36%) | 30/48 (62.5%) | 0.036621 | 1.54 / 2.77 | 226 |
+| K · Recovery + challenge | 37/50 (74%) | 13/50 (26.0%) | 0.024798 | 2.29 / 3.27 | 342 |
+| L · Targeted challenge | 48/50 (96%) | 2/50 (4.0%) | 0.024565 | 2.62 / 3.37 | 386 |
+| M · Adaptive challenge | 48/50 (96%) | 2/50 (4.0%) | 0.024478 | 2.68 / 3.66 | 384 |
 
-J and K each caught and repaired eight missed defects. Both still made six false claims. K used 34.5% more simulated spend than F overall and 21.6% less per verified delivery. This rehearsal tests the workflow. Live model performance remains unmeasured. [Paired report](benchmarks/specharness_live/recorded/engineering-v1/report.md) · [Protocol and optional live run](docs/engineering-study.md#复现和实测)
+L and M each delivered **11 more correct fixes** than K, with 44 and 42 more approvals respectively. M reused evidence twice and saved two approvals relative to L. Both still missed cancellation during accounting and routing for long migration tasks. Timings include local approval handling and exclude the external judge.
+
+On the original 30 tasks L and M tied on the selection criteria. The tie-break picked L. On the 20 new tasks it retained all 13 of K’s correct deliveries and added five. This rehearsal cannot establish live performance. **F remains the default.**
+
+[Paired report](benchmarks/specharness_live/recorded/engineering-v2/report.md) · [Earlier F/I/J/K results](benchmarks/specharness_live/recorded/engineering-v1/report.md) · [Optional paid pilot and calibration](docs/guide.md#engineering-pilot)
 
 Use a fresh output path.
 

@@ -1,0 +1,14 @@
+# File: src/specharness/task_routing.py
+# Symbol: _assessment
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+# --- After ---
+def _assessment(fields, source):
+    # Only the first executor changes. Even a long sequence of simple reads can start small.
+    strong = fields["complexity"] == "high" or (
+        fields["estimated_steps"] == "6+"
+        and fields["kind"] in ("design", "refactor", "migration")
+        and fields["complexity"] == "medium"
+    )
+    return {**fields, "source": source, "initial_route": "strong" if strong else "weak"}

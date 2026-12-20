@@ -9,6 +9,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
+from engineering_calibration import coverage_receipt
 from recovery_cases import ARMS
 from recovery_live import Live
 from report_delivery_ablation import PRICES
@@ -128,18 +129,20 @@ def _workbench(app, project, case, arm, live, *, provider=None, approval_policy=
     ]
     rounds = state.get("recovery", [])
     extra = {}
-    if arm in ("J", "K"):
+    if arm in ("J", "K", "L", "M"):
         gate = state["challenge"]
         histories = [c["runs"] for c in gate["cases"]]
-        if not live and gate["status"] not in ("skipped", "passed", "failed", "unverified"):
+        if not live and gate["status"] not in ("skipped", "passed", "failed"):
             raise ValueError("Invalid scripted challenge")
-        if not live and gate.get("reason") not in (None, "not_reached", "stale"):
+        if not live and gate.get("reason") not in (None, "not_reached", "covered"):
             raise ValueError("Scripted challenge did not run as intended")
         extra = {
             "challenge_status": gate["status"],
             "challenge_reason": gate.get("reason"),
             "probe_runs": [[(r["attempt"], r["status"]) for r in runs] for runs in histories],
         }
+        if arm in ("L", "M"):
+            extra["coverage"] = coverage_receipt(state)
     return {
         **extra,
         "phase": state["phase"],

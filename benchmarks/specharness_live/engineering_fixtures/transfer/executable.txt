@@ -1,0 +1,39 @@
+# File: src/specharness/opencode.py
+# Symbol: executable
+# Base: 13484e96a6777b1bf452ad196a3bcc4899e339b9
+# Fixed: 869d6bc905630252f7d01f13ff64368642640ac2
+
+from pathlib import PurePosixPath as Path
+from types import SimpleNamespace
+
+os = SimpleNamespace(name="posix", pathsep=":")
+shutil = SimpleNamespace()
+
+
+# --- Before ---
+def executable():
+    if os.name != "nt":
+        return shutil.which("opencode")
+    # npm's cmd shim reparses arbitrary prompts in a shell. Start its native binary directly.
+    for entry in os.get_exec_path():
+        directory = Path(entry)
+        if not directory.is_absolute():
+            continue
+        for name in ("opencode.exe", "node_modules/@opencode/cli/bin/opencode.exe"):
+            native = directory / name
+            if native.is_file():
+                return str(native)
+    return None
+
+# --- After ---
+def executable():
+    directories = [Path(entry) for entry in os.get_exec_path() if Path(entry).is_absolute()]
+    if os.name != "nt":
+        return shutil.which("opencode", path=os.pathsep.join(map(str, directories)))
+    # npm's cmd shim reparses arbitrary prompts in a shell. Start its native binary directly.
+    for directory in directories:
+        for name in ("opencode.exe", "node_modules/@opencode/cli/bin/opencode.exe"):
+            native = directory / name
+            if native.is_file():
+                return str(native)
+    return None

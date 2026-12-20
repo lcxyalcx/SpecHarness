@@ -1,0 +1,17 @@
+# File: src/specharness/delivery.py
+# Symbol: _is_test
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+PYTEST_CONFIGS = {"pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml"}
+_CONFIG = PYTEST_CONFIGS | {"conftest.py", "setup.cfg", "tox.ini", "pyproject.toml"}
+
+
+# --- After ---
+def _is_test(path):
+    return (
+        path.name in _CONFIG
+        or path.match("test*.py")
+        or path.match("*_test.py")
+        or (path.suffix == ".py" and bool({"tests", "test"}.intersection(path.parts[:-1])))
+    )

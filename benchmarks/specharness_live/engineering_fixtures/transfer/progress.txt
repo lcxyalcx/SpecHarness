@@ -1,0 +1,17 @@
+# File: src/specharness/repair_progress.py
+# Symbol: compare
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+# --- After ---
+def compare(before, after):
+    # A disappearing test is not an improvement. New passing tests do not offset
+    # broken existing behavior. Only roll back a strictly worse set of results.
+    lost = any(value == "passed" and after.get(k) != "passed" for k, value in before.items())
+    gained = any(value != "passed" and after.get(k) == "passed" for k, value in before.items())
+    new_failure = any(
+        k not in before and value in ("failed", "error", "missing") for k, value in after.items()
+    )
+    if lost or new_failure:
+        return "stalled" if gained else "regressed"
+    return "improved" if gained else "stalled"

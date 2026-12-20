@@ -1,8 +1,9 @@
 """Select a repair policy using structured receipts, never diagnostic prose."""
 
-POLICIES = ("F", "G", "H", "I", "J", "K")
-CHALLENGE_POLICIES = ("J", "K")
-REPLAN_POLICIES = ("I", "K")
+COVERAGE_POLICIES = ("L", "M")
+POLICIES = ("F", "G", "H", "I", "J", "K", *COVERAGE_POLICIES)
+CHALLENGE_POLICIES = ("J", "K", *COVERAGE_POLICIES)
+REPLAN_POLICIES = ("I", "K", *COVERAGE_POLICIES)
 
 
 def recovery_decision(state, diagnostics, attempt):

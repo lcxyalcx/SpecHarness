@@ -1,0 +1,133 @@
+# File: src/specharness/selective.py
+# Symbol: select
+# Base: 9a477ec456658ff2690c8b2845b8f295f036c45e
+# Fixed: 00b49d956946efdf4611e44ccd4073b382482c0a
+
+import re
+from collections import Counter
+
+_ACTION = re.compile(
+    r"\b(?:fix|repair|implement|refactor|modify|create|update|add|remove|build|change|edit|write)\b|修复|实现|修改|创建|添加|删除",
+    re.I,
+)
+_CLAIM = re.compile(
+    r"\b(?:fixed|repaired|implemented|updated|edited|modified|created|completed|done|finished)\b|已(?:修改|完成|修复|实现)",
+    re.I,
+)
+_TEST_CLAIM = re.compile(
+    r"\b(?:tests?|checks?|suite)\s+(?:(?:all|have|has|are|were)\s+)*"
+    r"(?:pass(?:ed)?|green|succeeded)\b|\b(?:ran|passed) (?:all |the )?(?:tests|test suite)\b|"
+    r"测试(?:均|全部|已)?通过",
+    re.I,
+)
+_TITLE = re.compile(
+    r"(?:you (?:are|generate|create)|your (?:task|job) is|generate|create|return|write|provide)"
+    r"[^\n.]{0,75}\b(?:title generator|(?:short |concise |brief |session |conversation )*title)"
+    r"\b|标题生成器",
+    re.I,
+)
+
+
+# --- Before ---
+def select(
+    parts,
+    message,
+    request,
+    history,
+    readonly,
+    failures,
+    *,
+    location=None,
+    readonly_worker=False,
+    review_long_answers=True,
+):
+    signals = {}
+    paths = Counter(
+        _path(s.value["arguments"])
+        for s in parts
+        if s.kind == "tool_call" and s.value["name"] in _WRITE
+    )
+    auxiliary = not request.get("tools") and any(
+        _TITLE.search(s[:450]) for s in history.instructions
+    )
+    # A read-only child's objective may mention a parent edit that it cannot perform.
+    edit_intent = bool(
+        not readonly_worker and _ACTION.search(history.task) and request.get("tools")
+    )
+    for seg in parts:
+        reason = None
+        if seg.must_repair:
+            reason = "contract violation"
+        elif seg.kind == "tool_call":
+            name, args = seg.value["name"], seg.value["arguments"]
+            if name in _EDIT:
+                reason = (
+                    "ambiguous edit"
+                    if paths[_path(args)] > 1
+                    else _edit_reason(args, history, failures, location)
+                )
+            elif _EXTERNAL.search(name) or name not in readonly:
+                reason = "operation needs review"
+        elif seg.kind not in {"text", "text_item"}:
+            reason = "patch change"
+        elif not message.get("tool_calls") and not auxiliary:
+            if _TEST_CLAIM.search(seg.value) and not history.tested:
+                reason = "unsupported test claim"
+            elif failures or (not history.edited and (edit_intent or _CLAIM.search(seg.value))):
+                reason = "completion without successful action"
+            elif review_long_answers and len(message.get("content") or "") > 850:
+                reason = "long final answer"
+        if reason:
+            signals[seg.id] = reason
+    return signals
+
+# --- After ---
+def select(
+    parts,
+    message,
+    request,
+    history,
+    readonly,
+    failures,
+    *,
+    location=None,
+    readonly_worker=False,
+    review_long_answers=True,
+):
+    signals = {}
+    paths = Counter(
+        _path(s.value["arguments"])
+        for s in parts
+        if s.kind == "tool_call" and s.value["name"] in _WRITE
+    )
+    auxiliary = not request.get("tools") and history.is_title
+    # A read-only child's objective may mention a parent edit that it cannot perform.
+    edit_intent = bool(
+        not readonly_worker and _ACTION.search(history.task) and request.get("tools")
+    )
+    for seg in parts:
+        reason = None
+        if seg.must_repair:
+            reason = "contract violation"
+        elif seg.kind == "tool_call":
+            name, args = seg.value["name"], seg.value["arguments"]
+            if name in _EDIT:
+                reason = (
+                    "ambiguous edit"
+                    if paths[_path(args)] > 1
+                    else _edit_reason(args, history, failures, location)
+                )
+            elif _EXTERNAL.search(name) or name not in readonly:
+                reason = "operation needs review"
+        elif seg.kind not in {"text", "text_item"}:
+            reason = "patch change"
+        elif not message.get("tool_calls") and not auxiliary:
+            if _TEST_CLAIM.search(seg.value) and not history.tested:
+                reason = "unsupported test claim"
+            elif failures or (not history.edited and (edit_intent or _CLAIM.search(seg.value))):
+                reason = "completion without successful action"
+            elif review_long_answers and len(message.get("content") or "") > 850:
+                reason = "long final answer"
+        if reason:
+            signals[seg.id] = reason
+    return signals

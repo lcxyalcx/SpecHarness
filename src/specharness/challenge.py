@@ -2,6 +2,7 @@
 
 import ast
 import json
+from copy import deepcopy
 
 from . import independent_agent, native_chat
 from .delivery import IndependentSuite
@@ -133,23 +134,26 @@ def _check_source(source, examples, used):
     raise ValueError("Challenge uses unknown API")
 
 
-def design(app, sid, stopped, prompt, items, scenarios):
-    """Do not give the challenger the edit, chat, project memory, tools or test outcomes."""
-    data = {
+def context(prompt, items, scenarios):
+    """Both independent steps see only requirements and the original test bodies."""
+    return {
         "task": prompt,
         "criteria": [{"id": item["id"], "text": item["text"]} for item in items],
         "examples": {key: [row["check_code"] for row in rows] for key, rows in scenarios.items()},
     }
+
+
+def propose(app, sid, stopped, data, instruction, name, schema):
     request = {
         "model": "specharness",
         "messages": [
-            {"role": "system", "content": _INSTRUCTION},
+            {"role": "system", "content": instruction},
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
         ],
         "spec_harness": {"route": "strong", "worker": "delegate"},
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": "delivery_challenge", "strict": True, "schema": _SCHEMA},
+            "json_schema": {"name": name, "strict": True, "schema": schema},
         },
         "stream": False,
         "max_completion_tokens": 2048,
@@ -158,11 +162,35 @@ def design(app, sid, stopped, prompt, items, scenarios):
     if any(message.get(k) for k in ("tool_calls", "function_call", "refusal")):
         raise ValueError("Unexpected challenge action")
     answer = json_object(message["content"])
-    if not matches_schema(answer, _SCHEMA):
+    if not matches_schema(answer, schema):
         raise ValueError("Invalid challenge response")
+    return answer
+
+
+def design(app, sid, stopped, prompt, items, scenarios, *, targets=None):
+    """Do not give the challenger the edit, chat, project memory, tools or test outcomes."""
+    data = context(prompt, items, scenarios)
+    schema, instruction = _SCHEMA, _INSTRUCTION
+    if targets:
+        data["targets"] = targets
+        schema = deepcopy(_SCHEMA)
+        item = schema["properties"]["tests"]["items"]
+        item["properties"]["behavior"] = {"type": "string"}
+        item["required"].append("behavior")
+        instruction += (
+            " Cover each listed target with exactly one new test. Copy its behavior and "
+            "criterion id. Exercise the stated behavior directly. Explain how the input "
+            "distinguishes it from the original examples. If any target is unclear or cannot "
+            "be tested within these constraints, return no tests and a clarification."
+        )
+    answer = propose(app, sid, stopped, data, instruction, "delivery_challenge", schema)
     tests, question = answer["tests"], answer["question"].strip()
     if bool(tests) == bool(question):
         raise ValueError("Inconsistent challenge response")
+    if targets and tests:
+        pairs = sorted((t["behavior"], t["id"]) for t in tests)
+        if pairs != sorted((t["behavior"], t["id"]) for t in targets):
+            raise ValueError("Missing or misbound challenge target")
     used = {
         key
         for examples in data["examples"].values()

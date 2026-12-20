@@ -1,0 +1,37 @@
+# File: src/specharness/chats.py
+# Symbol: Chats.list
+# Base: ae6a1ab17e73f65b06aaac13edfbd1bdf3add323
+# Fixed: 4bfdd4aedc4537cb4763ed2efbefc9f49b138d25
+
+# --- Before ---
+class Chats:
+    def list(self):
+        with self.db() as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    "SELECT id,title,project,status,updated_at,COALESCE(policy,'balanced') policy, "
+                    "(SELECT kind FROM events WHERE chat=chats.id "
+                    "ORDER BY id DESC LIMIT 1) AS last_kind FROM chats "
+                    "ORDER BY updated_at DESC,id"
+                )
+            ]
+
+# --- After ---
+class Chats:
+    def list(self):
+        with self.db() as db:
+            chats = [
+                dict(row)
+                for row in db.execute(
+                    "SELECT id,title,project,status,updated_at,COALESCE(policy,'balanced') policy, "
+                    "(SELECT kind FROM events WHERE chat=chats.id "
+                    "ORDER BY id DESC LIMIT 1) AS last_kind FROM chats "
+                    "ORDER BY updated_at DESC,id"
+                )
+            ]
+        with self.lock:
+            for chat in chats:
+                if chat["status"] == "queued":
+                    chat.update(self._queue_info(chat["id"]))
+        return chats

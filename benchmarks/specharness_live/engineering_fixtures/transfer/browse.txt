@@ -1,0 +1,104 @@
+# File: src/specharness/folders.py
+# Symbol: browse
+# Base: 13484e96a6777b1bf452ad196a3bcc4899e339b9
+# Fixed: 869d6bc905630252f7d01f13ff64368642640ac2
+
+import heapq
+from pathlib import PurePosixPath
+from contextlib import nullcontext
+from types import SimpleNamespace
+
+
+class Path(PurePosixPath):
+    @classmethod
+    def home(cls):
+        return cls("/home")
+
+    def expanduser(self):
+        if str(self).startswith("~"):
+            raise RuntimeError("Unknown user")
+        return self
+
+    def resolve(self, strict):
+        if self.name == "loop":
+            raise RuntimeError("Link loop")
+        if self.name == "missing":
+            raise OSError("No such path")
+        return self
+
+
+os = SimpleNamespace(name="posix", scandir=lambda path: nullcontext([]))
+
+
+# --- Before ---
+def browse(raw):
+    home = Path.home()
+    path = Path(raw).expanduser() if raw else home
+    if not path.is_absolute():
+        raise ValueError("请输入目录的绝对路径。")
+    roots = [{"name": "用户目录", "path": str(home)}]
+    if os.name == "nt":
+        from ctypes import windll
+
+        drives = windll.kernel32.GetLogicalDrives()
+        for number in range(26):
+            drive = chr(65 + number) + ":\\"
+            if drives & (1 << number) and windll.kernel32.GetDriveTypeW(drive) == 3:
+                roots.append({"name": drive, "path": drive})
+    else:
+        roots.append({"name": "/", "path": "/"})
+    try:
+        path = path.resolve(strict=True)
+        with os.scandir(path) as entries:
+            names = heapq.nsmallest(
+                501,
+                (e.name for e in entries if not e.name.startswith(".") and e.is_dir()),
+                key=str.casefold,
+            )
+    except OSError as exc:
+        raise ValueError("无法读取该目录，请检查路径和访问权限。") from exc
+    return {
+        "path": str(path),
+        "parent": str(path.parent) if path.parent != path else None,
+        "roots": roots,
+        "truncated": len(names) > 500,
+        "dirs": [{"name": n, "path": str(path / n)} for n in names[:500]],
+    }
+
+# --- After ---
+def browse(raw):
+    home = Path.home()
+    try:
+        path = Path(raw).expanduser() if raw else home
+    except RuntimeError as exc:
+        raise ValueError("无法找到该用户的主目录。") from exc
+    if not path.is_absolute():
+        raise ValueError("请输入目录的绝对路径。")
+    roots = [{"name": "用户目录", "path": str(home)}]
+    if os.name == "nt":
+        from ctypes import windll
+
+        drives = windll.kernel32.GetLogicalDrives()
+        for number in range(26):
+            drive = chr(65 + number) + ":\\"
+            if drives & (1 << number) and windll.kernel32.GetDriveTypeW(drive) == 3:
+                roots.append({"name": drive, "path": drive})
+    else:
+        roots.append({"name": "/", "path": "/"})
+    try:
+        path = path.resolve(strict=True)
+        with os.scandir(path) as entries:
+            names = heapq.nsmallest(
+                501,
+                (e.name for e in entries if not e.name.startswith(".") and e.is_dir()),
+                key=str.casefold,
+            )
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("无法读取该目录，请检查路径和访问权限。") from exc
+    return {
+        "path": str(path),
+        "parent": str(path.parent) if path.parent != path else None,
+        "roots": roots,
+        "truncated": len(names) > 500,
+        "dirs": [{"name": n, "path": str(path / n)} for n in names[:500]],
+    }

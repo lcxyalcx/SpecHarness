@@ -1,0 +1,12 @@
+# File: src/specharness/acceptance.py
+# Symbol: _matches
+# Base: reconstruction
+# Fixed: 8f2bf48b8819dea856fd164e87ddaeffb3220700
+
+# --- After ---
+def _matches(test, target):
+    if not target:
+        return True
+    if "::" not in target and "[" in target:
+        test = test.rsplit("::", 1)[-1]
+    return test == target or ("[" not in target and test.partition("[")[0] == target)

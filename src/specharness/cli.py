@@ -63,7 +63,8 @@ def _run_chat(argv):
         default="F",
         help="Repair policy for independent checks. F keeps the current retries, G detects "
         "stalls, H adds diagnosis, I adds replanning and approved checkpoint restoration. "
-        "J and K add independent pre-delivery checks to F and I respectively.",
+        "J and K add independent pre-delivery checks to F and I respectively. "
+        "L targets missing behaviors. M reuses sufficient low-risk evidence.",
     )
     parser.add_argument(
         "--use-memory",
@@ -72,7 +73,7 @@ def _run_chat(argv):
     )
     args = parser.parse_args(argv)
     if args.recovery != "F" and args.checks in (None, "standard"):
-        parser.error("--recovery G/H/I/J/K requires independent checks, e.g. --checks auto.")
+        parser.error("Non-default recovery requires independent checks, e.g. --checks auto.")
     if (args.checks or args.use_memory) and args.project is None:
         parser.error("--checks and --use-memory require --project.")
     if not 1 <= args.port <= 65535:

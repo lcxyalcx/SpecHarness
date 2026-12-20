@@ -14,7 +14,9 @@
     H:t("Independent diagnosis","独立诊断"),
     I:t("Diagnose & replan","诊断与重新规划"),
     J:t("Pre-delivery checks","交付前反例复验"),
-    K:t("Replan & verify","重规划与反例复验")
+    K:t("Replan & verify","重规划与反例复验"),
+    L:t("Coverage & targeted checks","需求覆盖与定向复验"),
+    M:t("Adaptive verification","自适应反例复验")
   };
   document.documentElement.lang = en ? "en" : locale;
   if (!en) {
@@ -100,6 +102,8 @@
     ["未能获得有效的替代修复方案。","The agent couldn’t provide a valid alternative plan."],
     ["独立验收 Agent 正在设计用例。","The independent agent is designing tests."],
     ["独立验收 Agent 正在设计交付前反例。","The independent agent is looking for missed cases before delivery."],
+    ["正在分析需求覆盖与验证缺口。","Checking which requirements still need tests."],
+    ["未覆盖的行为超过三项，请拆分需求后重新验收。","More than three behaviors lack tests. Split the request and run verification again."],
     ["正在运行交付前独立反例。","Running independent counterexamples before delivery."],
     ["交付前反例未能完成验证，请核对需求与验收依据。","Pre-delivery checks are incomplete. Review the requirements and test evidence."],
     ["未复现缺陷，独立验收 Agent 正在补充反例。","The defect didn’t reproduce. The independent agent is adding counterexamples."],
