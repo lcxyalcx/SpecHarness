@@ -1,7 +1,7 @@
 // Index only the current conversation. A proposed diff and a tool receipt are separate evidence.
 (() => {
   "use strict";
-  const {t,systemText,recoveryNames} = window.SpecI18n;
+  const {t,systemText,recoveryNames,preferences,adaptiveChecks} = window.SpecI18n;
   const categories = {
     all:t("All","全部"),acceptance:t("Checks","验收"),change:t("Changes","变更"),code:t("Code","代码"),
     permission:t("Approvals","授权"),tool:t("Tools","工具"),assistant:t("Replies","回复")
@@ -69,11 +69,55 @@
       "测试回执缺失或不一致。请重新验收。")
   };
 
+  const adaptiveLevels={
+    base:t("Independent tests and project suite only","仅运行独立用例和项目测试"),
+    challenge:t("Additional counterexamples","补充独立反例"),
+    coverage:t("Coverage review and targeted checks","逐项核对需求覆盖并定向复验")
+  };
+  const adaptiveReasons={
+    quality:t("Quality calls for a coverage review on every change.","质量优先要求每次都核对需求覆盖。"),
+    scope:t("The change may affect multiple behaviors or compatibility.","变更可能涉及多项行为或兼容性。"),
+    sensitive:t("The request mentions a sensitive operation.","需求涉及敏感操作。"),
+    files:t("Several source files changed.","修改了多个源文件。"),
+    repairs:t("The original checks required repairs.","原有验收曾触发修复。"),
+    strengthened:t("Reproducing the bug took extra examples.","复现缺陷时补充过用例。"),
+    sparse:t("At least one requirement has fewer than two distinct inputs.","至少一项需求覆盖的不同输入不足两个。"),
+    fallback:t("The checklist used local fallback rules.","验收清单由本地备用规则生成。"),
+    compound:t("The request includes several conditions.","需求包含多个条件。"),
+    criteria:t("There are multiple requirements.","存在多项验收要求。"),
+    skipped:t("The project suite skipped tests.","项目测试有跳过项。"),
+    fix:t("The original tests reproduced the bug.","原有用例已复现缺陷。"),
+    simple:t("The change is localized and has enough examples.","变更范围小，已有用例充足。")
+  };
+  function adaptiveRecord(data,finished){
+    if(data.recovery_policy!=="adaptive")return null;
+    const {level,preference,reasons}=data.adaptive || {};
+    const known=typeof preference==="string" && Object.hasOwn(preferences,preference);
+    const title=[adaptiveChecks,known && preferences[preference]].filter(Boolean).join(" · ");
+    const pending=level==="pending" && known && Array.isArray(reasons) && !reasons.length;
+    // Check the reported choice against its frozen signals, never against later repair results.
+    const signals=new Set(Array.isArray(reasons)?reasons:[]);
+    const high=["quality","scope","sensitive","files","repairs","strengthened","sparse","fallback"].some(r=>signals.has(r));
+    const medium=["compound","criteria","skipped"].some(r=>signals.has(r));
+    const expected=high || (medium && preference!=="cost")?"coverage"
+      :medium || (signals.has("fix") && preference==="balanced")?"challenge":"base";
+    const valid=known && signals.size>0 && signals.size===reasons.length &&
+      reasons.every(r=>typeof r==="string" && Object.hasOwn(adaptiveReasons,r)) &&
+      (!signals.has("simple") || signals.size===1) && signals.has("quality")===(preference==="quality") &&
+      expected===level && (level==="coverage" || !data.requirement_coverage) && (level!=="base" || !data.challenge);
+    const action=valid?adaptiveLevels[level]:pending && !finished?finalStages.pending:
+      t("No verified decision","复验决策未确认");
+    const why=valid?reasons.map(r=>adaptiveReasons[r]).join(t(" ","")):
+      pending && !finished?"":pending && data.phase!=="complete"?finalReasons.not_reached:finalReasons.invalid_receipt;
+    return {level,title,action,why,valid,text:[title,action,why].join("\n")};
+  }
+
   // Original requirements and newly discovered cases have separate receipts.
   // Earlier runs remain visible even when a later edit invalidates their verdict.
-  function challengeRecord(data,finished) {
+  function challengeRecord(data,finished,adaptive) {
     const c=data.challenge;
-    if(!c && !["J","K","L","M"].includes(data.recovery_policy))return null;
+    if(!c && !["J","K","L","M"].includes(data.recovery_policy) &&
+      !["challenge","coverage"].includes(adaptive?.level))return null;
     const stale=c?.reason==="stale" || !!data.integrity || data.recovery?.at(-1)?.restore==="restored";
     const cases=(Array.isArray(c?.cases)?c.cases:[]).map(probe=>{
       const runs=(Array.isArray(probe?.runs)?probe.runs:[]).filter(Boolean).map(r=>{
@@ -133,8 +177,8 @@
     return {test,source,runs,valid:!!source && current?.index===attempt && current.status==="passed"};
   }
   // A model proposes links. Only current host receipts can substantiate them.
-  function coverageRecord(data,items,challenge,finished){
-    if(!["L","M"].includes(data.recovery_policy))return null;
+  function coverageRecord(data,items,challenge,finished,adaptive){
+    if(!["L","M"].includes(data.recovery_policy) && adaptive?.level!=="coverage")return null;
     const {decision,reason,behaviors,inputs}=data.requirement_coverage || {};
     const stale=!!data.integrity || data.recovery?.at(-1)?.restore==="restored" || data.challenge?.reason==="stale" || data.phase==="stopped";
     const rows=(Array.isArray(behaviors)?behaviors:[]).filter(Boolean).map(row=>{
@@ -343,8 +387,9 @@
     const items=(data.items || []).map(item=>checkRecord(item,data,mode));
     let phase=Object.hasOwn(phases,data.phase)?data.phase:"incomplete";
     const finished=["complete","incomplete","stopped"].includes(phase);
-    const challenge=challengeRecord(data,finished);
-    const coverage=coverageRecord(data,items,challenge,finished);
+    const adaptive=adaptiveRecord(data,finished);
+    const challenge=challengeRecord(data,finished,adaptive);
+    const coverage=coverageRecord(data,items,challenge,finished,adaptive);
     const passed=items.filter(item=>item.status==="passed").length;
     const warnings=[];
     if(data.truncated)warnings.push(t("Only eight checks fit in one turn. Send the remaining requirements separately.","单次最多验收 8 项，请拆分剩余要求。"));
@@ -355,6 +400,7 @@
     }
     // A project-wide failure can coexist with green results for every named requirement.
     if(phase==="complete" && (data.handoff || warnings.length || !items.length || passed!==items.length ||
+      (adaptive && (!adaptive.valid || !mode || mode==="standard")) ||
       (coverage?!coverage.complete:challenge && challenge.status!=="passed") || ((mode || data.suite) && data.suite!=="passed")))phase="incomplete";
     const count=!items.length?"":challenge && !coverage?t(`${passed}/${items.length} requirements met`,`验收项 ${passed}/${items.length} 通过`)
       :mode?t(`${passed}/${items.length} checks passed`,`验收项 ${passed}/${items.length} 通过`)
@@ -380,14 +426,14 @@
       ? t("Adding counterexamples","补充反例中"):phases[phase];
     const title=[suiteProblem || stage,count].filter(Boolean).join(" · ");
     const proof=e=>[e.label,e.test,e.detail];
-    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,coverage?.text,challenge?.text,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
+    const text=[heading,title,meta,mode && suite,delivery?.text,...warnings,adaptive?.text,coverage?.text,challenge?.text,...recovery.map(r=>r.text),handoff,...items.flatMap(item=>[
       `${item.id} · ${states[item.status]} · ${item.text}`,item.description,item.reason,item.target,item.test,item.check_code,
       ...item.scenarios.flatMap(s=>[s.title,s.test,s.code,...s.runs.flatMap(proof)]),
       ...item.evidence.flatMap(proof)
     ])].filter(Boolean).join("\n");
     const note=[t("Verified","已验证"),data.runner,...items.filter(i=>i.status==="passed").map(i=>i.text)].filter(Boolean).join(" · ")+
       (recovery.length?"\n"+[t("Repair causes","修复原因"),...new Set(recovery.map(r=>r.cause))].join(" · "):"");
-    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,challenge,coverage,
+    return {heading,title,phase,stage,count,meta,items,text,warnings,delivery,recovery,handoff,note,adaptive,challenge,coverage,
       suite:mode && suite,steps:verificationSteps(data)};
   }
 
@@ -568,7 +614,7 @@
       }).join("")}</ol>`;
     }
     function showChecks(target,record,reset=false) {
-      const {heading,phase,count,meta,items}=record;
+      const {heading,phase,count,meta,items,adaptive}=record;
       const open=new Set(reset?[]:[...target.querySelectorAll("details[open]")].map(el=>el.dataset.check));
       const focused=target.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.check : null;
       const glyph={pending:"history",passed:"check",failed:"close",unverified:"alert",error:"alert",skipped:"history"};
@@ -582,6 +628,10 @@
           </li>`).join("")}</ol></section>`
           :`<div class="acceptance-meter" aria-hidden="true">${items.map(item=>`<i data-result="${item.status}"></i>`).join("")}</div>`}
         ${record.warnings.map(warning=>`<p class="acceptance-warning">${icon("alert")}${esc(warning)}</p>`).join("")}
+        ${adaptive?`<section class="check-adaptive">
+          <h4>${icon("sliders")}${esc(adaptive.title)}</h4>
+          <p><strong>${esc(adaptive.action)}</strong> ${esc(adaptive.why)}</p>
+        </section>`:""}
         ${coverageHTML(record.coverage,open)}
         ${record.coverage?.linked?"":challengeHTML(record.challenge,open)}
         ${record.delivery?deliveryHTML(record.delivery,open):""}

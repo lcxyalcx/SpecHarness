@@ -9,6 +9,12 @@
   const legacyArms = ["weak_only","adaptive","strong_only"];
   const studyArms = ["fixed_agent","adaptive","strong_only","weak_only"];
   const studySchema = "specharness.study-report.v1";
+  const adaptiveSuite = "adaptive-v1";
+  const verificationArms = new Map([
+    ["F",t("F · Standard retries","F · 常规修复")], ["L",t("L · Always check coverage","L · 每次核对需求覆盖")],
+    ["adaptive",t("Adaptive checks","按需复验")], ["strong",t("Adaptive checks · Large only","按需复验 · 仅大模型")]
+  ]);
+  const levels = ["base","challenge","coverage","pending"];
   const recordings = {
     v2: {file:"/static/delegated-study.json", label:t("Six steps", "六步版"), rule:t("Each subagent has six steps to read the files and summarize its findings.", "每次委派最多 6 步，包括查阅文件和总结。")},
     v3: {file:"/static/delegated-study-v3.json", label:t("Extra summary", "允许收尾"), rule:t("Each subagent has six steps to read the files and one extra step to summarize without tools.", "每次委派最多用 6 步查阅文件，还可多用 1 步总结。总结时不能调用工具。")}
@@ -88,6 +94,74 @@
     }
   }
 
+  // Only display aggregate values for complete, matched sets. A stopped study can
+  // have charges and no matches. The file remains an unverified, local import.
+  function validAdaptive(data) {
+    const {arms,groups,expected,recorded,paired_trials:matched,complete,stop_reason:stop} = data;
+    const integer = n => Number.isSafeInteger(n) && n >= 0;
+    if (!["scripted","live"].includes(data.source) || !record(groups)
+        || !Array.isArray(arms) || arms.length < 2 || arms.length > verificationArms.size
+        || new Set(arms).size !== arms.length || !arms.every(key => verificationArms.has(key))
+        || ![expected,recorded,matched].every(integer) || !expected || expected % arms.length
+        || recorded > expected || matched !== recorded - recorded % arms.length
+        || complete !== (recorded === expected)
+        || (complete ? stop !== null : data.source !== "live" || typeof stop !== "string" || !/^[a-z_]{1,48}$/.test(stop))
+        || ![data.settled_usd,data.unresolved_upper_usd].every(nonnegative)
+        || Object.keys(groups).length !== (matched ? arms.length : 0)) return false;
+    if (!matched) return true;
+    return arms.every(key => {
+      const g = groups[key];
+      if (!record(g) || g.trials !== matched / arms.length
+          || ![g.declared,g.effective_deliveries,g.false_completions,g.calls,g.action_count].every(integer)
+          || g.declared > g.trials || g.effective_deliveries + g.false_completions !== g.declared
+          || ![g.p95_elapsed_s,g.cost_usd].every(nonnegative)
+          || (g.effective_deliveries ? !nonnegative(g.cost_per_effective_delivery_usd)
+                                    : g.cost_per_effective_delivery_usd !== null)) return false;
+      return !["adaptive","strong"].includes(key) ||
+        (record(g.levels) && levels.every(k => integer(g.levels[k]))
+          && levels.reduce((n,k) => n + g.levels[k],0) === g.trials
+          && integer(g.strong_calls) && g.strong_calls <= g.calls
+          && (key !== "strong" || g.strong_calls === g.calls));
+    });
+  }
+
+  function verificationReport(data) {
+    const {arms,groups,recorded,expected,paired_trials:matched} = data;
+    const size = en ? `${matched} matched trials · ${recorded} of ${expected} recorded`
+      : `已配对 ${matched} 次 · 共记录 ${recorded} / ${expected} 次评测`;
+    const heading = `<div class="ev-verification-head"><h3>${t("Adaptive checks","按需复验")}</h3><span>${size}</span></div>`;
+    const stopped = data.complete ? "" : `<p class="ev-note ev-gap">${t("Stopped","已中止")} · ${data.stop_reason}</p>`;
+    const total = data.complete ? t("All strategies","各组总费用") : t("Total including unmatched trials","含未配对试次的总费用");
+    const reserve = data.unresolved_upper_usd ? ` · ${t("Unsettled reserve","未结算预留")} ${money(data.unresolved_upper_usd)}` : "";
+    const spend = `<p class="ev-note">${total} ${money(data.settled_usd)}${reserve}</p>`;
+    if (!matched) return heading + stopped + spend + `<p>${t("No complete sets to compare.","尚无可比较的完整配对。")}</p>`;
+    const ratio = (n,total) => total ? `${count(n)}/${count(total)} <small>${percent(n/total)}</small>` : "—";
+    const table = (keys,columns) => `<table class="ev-verification">
+      <thead><tr><th scope="col">${t("Strategy","策略")}</th>${columns.map(([title]) => `<th scope="col">${title}</th>`).join("")}</tr></thead>
+      <tbody>${keys.map(key => `<tr><th scope="row">${verificationArms.get(key)}</th>${columns.map(([title,value]) =>
+        `<td data-label="${title}">${value(groups[key])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const metrics = table(arms,[
+      [t("Valid deliveries","有效交付"),g => ratio(g.effective_deliveries,g.trials)],
+      [t("False claims","虚假完成"),g => ratio(g.false_completions,g.declared)],
+      [t("Total cost","总费用"),g => money(g.cost_usd)],
+      [t("Cost per delivery","每次有效交付费用"),g => money(g.cost_per_effective_delivery_usd)],
+      [t("P95 time","P95 耗时"),g => ms(g.p95_elapsed_s * 1000)],
+      [t("Approvals","确认次数"),g => count(g.action_count)]
+    ]);
+    const selected = arms.filter(key => key === "adaptive" || key === "strong");
+    const depth = selected.length ? `<details class="ev-method"><summary>${t("Verification depth and model calls","验收深度与模型调用")}</summary>${table(selected,[
+      [t("Base checks","基础验收"),g => count(g.levels.base)],
+      [t("Extra cases","补充反例"),g => count(g.levels.challenge)],
+      [t("Coverage review","需求覆盖"),g => count(g.levels.coverage)],
+      [t("No decision","尚未决策"),g => count(g.levels.pending)],
+      [t("Large model calls","大模型调用占比"),g => ratio(g.strong_calls,g.calls)]
+    ])}</details>` : "";
+    return heading + stopped + metrics + `<p class="ev-note">${t(
+      "Only matched trials count. A declared delivery is valid if it passes every hidden check. Otherwise it counts as a false claim. Costs include failed attempts.",
+      "仅比较同题同轮中各组都有结果的试次。有效交付须声明完成并通过全部隐藏测试。虚假完成率以完成声明为分母，费用包含失败试次。"
+    )}</p>` + spend + depth;
+  }
+
   function validate(data) {
     const size = data?.case_count;
     const study = data?.schema === studySchema;
@@ -159,7 +233,7 @@
               <p>${t("Each row covers lookup, aggregation, rules, state, dependencies, and selection.", "每组都测了查找、汇总、规则、状态、依赖和选择这 6 类任务。")}</p>
             </div>
           </div>
-          <p class="ev-note">${t("Try three strategies on five scripted tasks in the offline demo, or import your own report.", "离线评测用 5 道模拟题演示 3 种路由策略。你也可以导入自己的评测报告。")}</p>
+          <p class="ev-note">${t("Try three strategies on five scripted tasks, or import a report on adaptive checks or model routing.", "离线评测用 5 道模拟题演示 3 种路由策略。也可以导入按需复验或模型路由评测报告。")}</p>
         </section>
       </div>
       <div class="ev-foot">${icon("shield")} ${t("No model calls. Imported files stay on this device.", "本页不调用模型。导入的文件只在本机读取。")}</div>`;
@@ -461,7 +535,8 @@
         const next = recorded ? await api(recorded.file) : file ? JSON.parse(text) : await api("/api/lab/offline",{
           method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
         });
-        if (!validate(next)) throw new Error(t("Unrecognized report. Choose a JSON file from the delegation study, compare, or lab.", "无法识别这份报告。请选择委派评测、compare 或 lab 导出的 JSON 文件。"));
+        const verification = file && next?.suite === adaptiveSuite;
+        if (!(verification ? validAdaptive(next) : validate(next))) throw new Error(t("Unrecognized report. Choose a JSON report from adaptive checks, delegation, compare, or lab.", "无法识别这份报告。请选择按需复验、委派评测、compare 或 lab 导出的 JSON 报告。"));
         if (recorded && (next.schema !== studySchema || next.scope !== "live" ||
             next.source !== "openai_chat_completions" || next.study.suite !== "delegated-readonly-" + version ||
             next.study.models?.weak !== "gpt-4.1-mini-2025-04-14" || next.study.models?.strong !== "gpt-4.1-2025-04-14")) {
@@ -474,7 +549,8 @@
         Object.assign(filters,clearFilters());
         limit = 20;
         report.replaceChildren();
-        render();
+        if (verification) report.innerHTML = verificationReport(data);
+        else render();
         scroller.scrollTop = 0;
         dialog.dataset.source = recorded ? "recorded" : file ? "import" : "run";
         versions.hidden = !recorded;
@@ -482,6 +558,13 @@
         action("export").hidden = false;
         const demo = data.scope === "demo" || ["scripted_local_fixtures","injected_completions"].includes(data.source);
         const origin = file ? t("Imported file (unverified) · ", "本地导入（未核验） · ") + file.name : t("Local run · Offline demo", "本机运行 · 离线脚本");
+        if (verification) {
+          const source = data.source === "scripted"
+            ? t("Offline simulation. Replies, usage, prices and approvals are scripted.", "离线模拟。模型回复、用量、单价和确认操作由脚本模拟。")
+            : t("Live results as reported in this file. Cost estimates use token receipts. Timing includes approval waits.", "文件标为真实模型实测。费用按用量回执估算，耗时含等待确认的时间。");
+          info.textContent = origin + " · " + source;
+          return;
+        }
         const size = isStudy()
           ? en
             ? `${count(data.study.fixtures)} ${data.study.fixtures === 1 ? "task" : "tasks"} × ${count(data.study.rounds)} ${data.study.rounds === 1 ? "round" : "rounds"} · ${data.case_count} ${data.case_count === 1 ? "pair" : "pairs"}`

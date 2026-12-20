@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import (
     acceptance_plan,
+    adaptive,
     challenge,
     diagnosis,
     independent_agent,
@@ -283,6 +284,8 @@ def run(
     }
     if coverage:
         state.update(coverage=coverage, strengthened=False)
+    if recovery_policy == "adaptive":
+        state["adaptive"] = dict(preference=app.chats.policy(sid), level="pending", reasons=[])
     gate = challenge.Challenge(state) if recovery_policy in CHALLENGE_POLICIES else None
     audit = requirement_coverage.Coverage(state) if recovery_policy in COVERAGE_POLICIES else None
     declined = False
@@ -561,7 +564,8 @@ def run(
                 stopped,
                 compare=mode == "compare",
                 coverage=coverage,
-                legacy=auto,
+                # Adaptive delivery needs labelled scenarios, like the paired study.
+                legacy=auto and recovery_policy != "adaptive",
             )
             if stopped.is_set():
                 return
@@ -656,6 +660,15 @@ def run(
                 if state["truncated"]:
                     emit("error", "自动验收最多支持 8 项，请拆分剩余要求。")
                     return
+                if recovery_policy == "adaptive" and state["adaptive"]["level"] == "pending":
+                    # Freeze the decision and any resulting probes across repairs. A green
+                    # rerun must never downgrade a previously failed delivery challenge.
+                    choice = adaptive.decide(prompt, state, independent.scenarios, report)
+                    state["adaptive"] = choice
+                    if choice["level"] in ("challenge", "coverage"):
+                        gate = challenge.Challenge(state)
+                    if choice["level"] == "coverage":
+                        audit = requirement_coverage.Coverage(state)
                 if gate:
                     verified = challenge_delivery()
                     if verified is None or stopped.is_set():

@@ -4,10 +4,12 @@ import argparse
 import hashlib
 import json
 import math
+from collections import Counter
 from dataclasses import asdict, dataclass
 from itertools import combinations
 from pathlib import Path
 
+from coverage_live import MAX_OUTPUT
 from engineering_calibration import (
     calibrate,
     calibration_lines,
@@ -19,11 +21,18 @@ from recovery_live import MAX_CALLS
 from report_coverage_study import _account, _amount, _key, _read
 from report_delivery_ablation import PRICES, _count, _measure, _passed, _ratio, _summary
 
+from specharness.adaptive import level_for
+from specharness.delivery import resolve_mode
+
 SUITE = "recovery-study-v1"
 REPOSITORY_SUITE = "recovery-repo-v1"
 ENGINEERING_SUITE = "engineering-v1"
 COVERAGE_SUITE = "engineering-v2"
-ENGINEERING_SUITES = {ENGINEERING_SUITE, COVERAGE_SUITE}
+ADAPTIVE_SUITE = "adaptive-v1"
+MAPPED_SUITES = {COVERAGE_SUITE, ADAPTIVE_SUITE}
+ENGINEERING_SUITES = {ENGINEERING_SUITE, *MAPPED_SUITES}
+ADAPTIVE_ARMS = ("adaptive", "strong")
+LEVELS = ("pending", "base", "challenge", "coverage")
 ACTIONS = {"edit", "restore", "baseline", "independent", "suite"}
 
 
@@ -39,6 +48,8 @@ class Catalog:
 
     @property
     def arms(self):
+        if self.suite == ADAPTIVE_SUITE:
+            return ("F", "L", *ADAPTIVE_ARMS)
         if self.suite == COVERAGE_SUITE:
             return ("F", "K", "L", "M")
         return ("F", "I", "J", "K") if self.suite == ENGINEERING_SUITE else ARMS
@@ -71,7 +82,7 @@ def schedule(cases, arms, rounds, *, catalog=None):
 def _fingerprint(cid, catalog):
     case = catalog.cases[cid]
     inputs = [asdict(case), case.prompt, case.files, catalog.hidden[cid]]
-    if catalog.suite == COVERAGE_SUITE:
+    if catalog.suite in MAPPED_SUITES:
         inputs.extend([catalog.scripts[cid], cid in catalog.transfer])
     data = json.dumps(inputs, sort_keys=True, allow_nan=False)
     return hashlib.sha256(data.encode()).hexdigest()
@@ -81,8 +92,17 @@ def manifest(cases, arms, rounds, live=None, *, catalog=None):
     catalog = catalog or SYNTHETIC
     cases, arms = list(cases), list(arms)
     split = {}
-    if catalog.suite == COVERAGE_SUITE:
+    if catalog.suite in MAPPED_SUITES:
         split["transfer_cases"] = [c for c in cases if c in catalog.transfer]
+    if catalog.suite == ADAPTIVE_SUITE:
+        split["preference"] = "balanced"
+        split["strategies"] = {
+            arm: {
+                "recovery_policy": "adaptive" if arm == "strong" else arm,
+                "model_routing": "strong" if arm == "strong" else "workbench",
+            }
+            for arm in arms
+        }
     return {
         **split,
         "suite": catalog.suite,
@@ -105,6 +125,8 @@ def manifest(cases, arms, rounds, live=None, *, catalog=None):
 
 
 def _validate_probes(row):
+    if not {"challenge_status", "probe_runs"} <= row.keys():
+        raise ValueError("Missing challenge receipt")
     status, runs = row["challenge_status"], row["probe_runs"]
     actions = _count(row["actions"].get("challenge", 0))
     reused = row.get("coverage", {}).get("decision") == "reuse" and status == "skipped"
@@ -140,13 +162,59 @@ def _validate_probes(row):
         raise ValueError("Missing failed challenge")
 
 
+def _validate_adaptive(row, plan, case):
+    decision = row.get("adaptive", {})
+    if not isinstance(decision, dict):
+        raise ValueError("Invalid adaptive verification receipt")
+    reasons = decision.get("reasons")
+    level = decision.get("level")
+    if (
+        set(decision) != {"preference", "level", "reasons"}
+        or decision["preference"] != plan["preference"]
+        or level not in LEVELS
+        or not isinstance(reasons, list)
+        or bool(reasons) != (level != "pending")
+        or level == "pending"
+        and row["declared"]
+    ):
+        raise ValueError("Invalid adaptive verification receipt")
+    if reasons:
+        fix = resolve_mode("adaptive", case.prompt) == "compare"
+        if level_for(decision["preference"], reasons) != level or ("fix" in reasons) != fix:
+            raise ValueError("Adaptive verification level disagrees with the task or signals")
+        # The decision is frozen at the first green checks. A later repair triggered
+        # by a failed challenge must not appear as a reason for that decision.
+        if (
+            ("strengthened" in reasons) != row["strengthened"]
+            or "repairs" in reasons
+            and not row["repairs"]
+            or not all(row["actions"][k] for k in ("independent", "suite", "baseline"))
+        ):
+            raise ValueError("Adaptive verification lacks the required checks")
+        for history in row.get("probe_runs", []):
+            if history and bool(history[0][0]) != ("repairs" in reasons):
+                raise ValueError("Repair signal disagrees with the first challenge attempt")
+    if row["arm"] == "strong" and any(
+        call["role"] != "strong" or call["phase"] != "direct" for call in row["calls"]
+    ):
+        raise ValueError("Strong-only trial must use the direct strong route throughout")
+    return level
+
+
 def _validate(row, plan, catalog):
     _, cid, arm = _key(row)
     _measure(row["elapsed_s"])
     _measure(row["judge_s"])
     actions, events = row["actions"], row["interventions"]
-    probes = catalog.suite in ENGINEERING_SUITES and arm in ("J", "K", "L", "M")
-    if catalog.suite == COVERAGE_SUITE and arm in ("L", "M"):
+    level = None
+    if catalog.suite == ADAPTIVE_SUITE and arm in ADAPTIVE_ARMS:
+        level = _validate_adaptive(row, plan, catalog.cases[cid])
+    elif "adaptive" in row:
+        raise ValueError("Unexpected adaptive verification receipt")
+    probes = catalog.suite in ENGINEERING_SUITES and (
+        arm in ("J", "K", "L", "M") or level in ("challenge", "coverage")
+    )
+    if catalog.suite in MAPPED_SUITES and (arm in ("L", "M") or level == "coverage"):
         script = catalog.scripts[cid] if plan["source"] == "scripted" else None
         validate_coverage(row, script=script)
     elif "coverage" in row or row.get("challenge_reason") == "covered":
@@ -161,6 +229,9 @@ def _validate(row, plan, catalog):
         or row["declared"] is not (row["phase"] == "complete")
         or row["declared"]
         and (row["suite"] != "passed" or not actions["independent"])
+        or catalog.suite == ADAPTIVE_SUITE
+        and row["declared"]
+        and not (actions["baseline"] and actions["suite"])
         or not _count(row["hidden_run"])
         or row["hidden_run"] != len(catalog.hidden[cid])
         or _count(row["hidden_passed"]) > row["hidden_run"]
@@ -169,9 +240,9 @@ def _validate(row, plan, catalog):
         or row["handoff"]
         and row["declared"]
         or _count(row["diagnoses"])
-        and arm not in ("H", "I", "K", "L", "M")
+        and arm not in ("H", "I", "K", "L", "M", *ADAPTIVE_ARMS)
         or (_count(row["plans"]) or _count(row["restores"]))
-        and arm not in ("I", "K", "L", "M")
+        and arm not in ("I", "K", "L", "M", *ADAPTIVE_ARMS)
         or _count(row["restores"]) > actions["restore"]
         or set(actions)
         != (ACTIONS | {"challenge"} if probes and "challenge" in actions else ACTIONS)
@@ -216,18 +287,24 @@ def _metrics(rows):
     for key in ("no_edit_repairs", "stalls", "diagnoses", "plans", "restores", "blocked"):
         result[key] = sum(r[key] for r in rows)
     result["no_edit_repair_rate"] = result["no_edit_repairs"] / repairs if repairs else None
-    if "challenge_status" in rows[0]:
+    if "adaptive" in rows[0]:
+        result["levels"] = dict.fromkeys(LEVELS, 0)
+        result["levels"].update(Counter(r["adaptive"]["level"] for r in rows))
+        result["reasons"] = dict(Counter(k for r in rows for k in r["adaptive"]["reasons"]))
+        result["strong_calls"] = sum(c["role"] == "strong" for r in rows for c in r["calls"])
+    if "adaptive" in rows[0] or any("challenge_status" in r for r in rows):
         result["actions"]["challenge"] = sum(r["actions"].get("challenge", 0) for r in rows)
-        result["challenged"] = sum(bool(r["probe_runs"]) for r in rows)
-        caught = [
-            r
-            for r in rows
-            if any(status == "failed" for history in r["probe_runs"] for _, status in history)
-        ]
+        result["challenged"] = sum(bool(r.get("probe_runs")) for r in rows)
+        caught = []
+        for r in rows:
+            attempts = (status for history in r.get("probe_runs", []) for _, status in history)
+            if "failed" in attempts:
+                caught.append(r)
         result["counterexamples"] = len(caught)
         result["recovered_after_challenge"] = sum(r["declared"] and _passed(r) for r in caught)
-    if "coverage" in rows[0]:
-        result["coverage"] = coverage_metrics(rows)
+    mapped = [r for r in rows if "coverage" in r]
+    if mapped:
+        result["coverage"] = coverage_metrics(mapped)
     return result
 
 
@@ -246,18 +323,46 @@ def _contrast(lhs, rhs):
     }
 
 
+def _validate_live_plan(plan):
+    options = plan["live_options"]
+    if (
+        not isinstance(options, dict)
+        or options.get("max_calls") != MAX_CALLS
+        or options.get("max_output") != MAX_OUTPUT
+        or plan["stop_reason"]
+        not in (
+            None,
+            "judge_failed",
+            "cancelled",
+            "approval_denied",
+            "unknown_action",
+            "call_limit",
+            "budget",
+            "unsettled",
+            "receipt_overrun",
+        )
+    ):
+        raise ValueError("Unexpected live limits or stop reason")
+    for role in ("weak", "strong"):
+        if not all(_measure(plan["usd_per_million"][role][k]) for k in ("input", "output")):
+            raise ValueError("Missing provider prices")
+
+
 def summarize(folder, *, catalog=None):
+    try:
+        return _summarize(folder, catalog=catalog)
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        raise ValueError("Malformed study plan, trial or ledger entry") from exc
+
+
+def _summarize(folder, *, catalog=None):
     catalog = catalog or SYNTHETIC
     plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
     cases, arms = plan["cases"], plan["arms"]
     canonical = manifest(cases, arms, plan["rounds"], catalog=catalog)
     order = canonical["schedule"]
     if plan["source"] == "live":
-        if plan["live_options"]["max_calls"] != MAX_CALLS:
-            raise ValueError("Unexpected model call limit")
-        for role in ("weak", "strong"):
-            if not all(_measure(plan["usd_per_million"][role][k]) for k in ("input", "output")):
-                raise ValueError("Missing provider prices")
+        _validate_live_plan(plan)
         canonical.update(
             source="live",
             usage="provider receipts",
@@ -285,7 +390,7 @@ def summarize(folder, *, catalog=None):
         cohorts = {}
         reconstructed = {c for c in cases if catalog.cases[c].origin == "reconstruction"}
         partitions = {"history": set(cases) - reconstructed, "reconstruction": reconstructed}
-        if catalog.suite == COVERAGE_SUITE:
+        if catalog.suite in MAPPED_SUITES:
             partitions.update(original=set(cases) - catalog.transfer, transfer=catalog.transfer)
         for cohort, members in partitions.items():
             tasks = [cid for cid in cases if cid in members]
@@ -297,8 +402,9 @@ def summarize(folder, *, catalog=None):
                 "groups": {a: _metrics(items) for a, items in cohort_rows.items() if items},
             }
         extra.update(cohorts=cohorts)
-        if catalog.suite == COVERAGE_SUITE:
+        if catalog.suite in MAPPED_SUITES:
             extra["arms"] = arms
+        if catalog.suite == COVERAGE_SUITE:
             extra["calibration"] = calibrate(
                 cohorts,
                 aligned,
@@ -323,6 +429,9 @@ def summarize(folder, *, catalog=None):
         "outcomes": {
             f"{c} r{n}": {
                 a: {
+                    **(
+                        {"level": index[n, c, a]["adaptive"]["level"]} if a in ADAPTIVE_ARMS else {}
+                    ),
                     "declared": index[n, c, a]["declared"],
                     "hidden_pass": _passed(index[n, c, a]),
                     "repairs": index[n, c, a]["repairs"],
@@ -335,8 +444,42 @@ def summarize(folder, *, catalog=None):
     }
 
 
+def _adaptive_lines(report):
+    arms = [a for a in report["groups"] if a in ADAPTIVE_ARMS]
+    if not arms:
+        return []
+    lines = [
+        "",
+        "## Adaptive verification decisions",
+        "",
+        "A pending trial stopped before the decision. Base keeps the original checks. "
+        "Challenge adds independent examples. Coverage also maps requirements to tests. "
+        "The level is the chosen plan, even if the subsequent verification failed.",
+        "",
+        "| Arm | Pending | Base | Challenge | Coverage | Gaps passed | Strong calls |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for arm in arms:
+        group = report["groups"][arm]
+        counts = " | ".join(str(group["levels"][k]) for k in LEVELS)
+        mapped = group.get("coverage", {})
+        gaps = _ratio(mapped.get("passed_gaps", 0), mapped.get("gaps", 0))
+        calls = _ratio(group["strong_calls"], group["calls"])
+        lines.append(f"| {arm} | {counts} | {gaps} | {calls} |")
+    if report["source"] == "scripted":
+        lines.extend(
+            [
+                "",
+                "The study uses the same scripted replies across arms. Differences in model "
+                "calls and simulated cost reflect routing, without measuring model quality.",
+            ]
+        )
+    return lines
+
+
 def markdown(report):
     engineering = report["suite"] in ENGINEERING_SUITES
+    adaptive = report["suite"] == ADAPTIVE_SUITE
     coverage = report["suite"] == COVERAGE_SUITE
     replay = report["suite"] == REPOSITORY_SUITE or engineering
     scripted = report["source"] == "scripted"
@@ -363,8 +506,14 @@ def markdown(report):
         "> " + warning,
         "",
         (
-            "F uses adaptive independent checks. K adds recovery and an independent challenge. "
-            "L directs that challenge to requirement gaps. M may reuse low-risk evidence."
+            "F uses multi-scenario independent checks. L always maps requirements and adds "
+            "targeted challenges after those checks pass. Adaptive chooses a verification "
+            "level using the Balanced preference. Strong uses the same adaptive policy and "
+            "runs every step on the strong model, including planning and verification."
+            if adaptive
+            else "F uses adaptive independent checks. K adds recovery and an independent "
+            "challenge. L directs that challenge to requirement gaps. M may reuse low-risk "
+            "evidence."
             if coverage
             else "F uses adaptive independent checks. I adds stall detection, diagnosis, "
             "replanning and approved restores. J and K add a pre-delivery challenge to F and I "
@@ -401,7 +550,7 @@ def markdown(report):
             "No-edit repairs use file comparisons in every arm. Stalls count detected events. "
             + (
                 "F has no stall detector."
-                if coverage
+                if coverage or adaptive
                 else "F and J have no stall detector."
                 if engineering
                 else "F has no stall detector, so its zero does not establish progress."
@@ -465,6 +614,8 @@ def markdown(report):
             )
     if coverage:
         lines.extend(calibration_lines(report))
+    if adaptive:
+        lines.extend(_adaptive_lines(report))
     lines.extend(
         [
             "",
@@ -493,6 +644,7 @@ def markdown(report):
             ("claim" if row["declared"] else "hold")
             + " / "
             + ("pass" if row["hidden_pass"] else "fail")
+            + (" / " + row["level"] if "level" in row else "")
             for row in items.values()
         ]
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
@@ -513,7 +665,11 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     folder = parser.parse_args().folder
     plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
-    if plan["suite"] in ENGINEERING_SUITES:
+    if plan["suite"] == ADAPTIVE_SUITE:
+        from run_adaptive_study import CATALOG
+
+        write_report(folder, catalog=CATALOG)
+    elif plan["suite"] in ENGINEERING_SUITES:
         from run_engineering_study import CATALOG, LEGACY
 
         write_report(folder, catalog=LEGACY if plan["suite"] == ENGINEERING_SUITE else CATALOG)

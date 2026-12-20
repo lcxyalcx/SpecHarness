@@ -63,6 +63,7 @@ def run(tmp_path, monkeypatch):
         edits=(FIX,),
         approve=None,
         policy="F",
+        preference="balanced",
         invalid=None,
         native=False,
         test_log=False,
@@ -75,7 +76,7 @@ def run(tmp_path, monkeypatch):
             (root / "test_public.py").write_text(
                 PROJECT + "\nfrom pathlib import Path\nPath('report.log').write_text('done')\n"
             )
-        sid = app.chats.create(str(root))["id"]
+        sid = app.chats.create(str(root), policy=preference)["id"]
         stopped = threading.Event()
         log = SimpleNamespace(designs=[], approvals=[], tasks=[], messages=[], states=[], advice=[])
 
@@ -170,6 +171,101 @@ GAP = dict(LINK, text="Double two-digit values", examples=[])
 MAPPED = dict(behaviors=[LINK, ZERO_LINK, NEGATIVE_LINK], question="")
 GAPPED = dict(behaviors=[*MAPPED["behaviors"], GAP], question="")
 TARGETED = dict(tests=[dict(PROBE, behavior="B4")], question="")
+
+
+@pytest.mark.parametrize(
+    ("preference", "depth"),
+    [("cost", "base"), ("balanced", "challenge"), ("quality", "coverage")],
+)
+def test_adaptive_auto_routes_the_same_green_fix_by_preference(run, preference, depth):
+    log = run(
+        mode="auto",
+        preference=preference,
+        policy="adaptive",
+        cases=(NORMAL, ZERO, NEGATIVE, KEEP, COUNTER),
+        mapping=GAPPED,
+        challenge=TARGETED if depth == "coverage" else EXTRA,
+    )
+    state = log.report
+    assert state["phase"] == "complete" and state["items"][0]["reproduced"]
+    assert state["recovery_policy"] == "adaptive"
+    assert state["adaptive"] == {
+        "preference": preference,
+        "level": depth,
+        "reasons": ["quality", "fix"] if preference == "quality" else ["fix"],
+    }
+    assert len(log.advice) == ("base", "challenge", "coverage").index(depth)
+    if depth == "base":
+        assert "challenge" not in state and "requirement_coverage" not in state
+    else:
+        assert state["challenge"]["status"] == "passed"
+        assert ("requirement_coverage" in state) == (depth == "coverage")
+
+
+def test_localized_change_finishes_after_independent_and_project_checks(run):
+    log = run(
+        mode="auto",
+        policy="adaptive",
+        prompt="Implement doubling for non-negative inputs.",
+        criteria=("Double positive numbers.",),
+        cases=(COUNTER, ZERO, NEGATIVE, KEEP),
+    )
+    state = log.report
+    assert state["mode"] == "independent" and state["phase"] == "complete"
+    assert state["adaptive"] == dict(preference="balanced", level="base", reasons=["simple"])
+    assert state["suite"] == "passed" and state["items"][0]["status"] == "passed"
+    assert not log.advice and len(log.approvals) == 2
+
+
+def test_adaptive_incomplete_base_never_starts_a_challenge(run):
+    log = run(policy="adaptive", approve=lambda i, _: i < 2)
+    assert log.report["phase"] == "incomplete" and not log.advice
+    assert log.report["adaptive"]["level"] == "pending"
+    assert not log.tasks and "challenge" not in log.report
+
+
+def test_adaptive_cannot_downgrade_a_failed_challenge(run):
+    log = run(
+        policy="adaptive",
+        cases=(COUNTER, ZERO, NEGATIVE, KEEP),
+        challenge=EXTRA,
+        edits=(PARTIAL, FIX),
+    )
+    state = log.report
+    assert state["phase"] == "complete" and state["repairs"] == 1
+    assert state["adaptive"]["level"] == "challenge"
+    assert len(log.advice) == 1
+    (case,) = state["challenge"]["cases"]
+    assert [r["status"] for r in case["runs"]] == ["failed", "passed"]
+
+
+def test_adaptive_high_risk_requires_explicit_probe_approval_even_on_economy(run):
+    log = run(
+        policy="adaptive",
+        preference="cost",
+        mapping=GAPPED,
+        challenge=TARGETED,
+        approve=lambda i, _: i < 5,
+    )
+    state = log.report
+    assert state["phase"] == "incomplete" and state["challenge"]["status"] == "declined"
+    assert state["adaptive"]["level"] == "coverage"
+    assert "strengthened" in state["adaptive"]["reasons"]
+
+
+def test_adaptive_escalates_after_repairs_and_fails_closed_on_a_broken_map(run):
+    log = run(
+        policy="adaptive",
+        preference="cost",
+        cases=(COUNTER, ZERO, NEGATIVE, KEEP),
+        edits=(BUG, FIX),
+        mapping={},
+    )
+    state = log.report
+    assert state["phase"] == "incomplete" and state["repairs"] == 1
+    assert state["adaptive"]["reasons"] == ["repairs", "fix"]
+    assert state["challenge"]["reason"] == "design_failed"
+    assert len(log.advice) == 1
 
 
 @pytest.mark.parametrize("policy", ["L", "M"])

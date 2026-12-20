@@ -97,7 +97,7 @@ def test_stopped_headless_conversation_exits_and_reports_status(capsys):
     assert "已停止回复。" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("policy", ["I", "J", "K", "L", "M"])
+@pytest.mark.parametrize("policy", ["I", "J", "K", "L", "M", "adaptive"])
 def test_background_submission_is_noninteractive(tmp_path, capsys, monkeypatch, policy):
     monkeypatch.setattr(cli, "open_browser", lambda *_: pytest.fail("browser opened"))
     with server("queued", []) as (port, requests):
@@ -114,6 +114,8 @@ def test_background_submission_is_noninteractive(tmp_path, capsys, monkeypatch, 
                     "adaptive",
                     "--recovery",
                     policy,
+                    "--policy",
+                    "quality",
                     "--use-memory",
                     "Fix the CSV parser",
                 ]
@@ -121,6 +123,7 @@ def test_background_submission_is_noninteractive(tmp_path, capsys, monkeypatch, 
             == 0
         )
     assert len(requests) == 2 and capsys.readouterr().out.strip().endswith("/#chat/demo-123")
+    assert requests[0][1]["policy"] == "quality"
     payload = requests[-1][1]
     assert payload["acceptance"] and payload["acceptance_mode"] == "adaptive"
     assert payload["use_memory"] is True

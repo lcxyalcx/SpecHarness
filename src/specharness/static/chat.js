@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const {t,systemText,recoveryNames} = window.SpecI18n;
+  const {t,systemText,recoveryNames,preferences,adaptiveChecks} = window.SpecI18n;
   const paths = {
     play:'<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
     code:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
@@ -38,13 +38,20 @@
   const link = id => "#chat/" + encodeURIComponent(id);
   const basename = path => String(path || "").replace(/[\\/]+$/,"").split(/[\\/]/).pop() || path;
   const drafts = new Map();
-  const policies = {
-    quality:[t("Quality","质量优先"),t("The large model reviews every part of the small model's draft. This can take longer and cost more.","小模型起草后，大模型会逐段审核，可能需要更多时间和费用。")],
-    balanced:[t("Balanced","均衡"),t("Uses your model settings. By default, review depends on the action's risk, tool results, and reply length.","沿用模型配置。默认根据操作风险、工具结果和回复长度决定哪些内容需要审核。")],
-    cost:[t("Economy","成本优先"),t("With selective review, replies over 850 characters don't trigger review on length alone. Standard review skips extra spot checks.","选择性审核时，即使回复超过 850 个字符，也不会只因长度触发审核。常规审核时，省去额外抽查。")]
+  const routingHelp = {
+    quality:t("The large model reviews the entire draft. This can take longer and cost more.","大模型逐段审核草稿，可能需要更多时间和费用。"),
+    balanced:t("Use your model settings. By default, review depends on risk, tool results and reply length.","沿用模型配置。默认根据风险、工具结果和回复长度决定审核范围。"),
+    cost:t("Skip length-only reviews and extra spot checks.","不因回复长度单独触发审核，省去额外抽查。")
   };
+  const adaptiveHelp = {
+    quality:t("Always check requirement coverage and test for missed cases.","每次都核对需求覆盖，并补充反例。"),
+    balanced:t("Probe bug fixes for missed cases. Check coverage for complex changes or weak evidence.","修复缺陷后补充反例，变更复杂或依据不足时核对需求覆盖。"),
+    cost:t("Skip extra checks for simple fixes with enough evidence. High-risk changes still get coverage checks.","简单修复且依据充足时省去复验，高风险变更仍核对需求覆盖。")
+  };
+  const adaptiveNotice=t("Extra checks can add up to two large-model calls and cost more. New scripts and restores need separate approval.",
+    "复验最多增加两次大模型调用和相应费用。新脚本和回退需单独确认。");
   const checkModes = {
-    auto:[t("Auto","自动选择"),t("An independent agent checks multiple scenarios. For bug fixes, it compares before and after and tries extra counterexamples if the bug doesn’t reproduce.","独立验收 Agent 检查多个场景。修复缺陷时对照修改前后结果，未复现时尝试补充反例。")],
+    auto:[t("Auto","自动选择"),t("An independent agent tests multiple scenarios. For bugs, it tries extra examples if needed to reproduce the failure, then retests the fix.","多场景独立验收。修复缺陷时先复现，再复测，必要时补充反例。")],
     standard:[t("Standard","标准验收"),t("Check each requirement against project tests only.","仅使用项目测试逐项验收。")],
     independent:[t("Independent","独立验收"),t("An independent agent designs additional tests to run after edits.","独立验收 Agent 设计额外用例，在修改后运行。")],
     compare:[t("Before & after","前后对照"),t("Run independent tests before and after edits. Each bug must fail before and pass after.","修改前后都运行独立用例。每项缺陷都需先复现，再通过复测。")]
@@ -65,9 +72,9 @@
     M:t("Use L’s checks unless every behavior has low risk and test evidence, each requirement has at least two distinct inputs and no repairs were needed. Extra calls may cost more. Restores require approval.",
         "逐项核对需求覆盖。仅当所有行为均为低风险且有验证依据、每项需求至少覆盖两个不同输入且无需修复时，才省去额外反例。其余同 L。额外调用可能增加费用，恢复检查点需单独确认。")
   };
-  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",recovery:"F",request:null,sending:false,error:""});
+  const fresh = () => ({text:"",project:"",policy:"balanced",acceptance:true,mode:"auto",recovery:"adaptive",request:null,sending:false,error:""});
   function draftFor(id) {
-    if (!drafts.has(id)) drafts.set(id,fresh());
+    if (!drafts.has(id)) drafts.set(id,{...fresh(),restoreStrategy:!!id});
     return drafts.get(id);
   }
   let area = null, generation = 0, timer = null, controller = null, chats = [], listSignature = "", detailSignature = "";
@@ -117,15 +124,18 @@
             <select id="chat-acceptance-mode" aria-label="${t("Verification mode","验收方式")}" aria-describedby="acceptance-help">
               ${Object.entries(checkModes).map(([key,[label]])=>`<option value="${key}">${label}</option>`).join("")}
             </select>
-            <details><summary><span></span>${icon("down")}</summary>
+            <details><summary><span></span><small hidden>${t("Extra calls may cost more","额外调用可能增加费用")}</small>${icon("down")}</summary>
               <div class="chat-recovery-option" hidden>
-                <label for="chat-recovery-policy">${t("Repair and verification strategy","修复与复验策略")}</label>
+                <label for="chat-recovery-policy">${t("Advanced strategy","高级策略")}</label>
                 <select id="chat-recovery-policy" aria-describedby="recovery-help">
-                  ${Object.entries(recoveryNames).map(([key,label])=>`<option value="${key}">${key} · ${label}</option>`).join("")}
+                  <option value="adaptive">${adaptiveChecks}</option>
+                  <optgroup label="${t("Manual overrides","手动指定策略")}">
+                    ${Object.entries(recoveryNames).map(([key,label])=>`<option value="${key}">${key} · ${label}</option>`).join("")}
+                  </optgroup>
                 </select>
                 <p id="recovery-help" aria-live="polite"></p>
               </div>
-              <p id="acceptance-help"><strong></strong> ${t("Coding tasks use an extra small-model call to plan checks. Independent tests require additional model calls. By default you approve each edit and Python test run separately, including up to two rounds of fixes. You can allow repeat tests for one task.","代码任务会额外调用一次小模型拆解验收项，设计独立用例还会调用模型。默认逐次确认修改和 Python 测试，包括最多两轮修复。可单独授权本轮重复测试。")}</p>
+              <p id="acceptance-help"><strong></strong> ${t("Planning uses one extra small-model call. Independent tests need additional calls. By default you approve each edit and Python test run, including up to two rounds of fixes. You can allow repeat tests for one task.","额外调用一次小模型拆解需求，独立用例另需调用。默认逐次确认修改和 Python 测试，最多两轮修复。可授权本轮重复测试。")}</p>
             </details>
             <button type="button" data-chat-action="notes" class="chat-preview-notes" aria-haspopup="dialog" hidden>${icon("pen")}<span></span></button>
           </div>
@@ -140,10 +150,10 @@
       </section>
       <trace-drawer hidden id="trace-drawer" role="complementary" aria-label="${t("Chat run trace","会话运行轨迹")}"></trace-drawer>
       <dialog class="chat-policy-dialog" aria-labelledby="policy-title">
-        <div class="chat-dialog-head"><h2 id="policy-title">${t("Routing preference","路由偏好")}</h2><button class="chat-quiet" data-chat-action="close-policy" aria-label="${t("Close routing preference","关闭路由偏好")}">${icon("close")}</button></div>
+        <div class="chat-dialog-head"><h2 id="policy-title"></h2><button class="chat-quiet" data-chat-action="close-policy" aria-label="${t("Close preferences","关闭偏好设置")}">${icon("close")}</button></div>
         <p class="chat-policy-note"></p>
-        ${Object.entries(policies).map(([key,[title,detail]])=>`<button data-policy="${key}"><strong>${title}${icon("check")}</strong><span>${detail}</span></button>`).join("")}
-        <p>${t("The large model still handles high-risk steps. The same actions require approval and the same tests are required.","高风险步骤仍由大模型接手。需要你确认的操作和测试要求都不变。")}</p>
+        ${Object.entries(preferences).map(([key,title])=>`<button data-policy="${key}"><strong>${title}${icon("check")}</strong><span>${routingHelp[key]}</span><span class="policy-checks">${adaptiveHelp[key]}</span></button>`).join("")}
+        <p class="chat-policy-scope"></p>
       </dialog>
       <dialog class="chat-project-dialog" aria-labelledby="bind-title"><form class="chat-bind-form">
         <div class="chat-dialog-head"><h2 id="bind-title">${attachProject}</h2><button type="button" class="chat-quiet" data-chat-action="close-project" aria-label="${t("Close","关闭")}">${icon("close")}</button></div>
@@ -546,6 +556,7 @@
     stop.title=current?.status==="queued"?t("Cancel queued task","取消排队"):t("Stop","停止生成");
     stop.setAttribute("aria-label",stop.title);
     const path=currentId ? current?.project : d.project;
+    const policy=currentId ? current?.policy || "balanced" : d.policy;
     const toggle=find(".chat-acceptance-toggle");
     toggle.parentElement.hidden=!path;
     toggle.setAttribute("aria-checked",String(d.acceptance));
@@ -557,14 +568,17 @@
     if(help.textContent!==checkModes[d.mode][1])help.textContent=checkModes[d.mode][1];
     const hint=toggle.parentElement.querySelector("summary span");
     const showRecovery=d.acceptance && d.mode!=="standard";
+    const adaptive=!!path && showRecovery && d.recovery==="adaptive";
     const recovery=find("#chat-recovery-policy");
     recovery.parentElement.hidden=!showRecovery;
     recovery.disabled=mode.disabled || !showRecovery;
     recovery.value=d.recovery;
     const description=find("#recovery-help");
-    if(description.textContent!==recoveryHelp[d.recovery])description.textContent=recoveryHelp[d.recovery];
+    const helpText=d.recovery==="adaptive"?preferences[policy]+" · "+adaptiveHelp[policy]+" "+adaptiveNotice:recoveryHelp[d.recovery];
+    if(description.textContent!==helpText)description.textContent=helpText;
     hint.parentElement.dataset.badge=showRecovery?d.recovery:"?";
-    const hintText=showRecovery?t("Strategy · ","验收策略 · ")+d.recovery
+    hint.parentElement.querySelector("small").hidden=!adaptive;
+    const hintText=adaptive?adaptiveChecks:showRecovery?t("Strategy · ","验收策略 · ")+d.recovery
       :d.acceptance?t("Extra model calls","额外模型调用"):t("How checks work","验收说明");
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const bind=find(".chat-bind");
@@ -573,16 +587,20 @@
     bind.disabled=!!currentId || d.sending;
     bind.title=path || (currentId?generalChat:t("Attach a local project to this chat","为新会话绑定本机项目"));
     bind.querySelector("span").textContent=path?basename(path):currentId?generalChat:attachProject;
-    const policy=currentId ? current?.policy || "balanced" : d.policy;
     const trigger=find(".chat-policy");
     trigger.disabled=d.sending || unavailable;
-    trigger.querySelector("span").textContent=unavailable?"…":policies[policy][0];
-    trigger.title=(currentId?t("View routing preference","查看路由偏好"):t("Choose routing preference","选择路由偏好"))+" · "+policies[policy][0];
+    trigger.querySelector("span").textContent=unavailable?"…":preferences[policy];
+    const title=adaptive?t("Routing & verification","路由与验收"):t("Routing preference","路由偏好");
+    find("#policy-title").textContent=title;
+    trigger.title=title+" · "+preferences[policy];
     trigger.setAttribute("aria-label",trigger.title);
     for(const option of area.querySelectorAll("button[data-policy]")){
       option.setAttribute("aria-pressed",String(policy===option.dataset.policy));
       option.disabled=!!currentId || d.sending;
+      option.querySelector(".policy-checks").hidden=!adaptive;
     }
+    find(".chat-policy-scope").textContent=adaptive?adaptiveNotice:
+      t("The large model still handles high-risk steps. Your approval and test requirements stay in place.","高风险步骤仍由大模型接手。授权和测试要求保持不变。");
     find(".chat-policy-note").textContent=currentId?t("Start a new chat to change this preference.","要更换偏好，请新建对话。")
       :t("This chat keeps the preference you choose before sending your first message.","发送第一条消息后，本次对话将一直使用这个偏好。");
     const message=d.error || actionError || (current && detailError ? t("Couldn’t refresh. ","刷新失败 · ")+detailError : "");
@@ -592,6 +610,14 @@
   }
   function showDetail(data) {
     if(!data || data.id!==currentId || !area)return;
+    // Restore the last independent strategy once, without replacing an unsent choice on refresh.
+    const draft=draftFor(currentId);
+    if(draft.restoreStrategy){
+      const previous=data.events.findLast(e=>e.kind==="acceptance" && e.acceptance?.mode!=="standard");
+      const key=previous?.acceptance?.recovery_policy;
+      if(Object.hasOwn(recoveryNames,key))draft.recovery=key;
+      draft.restoreStrategy=false;
+    }
     current=data; detailError="";
     const signature=JSON.stringify(data);
     if(signature!==detailSignature){detailSignature=signature;renderHeader();renderMessages();}

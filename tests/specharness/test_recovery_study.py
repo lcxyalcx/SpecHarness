@@ -36,7 +36,14 @@ def test_archived_studies_rebuild_from_paired_rows(runner):
     report = importlib.import_module("report_recovery_study")
     repo = importlib.import_module("run_repo_recovery")
     engineering = importlib.import_module("run_engineering_study")
-    for catalog in (runner.SYNTHETIC, repo.CATALOG, engineering.LEGACY, engineering.CATALOG):
+    adaptive = importlib.import_module("run_adaptive_study")
+    for catalog in (
+        runner.SYNTHETIC,
+        repo.CATALOG,
+        engineering.LEGACY,
+        engineering.CATALOG,
+        adaptive.CATALOG,
+    ):
         folder = BENCHMARK / "recorded" / catalog.suite
         result = report.summarize(folder, catalog=catalog)
         assert result["complete"] and result["paired_trials"] == 4 * len(catalog.cases)

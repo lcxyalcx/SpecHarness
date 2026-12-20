@@ -56,7 +56,7 @@ flowchart TD
 
 打开 **产出 → 验收** 查看[逐项测试证据](../assets/zh-CN/specharness-acceptance.png)。在 [CSV 示例](../assets/zh-CN/specharness-scenarios.png)中，最初的用例没能复现问题，独立验收 Agent 补充的反例在第二轮修复后才通过。[失败恢复记录](../assets/zh-CN/specharness-recovery.png)会显示何时出现回归、恢复了哪个检查点。
 
-已有测试全部通过时，仍可能遗漏某个分支。选择 L 或 M 可以检查需求覆盖。下图中，带路径的测试名已被正确识别，未带路径的参数化测试名仍需补测。
+已有测试全部通过时，仍可能遗漏某个分支。「按需复验」会说明为什么补测或检查需求覆盖。也可以在高级策略中手动选择 L 或 M。下图中，带路径的测试名已被正确识别，未带路径的参数化测试名仍需补测。
 
 ![需求覆盖报告逐项列出测试依据，并展开失败后通过的定向反例](../assets/zh-CN/specharness-coverage.png)
 
@@ -66,7 +66,8 @@ flowchart TD
 
 [配对评测](../assets/zh-CN/specharness-evaluation.png)可以在同一批任务上对照结果。[历史实测界面](../assets/zh-CN/specharness-measured.png)展示的是较早的只读委派实验，和本轮脚本化验收实验分开统计。
 
-- [50 个工程任务的离线结果与实测命令](engineering-study.md)
+- [按需复验、四组配对与实测命令](adaptive-study.zh-CN.md)
+- [此前 50 个工程任务的需求覆盖对照](engineering-study.md)
 - [首步路由实验](routing-ablation.md)和[失败恢复实验](recovery-study.md)
 - [只读委派的历史实测结果](../benchmarks/specharness_live/recorded/2026-12-15/README.zh-CN.md)
 - [SpecAgent 模型协同研究](../README.SpecAgent.md)

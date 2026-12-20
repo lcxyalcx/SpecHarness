@@ -102,6 +102,21 @@
 .ev-bar i { background:var(--arm); opacity:.89; display:block; height:100%; border-radius:inherit; transform-origin:left; }
 .ev-bar + .ev-bar i { background-image:repeating-linear-gradient(120deg,#ffffff29 0 2px,transparent 2px 6px); }
 .ev-note { margin:11px 0 6px; }
+.ev-verification-head {
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap;
+  gap:4px 12px; margin:20px 0 12px;
+}
+.ev-verification-head h3 { font:600 19px/1.4 var(--display); }
+.ev-verification-head span,.ev-verification small { color:var(--muted); font-size:12px; }
+.ev-verification { white-space:normal; margin:8px 0; }
+.ev-verification :is(th,td) {
+  padding:11px 9px; text-align:right; border-bottom:1px solid var(--edge); overflow-wrap:anywhere;
+}
+.ev-verification thead th { color:var(--muted); font-size:13px; font-weight:500; background:var(--paper); }
+.ev-verification th:first-child { text-align:left; }
+.ev-verification tbody th { background:none; font-size:14px; font-weight:600; color:var(--positive); }
+.ev-verification tbody tr:last-child th { border-bottom:0; }
+.ev-verification small { display:block; }
 .ev-outcomes { margin:22px 0 12px; }
 .ev-outcomes > div { display:flex; align-items:center; gap:6px; }
 .ev-outcomes > div:first-child { justify-content:space-between; flex-wrap:wrap; }
@@ -236,6 +251,16 @@
   .ev-plots article { padding:14px; }
 }
 @media (max-width:760px) {
+  .ev-verification,.ev-verification tbody { display:block; }
+  .ev-verification thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .ev-verification tr {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px;
+    padding:12px 14px; margin-bottom:10px; border:1px solid var(--edge); border-radius:12px;
+  }
+  .ev-verification tbody :is(th,td) { padding:0; text-align:left; border:none; }
+  .ev-verification tbody th { grid-column:1/-1; }
+  .ev-verification td::before { content:attr(data-label); display:block; color:var(--muted); font-size:12px; }
+  .ev-verification small { display:inline; }
   .evaluation:lang(en) .ev-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .evaluation:lang(en) .ev-filters [role=status] { grid-column:span 1; }
   .ev-outcomes .ev-choices { grid-template-columns:repeat(2,minmax(0,1fr)); }

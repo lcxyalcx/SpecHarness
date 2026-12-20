@@ -89,8 +89,15 @@ async function exercise(browser,zh){
   try{
     await page.goto(origin+"/?lang="+t("en","zh-CN")+"#chat/"+sid);
     await click(expand);
-    assert.equal(await loc(policy).inputValue(),"F");
+    assert.equal(await loc(policy).inputValue(),"adaptive");
+    await loc(policy).selectOption("F");
     await submit("F");
+    // A previous independent run keeps its strategy on reload, even after a standard turn.
+    chat.events.push({id:2,kind:"acceptance",text:"",acceptance:{...report,recovery_policy:"F"}},
+      {id:3,kind:"acceptance",text:"",acceptance:{mode:"standard",phase:"stopped",items:[]}});
+    await page.reload();
+    await click(expand);
+    assert.equal(await loc(policy).inputValue(),"F");
     await loc(mode).selectOption("standard");
     assert.ok(await loc(policy).isHidden());
     await submit(undefined);

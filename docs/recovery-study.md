@@ -1,6 +1,6 @@
 # 从停滞到交付：F、G、H、I 配对评测
 
-工作台默认沿用 F。绑定可信的 Python 项目，开启自动验收并选择自动、独立验收或前后对照，再展开 **验收策略 · F** 切换策略。标准验收只使用项目原有测试，支持 F。终端和 HTTP 使用同一套实现。
+新对话默认使用[按需复验](adaptive-study.zh-CN.md)。绑定可信的 Python 项目，开启自动验收并选择自动、独立验收或前后对照，再展开 **按需复验** 切换策略。标准验收只使用项目测试，支持 F。终端和 HTTP 使用同一套实现。
 
 ```sh
 uv run --locked specharness run --project . --checks auto --recovery I "Fix CSV parsing so trailing empty cells and quoted commas are preserved."

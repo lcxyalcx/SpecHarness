@@ -81,10 +81,60 @@ async function exercise(browser,zh){
   }
   try{
     await page.goto(origin+"/?lang="+t("en","zh-CN")+"#chat/"+sid);
+    const decision=card.locator(".check-adaptive");
+    const adaptive=(level,reasons,preference="balanced")=>({level,reasons,preference});
+    const base={...reuse,items:[reuse.items[0]],challenge:undefined,requirement_coverage:undefined,
+      adaptive:adaptive("base",["fix"],"cost")};
+    const challenge={...report,items:[report.items[0]],requirement_coverage:undefined,
+      adaptive:adaptive("challenge",["fix"])};
+    const full={...report,adaptive:adaptive("coverage",["criteria","fix"])};
+    assert.match(await expand.innerText(),t(/Adaptive checks/,/按需复验/));
+    await expand.click();
+    assert.equal(await policy.inputValue(),"adaptive");
+    assert.match(await loc("#recovery-help").innerText(),t(/Balanced.*cost.*approval/,/均衡.*费用.*确认/));
+    assert.deepEqual(await policy.locator("optgroup option").evaluateAll(options=>options.map(o=>o.value)),
+      ["F","G","H","I","J","K","L","M"]);
+    await expand.click();
+    await send("adaptive",base,"complete");
+    assert.match(await decision.innerText(),t(/Economy[\s\S]*suite only/,/成本优先[\s\S]*仅运行/));
+    assert.equal(await card.locator(".check-challenge").count(),0);
+    await send("adaptive",challenge,"complete");
+    assert.match(await decision.innerText(),t(/Additional counterexamples/,/补充独立反例/));
+    assert.equal(await card.locator(".check-challenge").count(),1);
+    assert.equal(await coverage.count(),0);
+    for(const invalid of [
+      {...base,adaptive:undefined},{...base,adaptive:adaptive("pending",[])},
+      {...base,adaptive:adaptive("base",["fix"])},{...base,adaptive:adaptive("base",["<img src=x>"])},
+      {...base,adaptive:adaptive("base",[])},{...base,adaptive:adaptive("base",["simple","fix"])},
+      {...base,adaptive:adaptive("base",["simple"],"quality")},
+      {...challenge,challenge:undefined},{...full,requirement_coverage:undefined},
+      {...full,challenge:undefined},{...full,challenge:{status:"passed",cases:[]}},
+      {...reuse,adaptive:adaptive("coverage",["quality"],"quality")}
+    ]){
+      await send("adaptive",invalid);
+      assert.equal(await card.locator("img").count(),0);
+    }
+    await send("adaptive",{...full,adaptive:adaptive("coverage",["quality","criteria","fix"],"quality")},"complete");
+    assert.match(await decision.innerText(),t(/Quality[\s\S]*targeted checks/,/质量优先[\s\S]*定向复验/));
+    await send("adaptive",full,"complete");
+    assert.match(await coverage.innerText(),/3\/3/);
+    const reason=t("There are multiple requirements.","存在多项验收要求。");
+    assert.ok((await decision.innerText()).includes(reason));
+    await page.setViewportSize({width:320,height:640});
+    await fits(card,decision,coverage);
+    await loc(".chat-outputs").click();
+    await loc("[data-category=acceptance]").click();
+    assert.ok((await loc(".output-checks .check-adaptive").innerText()).includes(reason));
+    await loc("[data-copy]").click();
+    await loc("[data-copy] span").filter({hasText:t("Copied","已复制")}).waitFor();
+    assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).includes(reason));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({width:1280,height:1600});
     await expand.click();
     await policy.selectOption("L");
     assert.match(await loc("#recovery-help").innerText(),t(/Always/,/始终/));
     await send("L",report,"complete");
+    assert.equal(await decision.count(),0);
     await send("L",reuse);
     const question="How should <img src=x> be handled?";
     await send("L",{...report,requirement_coverage:{decision:"clarify",reason:"ambiguous",behaviors:[]},
